@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { safeLinkHref, sameDocumentAnchor } from "./links.ts";
+import { hasLinkScheme, safeLinkHref, sameDocumentAnchor } from "./links.ts";
 
 describe("sameDocumentAnchor", () => {
   it("reads the anchor of a link to a heading of the page", () => {
@@ -40,5 +40,16 @@ describe("safeLinkHref", () => {
     expect(safeLinkHref("data:text/html,<script>alert(1)</script>", base)).toBeNull();
     expect(safeLinkHref("vbscript:msgbox(1)", base)).toBeNull();
     expect(safeLinkHref("file:///etc/passwd", base)).toBeNull();
+  });
+});
+
+describe("hasLinkScheme", () => {
+  it("accepts web, mail and phone addresses only", () => {
+    for (const href of ["https://a.example", "HTTP://a.example", "mailto:a@b.c", "tel:+41"]) {
+      expect(hasLinkScheme(href)).toBe(true);
+    }
+    for (const href of ["javascript:alert(1)", "data:text/html,x", "page.md", "#top", ""]) {
+      expect(hasLinkScheme(href)).toBe(false);
+    }
   });
 });

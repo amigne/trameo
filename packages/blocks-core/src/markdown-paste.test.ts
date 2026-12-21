@@ -1,27 +1,13 @@
 // @vitest-environment happy-dom
 /** Pasting Markdown text (#356). */
-import { Editor } from "@tiptap/core";
+import type { Editor } from "@tiptap/core";
 import { undo } from "@tiptap/y-tiptap";
-import { BlockRegistry, EMPTY_UNKNOWN, editorExtensions } from "@trameo/editor";
-import { afterEach, describe, expect, it } from "vitest";
-import * as Y from "yjs";
-import { coreModule } from "./index.ts";
+import { describe, expect, it } from "vitest";
 import { looksLikeMarkdown, markdownToBlocks } from "./markdown-paste.ts";
-
-const registry = new BlockRegistry([coreModule]);
-const editors: Editor[] = [];
-
-afterEach(() => {
-  for (const editor of editors.splice(0)) editor.destroy();
-});
+import { mountEditor } from "./test-editor.ts";
 
 function mount(): Editor {
-  const editor = new Editor({
-    element: document.createElement("div"),
-    extensions: editorExtensions({ registry, doc: new Y.Doc(), unknown: EMPTY_UNKNOWN }),
-  });
-  editors.push(editor);
-  return editor;
+  return mountEditor().editor;
 }
 
 /** Runs the editor's paste handlers as a paste of this clipboard would. */

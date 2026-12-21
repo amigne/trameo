@@ -27,13 +27,16 @@ import {
 } from "@trameo/editor";
 import { ArrowLeftToLine, ArrowRightToLine, FolderPlus, Plus, Rows3, Trash2 } from "lucide-react";
 import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { textOf } from "./attrs.ts";
+import { tool, unwrapContainer } from "./container.ts";
 import { msg, t } from "./i18n.ts";
 import { summaryHtml } from "./summary.ts";
 
 const MAX_TABS = 20;
 
-function textOf(value: unknown): string | null {
-  return typeof value === "string" && value.trim() !== "" ? value : null;
+/** A string that is not blank, else null. */
+function nameOf(value: unknown): string | null {
+  return textOf(value)?.trim() ? (value as string) : null;
 }
 
 /** Default name of the panel at `index`, in the interface language (#510). */
@@ -43,7 +46,7 @@ function defaultTabName(index: number): string {
 
 /** Shown title of a panel: its own, or "Tab n" in the interface language. */
 export function tabTitle(attrs: Readonly<Record<string, unknown>> | undefined, index: number) {
-  return textOf(attrs?.title)?.trim() ?? defaultTabName(index);
+  return nameOf(attrs?.title)?.trim() ?? defaultTabName(index);
 }
 
 /**
@@ -55,7 +58,7 @@ export function exportedTabTitle(
   attrs: Readonly<Record<string, unknown>> | undefined,
   index: number,
 ) {
-  return textOf(attrs?.title)?.trim() ?? `Tab ${index + 1}`;
+  return nameOf(attrs?.title)?.trim() ?? `Tab ${index + 1}`;
 }
 
 declare module "@tiptap/core" {
@@ -206,7 +209,7 @@ function TabsView({ node, editor, getPos }: NodeViewProps) {
     if (typeof pos !== "number") return;
     const value = title.trim();
     const at = tabPosition(node, pos, index);
-    if ((textOf(node.child(index).attrs.title) ?? "") === value) return;
+    if ((nameOf(node.child(index).attrs.title) ?? "") === value) return;
     editor.view.dispatch(editor.state.tr.setNodeAttribute(at, "title", value || null));
   };
 
@@ -238,7 +241,7 @@ function TabsView({ node, editor, getPos }: NodeViewProps) {
           {Array.from({ length: count }, (_, index) => {
             const attrs = node.child(index).attrs;
             const title = tabTitle(attrs, index);
-            const icon = textOf(attrs.icon);
+            const icon = nameOf(attrs.icon);
             if (renaming === index) {
               return (
                 <input
@@ -246,7 +249,7 @@ function TabsView({ node, editor, getPos }: NodeViewProps) {
                   key={index}
                   className="trameo-tabs-rename"
                   aria-label={t("Tab title")}
-                  defaultValue={textOf(attrs.title) ?? ""}
+                  defaultValue={nameOf(attrs.title) ?? ""}
                   placeholder={defaultTabName(index)}
                   // biome-ignore lint/a11y/noAutofocus: the field opens to rename.
                   autoFocus
@@ -317,9 +320,9 @@ const Tab = Node.create({
   addAttributes() {
     const text = (name: string) => ({
       default: null,
-      parseHTML: (element: HTMLElement) => textOf(element.getAttribute(`data-${name}`)),
+      parseHTML: (element: HTMLElement) => nameOf(element.getAttribute(`data-${name}`)),
       renderHTML: (attributes: Record<string, unknown>) =>
-        textOf(attributes[name]) ? { [`data-${name}`]: attributes[name] } : {},
+        nameOf(attributes[name]) ? { [`data-${name}`]: attributes[name] } : {},
     });
     return { title: text("title"), icon: text("icon") };
   },
@@ -435,31 +438,14 @@ const Tabs = Node.create({
           const { heading } = state.schema.nodes;
           if (!place || !heading) return false;
           if (!dispatch) return true;
-          const blocks: PMNode[] = [];
-          place.tabs.forEach((tab, _offset, index) => {
-            blocks.push(
-              heading.create({ level: 3 }, state.schema.text(tabTitle(tab.attrs, index))),
-            );
-            tab.forEach((child) => {
-              blocks.push(child);
-            });
-          });
-          tr.replaceWith(place.tabsPos, place.tabsPos + place.tabs.nodeSize, blocks);
-          tr.setSelection(TextSelection.near(tr.doc.resolve(place.tabsPos + 1)));
+          unwrapContainer(tr, place.tabsPos, place.tabs, (tab, index) =>
+            heading.create({ level: 3 }, state.schema.text(tabTitle(tab.attrs, index))),
+          );
           return true;
         },
     };
   },
 });
-
-function tool(
-  id: string,
-  title: string,
-  icon: ToolbarItem["icon"],
-  run: (editor: Editor) => void,
-): ToolbarItem {
-  return { id, title, icon, run, isActive: () => false };
-}
 
 const tabTools: readonly ToolbarItem[] = [
   tool("tab-add", msg("Add a tab after this one"), FolderPlus, (e) =>

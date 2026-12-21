@@ -55,6 +55,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { str } from "./attrs.ts";
 import { msg, t } from "./i18n.ts";
 
 const MEDIA = msg("Media");
@@ -84,10 +85,6 @@ export function mediaKindOf(mime: string): MediaKind {
 }
 
 // --- Attributs ------------------------------------------------------------------
-
-function str(value: unknown): string {
-  return typeof value === "string" ? value : "";
-}
 
 function num(value: unknown): number | null {
   const n = typeof value === "number" ? value : Number(value);

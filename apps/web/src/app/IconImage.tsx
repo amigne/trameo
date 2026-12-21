@@ -4,10 +4,10 @@
  * another page of the workspace has as icon.
  */
 import { fileIcon, IconGlyph, parseIcon, useIconFiles } from "@trameo/editor";
-import { Button, cn } from "@trameo/ui";
-import { Upload } from "lucide-react";
-import { type ClipboardEvent, type DragEvent, useMemo, useRef, useState } from "react";
+import { cn } from "@trameo/ui";
+import { useMemo, useRef, useState } from "react";
 import { t } from "./i18n.ts";
+import { ImageDropPanel } from "./image-drop.tsx";
 import { ShownError, shownMessage } from "./shown-error.ts";
 import { useWorkspace } from "./workspace.tsx";
 
@@ -111,7 +111,7 @@ export function ImageIconPanel({
 }) {
   const files = useIconFiles();
   const { tree } = useWorkspace();
-  const input = useRef<HTMLInputElement>(null);
+  const _input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const current = parseIcon(value);
@@ -148,44 +148,13 @@ export function ImageIconPanel({
   };
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: drop and paste of an image file
-    <div
+    <ImageDropPanel
       className="flex h-full flex-col gap-3 p-1"
-      onPaste={(event: ClipboardEvent) => {
-        const file = [...event.clipboardData.files].find((f) => f.type.startsWith("image/"));
-        if (file) {
-          event.preventDefault();
-          void upload(file);
-        }
-      }}
-      onDragOver={(event: DragEvent) => event.preventDefault()}
-      onDrop={(event: DragEvent) => {
-        event.preventDefault();
-        void upload(event.dataTransfer.files[0]);
-      }}
+      disabled={!files?.canUpload || busy}
+      hint={t("or paste it, or drop it here. It is cropped to a square.")}
+      inputLabel={t("Icon image")}
+      onFile={(file) => void upload(file)}
     >
-      <div className="flex flex-col gap-1.5">
-        <Button
-          size="sm"
-          disabled={!files?.canUpload || busy}
-          onClick={() => input.current?.click()}
-          className="justify-center"
-        >
-          <Upload className="size-3.5" />
-          {t("Upload an image")}
-        </Button>
-        <p className="text-center text-[12px] text-fg-faint">
-          {t("or paste it, or drop it here. It is cropped to a square.")}
-        </p>
-        <input
-          ref={input}
-          type="file"
-          accept="image/*"
-          hidden
-          aria-label={t("Icon image")}
-          onChange={(event) => void upload(event.target.files?.[0])}
-        />
-      </div>
       {error && (
         <p role="alert" className="text-[12px] text-danger">
           {error}
@@ -215,6 +184,6 @@ export function ImageIconPanel({
           </div>
         </section>
       )}
-    </div>
+    </ImageDropPanel>
   );
 }

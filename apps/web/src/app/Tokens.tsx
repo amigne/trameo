@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { currentFormats, dateTimeFormat, relativeTimeFormat, useFormats } from "@trameo/i18n";
 import { Button, Field, FormError, Input, Select } from "@trameo/ui";
 import { KeyRound, Plus, Trash2 } from "lucide-react";
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useRef, useState } from "react";
 import { api } from "./api.ts";
 import { CopyField } from "./CopyField.tsx";
 import { t } from "./i18n.ts";
@@ -179,26 +179,44 @@ export function OwnTokensSection() {
       ) : (
         <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
           {list.map((token) => (
-            <li key={token.id} className="flex items-center gap-3 px-3 py-2">
-              <KeyRound className="size-4 shrink-0 text-fg-muted" aria-hidden />
-              <div className="min-w-0 flex-1">
-                <TokenName token={token} />
-                <TokenSummary token={token} now={now} />
-              </div>
-              <Button
-                variant="ghost"
-                onClick={() => void revoke(token.id)}
-                aria-label={t("Revoke {{name}}", { name: token.name })}
-              >
-                <Trash2 className="size-3.5" />
-                {t("Revoke")}
-              </Button>
-            </li>
+            <TokenRow key={token.id} token={token} now={now} onRevoke={revoke} />
           ))}
         </ul>
       )}
       <FormError>{error}</FormError>
     </div>
+  );
+}
+
+/** A token of a list, with its button to revoke it; `children` go under its name. */
+function TokenRow({
+  token,
+  now,
+  onRevoke,
+  children,
+}: {
+  token: Token;
+  now: number;
+  onRevoke: (id: string) => Promise<void>;
+  children?: ReactNode;
+}) {
+  return (
+    <li className="flex items-center gap-3 px-3 py-2">
+      <KeyRound className="size-4 shrink-0 text-fg-muted" aria-hidden />
+      <div className="min-w-0 flex-1">
+        <TokenName token={token} />
+        {children}
+        <TokenSummary token={token} now={now} />
+      </div>
+      <Button
+        variant="ghost"
+        onClick={() => void onRevoke(token.id)}
+        aria-label={t("Revoke {{name}}", { name: token.name })}
+      >
+        <Trash2 className="size-3.5" />
+        {t("Revoke")}
+      </Button>
+    </li>
   );
 }
 
@@ -394,24 +412,11 @@ export function AdminTokensSection({ open }: { open: boolean }) {
       ) : (
         <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
           {list.map((token) => (
-            <li key={token.id} className="flex items-center gap-3 px-3 py-2">
-              <KeyRound className="size-4 shrink-0 text-fg-muted" aria-hidden />
-              <div className="min-w-0 flex-1">
-                <TokenName token={token} />
-                <p className="truncate text-[12px]">
-                  {token.owner_name} · {token.owner_email}
-                </p>
-                <TokenSummary token={token} now={now} />
-              </div>
-              <Button
-                variant="ghost"
-                onClick={() => void revoke(token.id)}
-                aria-label={t("Revoke {{name}}", { name: token.name })}
-              >
-                <Trash2 className="size-3.5" />
-                {t("Revoke")}
-              </Button>
-            </li>
+            <TokenRow key={token.id} token={token} now={now} onRevoke={revoke}>
+              <p className="truncate text-[12px]">
+                {token.owner_name} · {token.owner_email}
+              </p>
+            </TokenRow>
           ))}
         </ul>
       )}

@@ -20,6 +20,7 @@ import {
   SquareSplitHorizontal,
   Trash2,
 } from "lucide-react";
+import { tool, unwrapContainer } from "./container.ts";
 import { msg, t } from "./i18n.ts";
 
 const MIN_COLUMNS = 2;
@@ -305,28 +306,12 @@ const Columns = Node.create({
           const place = around({ state });
           if (!place) return false;
           if (!dispatch) return true;
-          const blocks: PMNode[] = [];
-          place.columns.forEach((column) => {
-            column.forEach((child) => {
-              blocks.push(child);
-            });
-          });
-          tr.replaceWith(place.columnsPos, place.columnsPos + place.columns.nodeSize, blocks);
-          tr.setSelection(TextSelection.near(tr.doc.resolve(place.columnsPos + 1)));
+          unwrapContainer(tr, place.columnsPos, place.columns);
           return true;
         },
     };
   },
 });
-
-function tool(
-  id: string,
-  title: string,
-  icon: ToolbarItem["icon"],
-  run: (editor: Editor) => void,
-): ToolbarItem {
-  return { id, title, icon, run, isActive: () => false };
-}
 
 const columnTools: readonly ToolbarItem[] = [
   tool("column-before", msg("Add a column on the left"), BetweenVerticalStart, (e) =>

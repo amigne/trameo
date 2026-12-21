@@ -7,16 +7,14 @@ import Document from "@tiptap/extension-document";
 import Text from "@tiptap/extension-text";
 import { Placeholder, UndoRedo } from "@tiptap/extensions";
 import { PluginKey } from "@tiptap/pm/state";
-import { EditorContent, type JSONContent, ReactRenderer, useEditor } from "@tiptap/react";
-import Suggestion, {
-  exitSuggestion,
-  type SuggestionKeyDownProps,
-  type SuggestionProps,
-} from "@tiptap/suggestion";
+import { EditorContent, type JSONContent, useEditor } from "@tiptap/react";
+import Suggestion, { type SuggestionProps } from "@tiptap/suggestion";
 import { UserRound } from "lucide-react";
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { forwardRef, useRef, useState } from "react";
 import { t } from "./i18n.ts";
 import { type PeopleHost, PeopleSupport, type PersonRef, peopleHostOf } from "./people.ts";
+import type { MenuHandle } from "./suggestion-menu.tsx";
+import { suggestionMenu, useSuggestionMenu } from "./suggestion-menu.tsx";
 
 const Paragraph = Node.create({
   name: "paragraph",
@@ -32,41 +30,16 @@ const Paragraph = Node.create({
 
 const commentMentionKey = new PluginKey("trameoCommentMention");
 
-interface MenuHandle {
-  onKeyDown(event: KeyboardEvent): boolean;
-}
-
 type MenuProps = SuggestionProps<PersonRef, PersonRef> & { empty: string };
 
 const PeopleMenu = forwardRef<MenuHandle, MenuProps>(function PeopleMenu(
   { items, command, query, empty },
   ref,
 ) {
-  const [active, setActive] = useState(0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: back to the top on every search.
-  useEffect(() => setActive(0), [query]);
-  useImperativeHandle(ref, () => ({
-    onKeyDown(event) {
-      if (items.length === 0) return false;
-      if (event.key === "ArrowDown") {
-        setActive((i) => (i + 1) % items.length);
-        return true;
-      }
-      if (event.key === "ArrowUp") {
-        setActive((i) => (i - 1 + items.length) % items.length);
-        return true;
-      }
-      if (event.key === "Enter" || event.key === "Tab") {
-        const person = items[active];
-        if (person) command(person);
-        return true;
-      }
-      return false;
-    },
-  }));
+  const { active, setActive, list } = useSuggestionMenu(items, query, command, ref);
   if (items.length === 0) return <div className="trameo-slash trameo-slash-empty">{empty}</div>;
   return (
-    <div className="trameo-slash" role="listbox" aria-label={t("Mention a member")}>
+    <div ref={list} className="trameo-slash" role="listbox" aria-label={t("Mention a member")}>
       {items.map((person, index) => (
         <div
           key={person.id}
@@ -134,38 +107,14 @@ const CommentMention = Node.create({
             ])
             .run();
         },
-        render: () => {
-          let renderer: ReactRenderer<MenuHandle, MenuProps> | null = null;
-          let unmount: (() => void) | null = null;
-          const withEmpty = (props: SuggestionProps<PersonRef, PersonRef>): MenuProps => ({
+        render: suggestionMenu(
+          PeopleMenu,
+          commentMentionKey,
+          (props: SuggestionProps<PersonRef, PersonRef>): MenuProps => ({
             ...props,
             empty: emptyMessage(props.editor, props.query),
-          });
-          return {
-            onStart: (props) => {
-              renderer = new ReactRenderer(PeopleMenu, {
-                props: withEmpty(props),
-                editor: props.editor,
-                className: "trameo-suggestion",
-              });
-              unmount = props.mount(renderer.element as HTMLElement);
-            },
-            onUpdate: (props) => renderer?.updateProps(withEmpty(props)),
-            onKeyDown: ({ event, view }: SuggestionKeyDownProps) => {
-              if (event.key === "Escape") {
-                exitSuggestion(view, commentMentionKey);
-                return true;
-              }
-              return renderer?.ref?.onKeyDown(event) ?? false;
-            },
-            onExit: () => {
-              unmount?.();
-              renderer?.destroy();
-              renderer = null;
-              unmount = null;
-            },
-          };
-        },
+          }),
+        ),
       }),
     ];
   },

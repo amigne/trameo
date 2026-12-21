@@ -3,39 +3,16 @@
  * Block identifiers (#61): given on demand, unique within the page, kept by the block that
  * had them when a copy arrives, and found again by the anchor of a link.
  */
-import { Editor } from "@tiptap/core";
+import type { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Fragment, Slice } from "@tiptap/pm/model";
 import { undo, yUndoPluginKey } from "@tiptap/y-tiptap";
-import {
-  BLOCK_ID_ATTR,
-  BlockRegistry,
-  EMPTY_UNKNOWN,
-  editorExtensions,
-  ensureBlockId,
-  findBlock,
-  newBlockId,
-  revealAnchor,
-} from "@trameo/editor";
-import { afterEach, describe, expect, it } from "vitest";
-import * as Y from "yjs";
-import { coreModule } from "./index.ts";
-
-const registry = new BlockRegistry([coreModule]);
-const editors: Editor[] = [];
-
-afterEach(() => {
-  for (const editor of editors.splice(0)) editor.destroy();
-});
+import { BLOCK_ID_ATTR, ensureBlockId, findBlock, newBlockId, revealAnchor } from "@trameo/editor";
+import { describe, expect, it } from "vitest";
+import { mountEditor } from "./test-editor.ts";
 
 function mount(html: string): Editor {
-  const editor = new Editor({
-    element: document.createElement("div"),
-    extensions: editorExtensions({ registry, doc: new Y.Doc(), unknown: EMPTY_UNKNOWN }),
-  });
-  editors.push(editor);
-  editor.commands.setContent(html);
-  return editor;
+  return mountEditor({ html }).editor;
 }
 
 /** Position of the nth node of a type. */

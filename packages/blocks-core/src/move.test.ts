@@ -3,15 +3,12 @@
  * Reordering with the mouse (#31): list item handles, and moving table rows and columns.
  * The pointer gestures are checked in the browser; this covers the commands behind them.
  */
-import { Editor } from "@tiptap/core";
+import type { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { CellSelection } from "@tiptap/pm/tables";
 import {
   type BlockNode,
-  BlockRegistry,
   CONTENT_FIELD,
-  EMPTY_UNKNOWN,
-  editorExtensions,
   insertBelow,
   isListItem,
   levelRange,
@@ -21,28 +18,11 @@ import {
   moveListItem,
   NESTED_HANDLE,
 } from "@trameo/editor";
-import { afterEach, describe, expect, it } from "vitest";
-import * as Y from "yjs";
-import { coreModule } from "./index.ts";
+import { describe, expect, it } from "vitest";
 import { dropIndex, firstMovable, moveTableItem, selectTableItem } from "./table-move.ts";
+import { mountEditor, registry } from "./test-editor.ts";
 
-const registry = new BlockRegistry([coreModule]);
-const editors: Editor[] = [];
-
-afterEach(() => {
-  for (const editor of editors.splice(0)) editor.destroy();
-});
-
-function mount(html: string): { editor: Editor; doc: Y.Doc } {
-  const doc = new Y.Doc();
-  const editor = new Editor({
-    element: document.createElement("div"),
-    extensions: editorExtensions({ registry, doc, unknown: EMPTY_UNKNOWN }),
-  });
-  editors.push(editor);
-  editor.commands.setContent(html);
-  return { editor, doc };
-}
+const mount = (html: string) => mountEditor({ html });
 
 function markdown(editor: Editor): string {
   return registry.toMarkdown(editor.getJSON() as BlockNode);

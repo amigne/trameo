@@ -64,6 +64,7 @@ export {
   readColumns,
 } from "./database.ts";
 export { type DatabaseDraft, fillDatabase } from "./database-draft.ts";
+export { localDay, localMinute, pad2, utcDay, utcMinute } from "./days.ts";
 export {
   canDuplicate,
   copyDatabaseDocument,
@@ -102,7 +103,6 @@ export {
   type JournalOpening,
   journalDays,
   journalPage,
-  localDay,
   openJournal,
   setJournal,
 } from "./journal.ts";

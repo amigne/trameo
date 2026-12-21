@@ -17,6 +17,8 @@
  * static blocks only: synced blocks, database views and template content blocks are left
  * out, and so is a `{{PARENT}}` paragraph (templates of rows do not inherit here).
  */
+
+import { utcDay } from "./days.ts";
 import type { PropertyRecord, PropertyValue } from "./properties.ts";
 import { isParentMacroText } from "./template-content.ts";
 
@@ -106,13 +108,10 @@ export function renderRowTemplate(
   return { content, unknown };
 }
 
-const pad2 = (n: number) => String(n).padStart(2, "0");
-
 /** A day in UTC, `YYYY-MM-DD`; "" when unknown. */
 export function dayText(ms: number | null | undefined): string {
   if (typeof ms !== "number" || !Number.isFinite(ms) || ms <= 0) return "";
-  const d = new Date(ms);
-  return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
+  return utcDay(new Date(ms));
 }
 
 /** `2026-12-13`, or `2026-12-13 14:30 UTC` for a time. */

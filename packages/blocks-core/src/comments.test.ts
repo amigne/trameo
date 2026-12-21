@@ -3,28 +3,18 @@
  * Anchors of comments (ADR 0031): a passage keeps pointing at its text while the page is
  * edited, also by another device, and is orphaned when its text is deleted.
  */
-import { Editor } from "@tiptap/core";
+import type { Editor } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
 import {
   anchorRange,
-  BlockRegistry,
   type CommentHost,
   commentsKey,
-  EMPTY_UNKNOWN,
-  editorExtensions,
   type PassageAnchor,
   selectionAnchor,
 } from "@trameo/editor";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
-import { coreModule } from "./index.ts";
-
-const registry = new BlockRegistry([coreModule]);
-const editors: Editor[] = [];
-
-afterEach(() => {
-  for (const editor of editors.splice(0)) editor.destroy();
-});
+import { mountEditor } from "./test-editor.ts";
 
 function host(threads: { id: string; start: unknown; end: unknown }[]): CommentHost {
   return {
@@ -39,12 +29,7 @@ function host(threads: { id: string; start: unknown; end: unknown }[]): CommentH
 }
 
 function mount(doc: Y.Doc, comments: CommentHost | null = null): Editor {
-  const editor = new Editor({
-    element: document.createElement("div"),
-    extensions: editorExtensions({ registry, doc, unknown: EMPTY_UNKNOWN, comments }),
-  });
-  editors.push(editor);
-  return editor;
+  return mountEditor({ doc, setup: { comments } }).editor;
 }
 
 function select(editor: Editor, text: string): void {

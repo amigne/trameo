@@ -312,6 +312,8 @@ export function rollupView(input: RollupInput): RollupView {
   const values = new Map<string, Record<string, PropertyValue>>();
   const rows = databaseRows(tree, input.databaseId);
   const linkedCache = new Map<string, Map<string, ReadonlyMap<string, PropertyValue>>>();
+  // The columns of each linked database, read once (#569).
+  const columnsCache = new Map<Y.Doc, PropertySnapshot>();
   for (const column of columns.properties) {
     if (column.type !== "rollup") continue;
     const fail = (error: RollupErrorCode) =>
@@ -331,7 +333,11 @@ export function rollupView(input: RollupInput): RollupView {
       hidden.add(column.id);
       continue;
     }
-    const targetColumns = readProperties(doc);
+    let targetColumns = columnsCache.get(doc);
+    if (!targetColumns) {
+      targetColumns = readProperties(doc);
+      columnsCache.set(doc, targetColumns);
+    }
     const read = targetColumns.get(column.rollup.column);
     if (!read) {
       fail("column");

@@ -1,4 +1,6 @@
 /** Tags: chips, picker (add, create) and color palette. */
+
+import { COLORS } from "@trameo/blocks-core";
 import { cn, Popover, PopoverContent, PopoverTrigger } from "@trameo/ui";
 import {
   addTag,
@@ -28,33 +30,6 @@ const TAG_HEX: Record<TagColor, string> = {
   blue: "#3b5bdb",
   purple: "#7048e8",
   pink: "#d6336c",
-};
-
-const TAG_COLOR_LABEL: Record<TagColor, string> = {
-  get gray() {
-    return t("Gray");
-  },
-  get red() {
-    return t("Red");
-  },
-  get orange() {
-    return t("Orange");
-  },
-  get yellow() {
-    return t("Yellow");
-  },
-  get green() {
-    return t("Green");
-  },
-  get blue() {
-    return t("Blue");
-  },
-  get purple() {
-    return t("Purple");
-  },
-  get pink() {
-    return t("Pink");
-  },
 };
 
 export function tagStyle(color: TagColor): CSSProperties {
@@ -318,8 +293,8 @@ export function ColorPicker({
           type="button"
           role="radio"
           aria-checked={color === value}
-          aria-label={TAG_COLOR_LABEL[color]}
-          title={TAG_COLOR_LABEL[color]}
+          aria-label={COLORS[color]}
+          title={COLORS[color]}
           onClick={() => onChange(color)}
           className={cn(
             "grid size-6 place-items-center rounded-full ring-offset-2 ring-offset-bg",

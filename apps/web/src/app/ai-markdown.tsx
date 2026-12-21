@@ -3,6 +3,8 @@
  * an answer cannot inject markup. Covers what a chat answer uses: paragraphs, headings,
  * lists, quotes, code blocks, rules, tables, and bold, italic, code and links inline.
  */
+
+import { safeLinkHref } from "@trameo/editor";
 import type { ReactNode } from "react";
 import { DATABASE_FENCE, DatabaseSummary } from "./ai-database-summary.tsx";
 
@@ -124,15 +126,8 @@ export function pageLinkTarget(href: string): string | null {
   return PAGE_LINK.exec(href.trim())?.[1]?.toLowerCase() ?? null;
 }
 
-/** Only web and mail links are followed, and the assistant's links to pages. */
-function safeHref(href: string): string | null {
-  try {
-    const url = new URL(href, window.location.origin);
-    return ["http:", "https:", "mailto:"].includes(url.protocol) ? url.href : null;
-  } catch {
-    return null;
-  }
-}
+/** Only web, mail and phone links are followed, and the assistant's links to pages. */
+const safeHref = (href: string) => safeLinkHref(href, window.location.origin);
 
 function renderInline(text: string, key = "i"): ReactNode[] {
   const out: ReactNode[] = [];

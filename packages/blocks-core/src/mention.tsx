@@ -8,34 +8,25 @@
  */
 import { type Editor, mergeAttributes, Node, type Range } from "@tiptap/core";
 import { PluginKey } from "@tiptap/pm/state";
-import {
-  type NodeViewProps,
-  NodeViewWrapper,
-  ReactNodeViewRenderer,
-  ReactRenderer,
-} from "@tiptap/react";
-import Suggestion, {
-  exitSuggestion,
-  type SuggestionKeyDownProps,
-  type SuggestionProps,
-} from "@tiptap/suggestion";
+import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
+import Suggestion, { type SuggestionProps } from "@tiptap/suggestion";
 import {
   type BlockDefinition,
   DEFAULT_DATE_SETTINGS,
   dateHostOf,
   type MarkdownContext,
+  type MenuHandle,
   type PersonRef,
   peopleHostOf,
+  suggestionMenu,
   usePerson,
+  useSuggestionMenu,
 } from "@trameo/editor";
 import { AtSign, CalendarDays, UserRound } from "lucide-react";
-import { Fragment, forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { Fragment, forwardRef } from "react";
+import { textOf } from "./attrs.ts";
 import { type DateSuggestion, dateSuggestions } from "./date.tsx";
 import { msg, t } from "./i18n.ts";
-
-function textOf(value: unknown): string | null {
-  return typeof value === "string" && value !== "" ? value : null;
-}
 
 /** Tooltip of a mention, depending on whether it is linked to a member or not. */
 function mentionTitle(
@@ -91,10 +82,6 @@ declare module "@tiptap/core" {
   }
 }
 
-interface MenuHandle {
-  onKeyDown(event: KeyboardEvent): boolean;
-}
-
 type Item =
   | { kind: "person"; person: PersonRef }
   | { kind: "date"; date: DateSuggestion }
@@ -105,35 +92,8 @@ const PeopleMenu = forwardRef<MenuHandle, MenuProps>(function PeopleMenu(
   { items, command, query },
   ref,
 ) {
-  const [active, setActive] = useState(0);
-  const list = useRef<HTMLDivElement>(null);
   const choices = items.filter((item) => item.kind !== "empty");
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: back to the top on every search.
-  useEffect(() => setActive(0), [query]);
-  useEffect(() => {
-    list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [active]);
-
-  useImperativeHandle(ref, () => ({
-    onKeyDown(event) {
-      if (choices.length === 0) return false;
-      if (event.key === "ArrowDown") {
-        setActive((i) => (i + 1) % choices.length);
-        return true;
-      }
-      if (event.key === "ArrowUp") {
-        setActive((i) => (i - 1 + choices.length) % choices.length);
-        return true;
-      }
-      if (event.key === "Enter" || event.key === "Tab") {
-        const item = choices[active];
-        if (item) command(item);
-        return true;
-      }
-      return false;
-    },
-  }));
+  const { active, setActive, list } = useSuggestionMenu(choices, query, command, ref);
 
   if (choices.length === 0) {
     const empty = items.find((item) => item.kind === "empty");
@@ -282,34 +242,7 @@ const Mention = Node.create({
           else if (props.kind === "date")
             editor.chain().focus().insertDate(props.date.start, { range }).run();
         },
-        render: () => {
-          let renderer: ReactRenderer<MenuHandle, MenuProps> | null = null;
-          let unmount: (() => void) | null = null;
-          return {
-            onStart: (props) => {
-              renderer = new ReactRenderer(PeopleMenu, {
-                props,
-                editor: props.editor,
-                className: "trameo-suggestion",
-              });
-              unmount = props.mount(renderer.element as HTMLElement);
-            },
-            onUpdate: (props) => renderer?.updateProps(props),
-            onKeyDown: ({ event, view }: SuggestionKeyDownProps) => {
-              if (event.key === "Escape") {
-                exitSuggestion(view, mentionKey);
-                return true;
-              }
-              return renderer?.ref?.onKeyDown(event) ?? false;
-            },
-            onExit: () => {
-              unmount?.();
-              renderer?.destroy();
-              renderer = null;
-              unmount = null;
-            },
-          };
-        },
+        render: suggestionMenu(PeopleMenu, mentionKey, (props) => props),
       }),
     ];
   },
