@@ -2128,6 +2128,19 @@ async function automationsScene(lang, t, data, out, page) {
   await settings.screenshot({ path: join(out, "automations.png") });
   console.log(`  ${lang}/images/automations.png`);
 
+  // Bruno, an editor, allowed to manage his own automations (#211), then no longer.
+  await settings.getByRole("tab", { name: t("Members") }).click();
+  const manage = settings.getByRole("checkbox", { name: t("Manage automations") });
+  await manage.click();
+  await until("automations granted", () => manage.isChecked());
+  await page.evaluate(() => document.activeElement?.blur());
+  await settle(page);
+  await settings.screenshot({ path: join(out, "automation-managers.png") });
+  console.log(`  ${lang}/images/automation-managers.png`);
+  await manage.click();
+  await until("automations revoked", async () => !(await manage.isChecked()));
+  await settings.getByRole("tab", { name: t("Automations") }).click();
+
   const name = fr ? "Préparer un voyage" : "Prepare a trip";
   await settings.getByRole("button", { name, exact: true }).click();
   await settings.getByText(t("If this step fails")).waitFor();

@@ -1503,6 +1503,69 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspace_id}/members/{user_id}/automations": {
+      "put": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Set Member Automations",
+        "description": "Grants or revokes \"Manage automations\" (#211, owners): an editor holding it creates\nand manages their own automations of the workspace. Revoked, their automations are\nsuspended until someone who manages them becomes their author.",
+        "operationId": "setMemberAutomations",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutomationsGrantIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "only the workspace's owners grant it"
+          },
+          "404": {
+            "description": "not a member"
+          },
+          "422": {
+            "description": "the member is not an editor"
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/pages": {
       "get": {
         "tags": [
@@ -8591,6 +8654,12 @@
             "title": "Button",
             "description": "Whether a button may start it: its runs act with the clicker's rights.",
             "default": false
+          },
+          "can_manage": {
+            "type": "boolean",
+            "title": "Can Manage",
+            "description": "Whether the viewer may change, run, pause or delete it: false for an automation of another member when the viewer manages only their own (#211).",
+            "default": true
           }
         },
         "type": "object",
@@ -8636,6 +8705,19 @@
           "name"
         ],
         "title": "AutomationRefOut"
+      },
+      "AutomationsGrantIn": {
+        "properties": {
+          "granted": {
+            "type": "boolean",
+            "title": "Granted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "granted"
+        ],
+        "title": "AutomationsGrantIn"
       },
       "BackupCheckOut": {
         "properties": {
@@ -12348,6 +12430,12 @@
               "viewer"
             ],
             "title": "Role"
+          },
+          "manages_automations": {
+            "type": "boolean",
+            "title": "Manages Automations",
+            "description": "Granted \"Manage automations\" (#211): an editor who manages their own automations of the workspace. Owners manage them all without it.",
+            "default": false
           }
         },
         "type": "object",

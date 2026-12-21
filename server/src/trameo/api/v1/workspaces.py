@@ -60,6 +60,15 @@ class MemberOut(BaseModel):
     name: str
     email: str
     role: Role
+    manages_automations: bool = Field(
+        default=False,
+        description='Granted "Manage automations" (#211): an editor who manages their own '
+        "automations of the workspace. Owners manage them all without it.",
+    )
+
+
+class AutomationsGrantIn(BaseModel):
+    granted: bool
 
 
 class MemberIn(BaseModel):
@@ -201,9 +210,14 @@ async def list_members(
     await require(services, user, workspace_id, "read")
     members = await services.access.members(workspace_id)
     users = await services.identity.users_by_ids([m.user_id for m in members])
+    managers = await services.automations.managers(workspace_id)
     return [
         MemberOut(
-            user_id=m.user_id, name=users[m.user_id].name, email=users[m.user_id].email, role=m.role
+            user_id=m.user_id,
+            name=users[m.user_id].name,
+            email=users[m.user_id].email,
+            role=m.role,
+            manages_automations=m.role == "editor" and m.user_id in managers,
         )
         for m in members
         if m.user_id in users
@@ -298,10 +312,60 @@ async def change_role(
     except LastOwner as exc:
         raise ApiError.of(status.HTTP_409_CONFLICT, exc) from exc
     services.revoke_user(user_id)
+    # "Manage automations" is for editors (#211): another role drops it.
+    if body.role != "editor":
+        await services.automations.set_manager(workspace_id, user_id, False)
     # Their automations need an author who manages the workspace (ADR 0044).
     await services.automations.suspend_authors_who_left(workspace_id, user_id)
     member = (await services.identity.users_by_ids([user_id]))[user_id]
-    return MemberOut(user_id=user_id, name=member.name, email=member.email, role=body.role)
+    managers = await services.automations.managers(workspace_id)
+    return MemberOut(
+        user_id=user_id,
+        name=member.name,
+        email=member.email,
+        role=body.role,
+        manages_automations=body.role == "editor" and user_id in managers,
+    )
+
+
+@router.put(
+    "/{workspace_id}/members/{user_id}/automations",
+    operation_id="setMemberAutomations",
+    responses={
+        403: {"description": "only the workspace's owners grant it"},
+        404: {"description": "not a member"},
+        422: {"description": "the member is not an editor"},
+    },
+)
+async def set_member_automations(
+    workspace_id: UUID,
+    user_id: UUID,
+    body: AutomationsGrantIn,
+    services: ServicesDep,
+    user: CurrentUser,
+) -> MemberOut:
+    """Grants or revokes "Manage automations" (#211, owners): an editor holding it creates
+    and manages their own automations of the workspace. Revoked, their automations are
+    suspended until someone who manages them becomes their author."""
+    await require(services, user, workspace_id, "manage")
+    role = await services.access.stored_role(user_id, workspace_id)
+    if role is None:
+        raise ApiError(status.HTTP_404_NOT_FOUND, "member_not_found", "Member not found")
+    if body.granted and role != "editor":
+        raise ApiError(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "automations_for_editors",
+            "Only an editor can be allowed to manage automations",
+        )
+    await services.automations.set_manager(workspace_id, user_id, body.granted, user.user.id)
+    member = (await services.identity.users_by_ids([user_id]))[user_id]
+    return MemberOut(
+        user_id=user_id,
+        name=member.name,
+        email=member.email,
+        role=role,
+        manages_automations=body.granted and role == "editor",
+    )
 
 
 @router.delete("/{workspace_id}/members/{user_id}", operation_id="removeMember", status_code=204)
@@ -324,6 +388,7 @@ async def remove_member(
     if not removed:
         raise ApiError(status.HTTP_404_NOT_FOUND, "member_not_found", "Member not found")
     services.revoke_user(user_id)
+    await services.automations.set_manager(workspace_id, user_id, False)
     await services.automations.suspend_authors_who_left(workspace_id, user_id)
 
 

@@ -185,6 +185,16 @@ export function WorkspaceDialog({
         body: { role: next },
       }),
     );
+  const setAutomations = async (userId: string, granted: boolean) =>
+    changed(
+      await api.PUT("/api/v1/workspaces/{workspace_id}/members/{user_id}/automations", {
+        params: { path: { workspace_id: workspace.id, user_id: userId } },
+        body: { granted },
+      }),
+    );
+  // A member granted "Manage automations" (#211) manages their own automations.
+  const managesAutomations =
+    owner || (members.data ?? []).some((m) => m.user_id === user.id && m.manages_automations);
   const remove = async (userId: string) => {
     const result = await api.DELETE("/api/v1/workspaces/{workspace_id}/members/{user_id}", {
       params: { path: { workspace_id: workspace.id, user_id: userId } },
@@ -300,6 +310,21 @@ export function WorkspaceDialog({
                       {self && <span className="text-fg-faint"> {t("(you)")}</span>}
                     </p>
                     <p className="truncate text-[12px] text-fg-faint">{member.email}</p>
+                    {owner && member.role === "editor" && (
+                      <label className="mt-0.5 flex items-center gap-1.5 text-[12px] text-fg-muted">
+                        <input
+                          type="checkbox"
+                          checked={member.manages_automations ?? false}
+                          onChange={(event) =>
+                            void setAutomations(member.user_id, event.target.checked)
+                          }
+                        />
+                        {t("Manage automations")}
+                      </label>
+                    )}
+                    {!owner && member.manages_automations && member.role === "editor" && (
+                      <p className="text-[12px] text-fg-faint">{t("Manages automations")}</p>
+                    )}
                   </div>
                   {owner ? (
                     <Select
@@ -360,6 +385,8 @@ export function WorkspaceDialog({
       icon: <Sparkles />,
       content: <AiWorkspaceSection workspaceId={workspace.id} />,
     });
+  }
+  if (managesAutomations) {
     tabs.push({
       id: "automations",
       label: t("Automations"),
