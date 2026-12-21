@@ -18,7 +18,9 @@ from trameo.blocks import BlockRegistry, fragment_to_json, installed_modules
 from trameo.documents import read_tags, read_tree
 from trameo.documents.properties import page_values, read_properties
 from trameo.transfer import Archive, ArchiveError, build_plan
+from trameo.transfer.archive import MAX_TAR_HEADER
 from trameo.transfer.markdown_in import (
+    MAX_FRONT_MATTER,
     FileTarget,
     Options,
     PageTarget,
@@ -26,6 +28,7 @@ from trameo.transfer.markdown_in import (
     convert,
     split_front_matter,
 )
+from trameo.transfer.sources import MAX_NOTE_TAGS, _tags
 
 registry = BlockRegistry(installed_modules())
 PNG = (
@@ -168,6 +171,73 @@ def test_what_is_not_recognized_is_kept() -> None:
 
 
 # --- Archives --------------------------------------------------------------------------
+
+
+def test_front_matter_aliases_are_not_expanded() -> None:
+    """#536: a YAML alias bomb is not read; the front matter stays as text."""
+    bomb = "a: &a [x, x, x, x, x, x, x, x, x, x]\n" + "".join(
+        f"{chr(98 + i)}: &{chr(98 + i)} [*{chr(97 + i)}, *{chr(97 + i)}, *{chr(97 + i)}, "
+        f"*{chr(97 + i)}, *{chr(97 + i)}, *{chr(97 + i)}, *{chr(97 + i)}, *{chr(97 + i)}, "
+        f"*{chr(97 + i)}, *{chr(97 + i)}]\n"
+        for i in range(8)
+    )
+    front, raw, body = split_front_matter(f"---\n{bomb}tags: *i\n---\nCorps\n")
+    assert front is None
+    assert raw is not None
+    assert raw.startswith("a: &a")
+    assert body == "Corps\n"
+    big = "---\nnote: " + "x" * (MAX_FRONT_MATTER + 1) + "\n---\nCorps\n"
+    assert split_front_matter(big)[0] is None
+
+
+def test_tags_are_scalars() -> None:
+    assert _tags(["a", 2, {"b": "c"}, ["d"], True, None, "a", "#e"]) == ["a", "2", "e"]
+    assert len(_tags([str(i) for i in range(500)])) == MAX_NOTE_TAGS
+
+
+def test_zip_directory_checked_before_reading(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#536: the number of entries, duplicates included, and the size of the directory
+    are checked before the directory is read."""
+    monkeypatch.setattr("trameo.transfer.archive.MAX_MEMBERS", 3)
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("same.md", "x")
+        for _ in range(3):
+            with pytest.warns(UserWarning, match="Duplicate name"):
+                archive.writestr("same.md", "x")
+    with pytest.raises(ArchiveError) as caught:
+        archive_of(tmp_path, buffer.getvalue())
+    assert caught.value.code == "archive_too_many_files"
+    monkeypatch.setattr("trameo.transfer.archive.MAX_MEMBERS", 100)
+    monkeypatch.setattr("trameo.transfer.archive.MAX_DIRECTORY", 100)
+    data = zip_bytes({f"{'n' * 40}{i}.md": "x" for i in range(5)})
+    with pytest.raises(ArchiveError) as caught:
+        archive_of(tmp_path, data)
+    assert caught.value.code == "archive_too_large"
+
+
+@pytest.mark.parametrize("pax", [False, True])
+def test_tar_extended_headers_are_bounded(tmp_path: Path, pax: bool) -> None:
+    """#536: a GNU long name or a pax header is not read whole past its bound."""
+    buffer = io.BytesIO()
+    fmt = tarfile.PAX_FORMAT if pax else tarfile.GNU_FORMAT
+    with tarfile.open(fileobj=buffer, mode="w", format=fmt) as tar:
+        info = tarfile.TarInfo("d/" + "n" * (MAX_TAR_HEADER + 10) + ".md")
+        info.size = 1
+        tar.addfile(info, io.BytesIO(b"x"))
+    with pytest.raises(ArchiveError) as caught:
+        archive_of(tmp_path, buffer.getvalue(), "a.jex")
+    assert caught.value.code == "archive_too_large"
+    # A long name within the bound is read.
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w", format=fmt) as tar:
+        info = tarfile.TarInfo("d/" + "n" * 300 + ".md")
+        info.size = 1
+        tar.addfile(info, io.BytesIO(b"x"))
+    with archive_of(tmp_path, buffer.getvalue(), "b.jex") as archive:
+        assert list(archive.entries) == ["d/" + "n" * 300 + ".md"]
 
 
 def test_archive_refuses_booby_trapped_paths(tmp_path: Path) -> None:

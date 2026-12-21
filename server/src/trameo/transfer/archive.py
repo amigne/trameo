@@ -90,8 +90,32 @@ class Entry:
         return posixpath.splitext(self.path)[1].lower()
 
 
+# Size of the zip directory, and of a tar's extended header (long name, pax), read at most
+# (#536): both are read whole before any entry.
+MAX_DIRECTORY = 64 * 1024**2
+MAX_TAR_HEADER = 64 * 1024
+
+
+def _too_many() -> ArchiveError:
+    return ArchiveError(
+        f"More than {MAX_ENTRIES} files in the archive",
+        code="archive_too_many_files",
+        max=MAX_ENTRIES,
+    )
+
+
 class _Zip:
     def __init__(self, file: IO[bytes]) -> None:
+        # The end record gives the number of entries and the size of the directory:
+        # checked before `ZipFile` reads them all.
+        end = zipfile._EndRecData(file)  # type: ignore[attr-defined] # no public way to read it first
+        if end is None:
+            raise zipfile.BadZipFile("No end of central directory")
+        if end[zipfile._ECD_ENTRIES_TOTAL] > MAX_MEMBERS:  # type: ignore[attr-defined]
+            raise _too_many()
+        if end[zipfile._ECD_SIZE] > MAX_DIRECTORY:  # type: ignore[attr-defined]
+            raise ArchiveError("Archive too large once uncompressed", code="archive_too_large")
+        file.seek(0)
         self.zip = zipfile.ZipFile(file)
 
     def read(self, member: str) -> bytes:
@@ -101,9 +125,28 @@ class _Zip:
         return self.zip.open(member)
 
 
+class _BoundedTarInfo(tarfile.TarInfo):
+    """A tar header whose extensions (GNU long names, pax headers) are bounded (#536):
+    `tarfile` reads them whole, before any limit of the archive applies."""
+
+    def _proc_member(self, tarfile_: tarfile.TarFile) -> tarfile.TarInfo:
+        extended = (
+            tarfile.GNUTYPE_LONGNAME,
+            tarfile.GNUTYPE_LONGLINK,
+            tarfile.XHDTYPE,
+            tarfile.XGLTYPE,
+            tarfile.SOLARIS_XHDTYPE,
+        )
+        if self.type in extended and self.size > MAX_TAR_HEADER:
+            raise ArchiveError("Archive too large once uncompressed", code="archive_too_large")
+        return super()._proc_member(tarfile_)  # type: ignore[misc,no-any-return]
+
+
 class _Tar:
     def __init__(self, file: IO[bytes]) -> None:
-        self.tar = tarfile.open(fileobj=file, mode="r:*")  # noqa: SIM115 - closed with the archive
+        self.tar = tarfile.open(  # noqa: SIM115 - closed with the archive
+            fileobj=file, mode="r:*", tarinfo=_BoundedTarInfo
+        )
 
     def read(self, member: str) -> bytes:
         with self.open(member) as extracted:
@@ -152,24 +195,23 @@ class Archive:
             file.seek(0)
             zipped = _Zip(file)
             source = zipped
+            # Every entry counts, also those that repeat a name.
             members = ((i.filename, i.file_size, i.is_dir()) for i in zipped.zip.infolist())
         else:
             file.seek(0)
             tarred = _Tar(file)
             source = tarred
             members = self._tar_members(tarred.tar)
-        for member, size, is_dir in members:
+        for count, (member, size, is_dir) in enumerate(members, start=1):
+            if count > MAX_MEMBERS:
+                raise _too_many()
             if is_dir:
                 continue
             path = clean_path(member)
             if path is None:
                 continue
             if len(self.entries) >= MAX_ENTRIES:
-                raise ArchiveError(
-                    f"More than {MAX_ENTRIES} files in the archive",
-                    code="archive_too_many_files",
-                    max=MAX_ENTRIES,
-                )
+                raise _too_many()
             self._total += size
             if self._total > self._budget:
                 raise ArchiveError("Archive too large once uncompressed", code="archive_too_large")
@@ -182,11 +224,7 @@ class Archive:
         all first), stopping beyond `MAX_MEMBERS`."""
         for count, member in enumerate(tar, start=1):
             if count > MAX_MEMBERS:
-                raise ArchiveError(
-                    f"More than {MAX_ENTRIES} files in the archive",
-                    code="archive_too_many_files",
-                    max=MAX_ENTRIES,
-                )
+                raise _too_many()
             yield member.name, member.size, not member.isfile()
 
     def _flatten_nested_zips(self) -> None:

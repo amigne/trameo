@@ -54,6 +54,7 @@ Import a `.zip` of `.md` files from any other tool. Folders become folders, link
 - You can run at most two imports at a time.
 - The files of an import count in your storage quota, when your server sets one. Once it is used up, the remaining files are left out, and the import report lists them.
 - A note larger than 20 MB is skipped, and listed in the report.
+- A YAML header larger than 64 KB, or one that uses anchors and aliases (`&name`, `*name`), is not read: it is kept in the page as an imported block. At most 100 tags are read from a header.
 - Content Trameo cannot show yet is kept as an imported block, which can be copied, turned into a code block or deleted.
 - Images hosted elsewhere than in the export are not downloaded.
 - Comments, and the formulas of Notion databases, are not imported (formulas keep their result).

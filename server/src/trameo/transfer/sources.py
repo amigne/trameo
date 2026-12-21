@@ -172,16 +172,28 @@ def _front_icon(value: Any) -> str | None:
     return text
 
 
+# Tags read from the front matter of a note, at most (#536).
+MAX_NOTE_TAGS = 100
+
+
 def _tags(value: Any) -> list[str]:
+    """The tags of a front matter: a text or a list of texts and numbers; anything else
+    (a mapping, a nested list) is not a tag."""
     if isinstance(value, str):
         value = re.split(r"[,\s]+", value)
     if not isinstance(value, list):
         return []
     out: list[str] = []
+    seen: set[str] = set()
     for tag in value:
+        if isinstance(tag, bool) or not isinstance(tag, str | int | float):
+            continue
         name = str(tag).strip().lstrip("#").strip()
-        if name and name not in out:
+        if name and name not in seen:
+            seen.add(name)
             out.append(name)
+            if len(out) >= MAX_NOTE_TAGS:
+                break
     return out
 
 
