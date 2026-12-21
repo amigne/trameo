@@ -52,10 +52,6 @@ class PdfRenderer:
         self._turn = asyncio.Semaphore(1)
         self._waiting = 0
 
-    @property
-    def configured(self) -> bool:
-        return self._service is not None
-
     def _client(self, timeout: float) -> httpx.AsyncClient:
         return httpx.AsyncClient(timeout=timeout, transport=self._transport)
 

@@ -132,9 +132,6 @@ class KeyInfo:
     def custom_url(self) -> bool:
         return self.base_url is not None
 
-    def chat_models(self, settings: AiSettings) -> list[ModelInfo]:
-        return self.models_for(settings, "chat")
-
     def models_for(self, settings: AiSettings, feature: Feature) -> list[ModelInfo]:
         """The allowed models of this key that can do a feature: images need a model that
         generates them, text features one that chats."""
@@ -450,7 +447,6 @@ class AiService:
         self,
         key: KeyInfo,
         secret: str | None,
-        settings: AiSettings,
         client: httpx.AsyncClient,
     ) -> Endpoint:
         base = key.base_url or PRESETS[key.provider].base_url or ""
@@ -683,7 +679,7 @@ class AiService:
         policy = self.policy(key.level, key.base_url, settings)
         async with client_for(policy, self.transport) as client:
             async for event in stream_chat(
-                self.endpoint(key, secret, settings, client), model, system, messages, tools
+                self.endpoint(key, secret, client), model, system, messages, tools
             ):
                 yield event
 
@@ -693,9 +689,7 @@ class AiService:
         secret = await self.key_secret(key.id)
         policy = self.policy(key.level, key.base_url, settings)
         async with client_for(policy, self.transport) as client:
-            return await generate_image(
-                self.endpoint(key, secret, settings, client), model, prompt, shape
-            )
+            return await generate_image(self.endpoint(key, secret, client), model, prompt, shape)
 
     # --- Embeddings (ADR 0033) -------------------------------------------------------------
 
@@ -726,7 +720,7 @@ class AiService:
         secret = await self.key_secret(key.id)
         policy = self.policy(key.level, key.base_url, settings)
         async with client_for(policy, self.transport) as client:
-            return await embed(self.endpoint(key, secret, settings, client), model, texts, purpose)
+            return await embed(self.endpoint(key, secret, client), model, texts, purpose)
 
     async def start_conversation(
         self, user_id: UUID, workspace_id: UUID, page_id: UUID | None, question: str

@@ -277,6 +277,10 @@ class NotificationService:
     async def _emit_one(
         self, conn: AsyncConnection, event_type: EventType, event: Event, now: datetime
     ) -> int:
+        if event_type.page_bound and event.page_id is None:
+            # Its readers could not be checked: nobody is told (#558).
+            logger.error("notification %s without a page: not sent", event_type.id)
+            return 0
         severity: Severity = event.severity or event_type.default_severity
         users = {u for u in event.user_ids if str(u) != event.actor_id}
         if users and event.page_id is not None:

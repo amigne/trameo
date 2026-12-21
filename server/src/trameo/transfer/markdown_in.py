@@ -11,7 +11,6 @@ neither the archive nor the ids.
 
 import re
 import unicodedata
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 from uuid import UUID
@@ -410,15 +409,12 @@ class _Converter:
         children = token.children or []
         if _only_html(children):
             return [self.imported("html", token.content)]
-        content, blocks = self._split_inline(children, split=True)
+        content, blocks = self._split_inline(children)
         return blocks if not content else [paragraph(content), *blocks]
 
-    def _split_inline(
-        self, children: list[Token], split: bool = False
-    ) -> tuple[list[Node], list[Node]]:
+    def _split_inline(self, children: list[Token]) -> tuple[list[Node], list[Node]]:
         """Inline content, and the blocks met (images, files). The text that follows a block
         becomes a paragraph placed after it, in `blocks`."""
-        del split
         segments = _Inline(self).convert(children)
         first: list[Node] = []
         blocks: list[Node] = []
@@ -1053,6 +1049,3 @@ def _page_link(target: PageTarget, anchor: str | None, label: str) -> Node:
 def convert(text: str, resolver: Resolver, options: Options) -> Outcome:
     """Converts the Markdown of a page (without its YAML front matter)."""
     return _Converter(resolver, options).document(text)
-
-
-ConvertFn = Callable[[str, Resolver, Options], Outcome]

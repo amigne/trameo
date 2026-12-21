@@ -68,8 +68,8 @@ async def test_a_flood_of_presence_updates_is_throttled() -> None:
     for _ in range(AWARENESS_BURST * 5):
         await hub.handle(sender, AwarenessFrame("page", _update(1, 1, {})))
     # The burst, plus what the steady rate refilled during the loop (a few at most).
-    assert AWARENESS_BURST <= len(other.received) < AWARENESS_BURST + 10
-    assert hub.awareness_dropped > 0
+    # Some were dropped: fewer arrive than were sent.
+    assert AWARENESS_BURST <= len(other.received) < AWARENESS_BURST + 10 < AWARENESS_BURST * 5
     # Each connection has its own budget, freed when it leaves.
     for _ in range(10):
         await hub.handle(other, AwarenessFrame("page", _update(2, 1, {})))

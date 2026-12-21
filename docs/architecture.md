@@ -163,7 +163,7 @@ Quand un document change, le hub de synchro du processus `api` prévient des pro
 | Fichiers cités     | `attachment_refs` (module `files`) : `fileId` relevés dans chaque page                   | Droit de lecture d'un fichier copié, ménage, export zip                   |
 | Texte brut + titre | `page_search` (`tsvector`, configuration `trameo_fr` = `french` + `unaccent`, `pg_trgm`) | Recherche plein texte ([ADR 0021](adr/0021-search.md))                    |
 | Liens entre pages  | `page_links`, `page_link_origins` (module `links`) : liens du contenu et des relations   | Pages liées, liens entrants ([ADR 0056](adr/0056-page-links.md))          |
-| Markdown / CSV     | Volume `mirror/` — **pas encore implémenté** (module `mirror` vide)                      | Miroir en fichiers ouverts                                                |
+| Markdown / CSV     | Volume `mirror/` — **pas encore implémenté**                                             | Miroir en fichiers ouverts                                                |
 | Vecteurs           | `page_embeddings`, `page_embedding_sources` (pgvector), remplies par le `worker`         | Recherche sémantique, assistant ([ADR 0033](adr/0033-semantic-search.md)) |
 
 Sont en place : l'arborescence et les tags (`TreeProjector`, 300 ms après la dernière modification du document racine, puis à chaque démarrage), les fichiers cités (`ReferenceProjector`, 2 secondes après la dernière modification d'une page), le texte de recherche (indexeur de `trameo.search`, qui rattrape au démarrage les pages jamais indexées), les liens entre pages (`LinkProjector` de `trameo.links`, 2 secondes après la dernière modification d'une page ou du document racine, qui rattrape au démarrage les documents jamais lus, ADR 0056) et l'index des commentaires (`CommentProjector`, ADR 0031). Ces cinq projections tournent dans le processus `api`. Les vecteurs sont calculés par le `worker` (tâche `trameo.semantic_index`, chaque minute) à partir du texte de `page_search`.
@@ -189,7 +189,6 @@ server/src/trameo/
   comments/      commentaires (ADR 0031) : contrôle des mises à jour, projection, notifications
   files/         fichiers joints : envoi, stockage par empreinte, références, ménage (vignettes plus tard)
   transfer/      import d'archives (Obsidian, Notion, Joplin, AFFiNE, Markdown), de sauvegardes AFFiNE (affine_backup.py) et connexion à Notion (notion.py) vers un plan de pages ; écrit par api/importer.py
-  mirror/        écriture du miroir sur disque (prévu : paquet vide)
   backup/        sauvegarde, restauration testée automatiquement, alertes
   ai/            fournisseurs d'IA, clés chiffrées, réglages, conversations, consommation (ADR 0032)
   instance/      réglages de l'instance (export PDF, ADR 0038)

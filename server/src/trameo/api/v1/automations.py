@@ -251,6 +251,7 @@ async def _managed(services: Services, user: CurrentUser, automation_id: UUID) -
         automation = await services.automations.get(automation_id)
     except NotFound as exc:
         raise _not_found() from exc
+    # A non-member is told the automation does not exist, not its workspace.
     role = await services.access.workspace_role(user.user.id, automation.workspace_id)
     if role is None:
         raise _not_found()

@@ -259,12 +259,6 @@ class IdentityService:
             raise EmailTaken("An account already exists with this address") from exc
         return _user(row)
 
-    async def create_user(
-        self, email: str, name: str, password: str, *, is_admin: bool = False
-    ) -> UserInfo:
-        async with self._engine.begin() as conn:
-            return await self._insert_user(conn, email, name, password, is_admin=is_admin)
-
     async def rename(self, user_id: UUID, name: str) -> UserInfo | None:
         value = normalize_name(name)
         async with self._engine.begin() as conn:
