@@ -893,7 +893,7 @@ function relationCandidates(tree: TreeSnapshot, property: PropertyRecord) {
 }
 
 /** A page linked by a relation: its title, opening the page (#318). */
-export function RelationChip({
+function RelationChip({
   id,
   title,
   onRemove,

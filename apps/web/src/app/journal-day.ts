@@ -25,7 +25,7 @@ export function weekStart(locale: string): number {
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /** `2026-12-08` for a year, a month (0-11) and a day of the month. */
-export function dayOf(year: number, month: number, date: number): string {
+function dayOf(year: number, month: number, date: number): string {
   return `${year}-${pad(month + 1)}-${pad(date)}`;
 }
 

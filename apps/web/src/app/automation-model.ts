@@ -35,7 +35,7 @@ export type Step = ActionStep | IfStep;
 export type Branch = "then" | "else" | "catch";
 export type ListPath = readonly (string | Branch)[];
 
-export function allSteps(steps: readonly Step[]): Step[] {
+function allSteps(steps: readonly Step[]): Step[] {
   return steps.flatMap((step) => [
     step,
     ...(step.type === "if"
@@ -123,12 +123,12 @@ export function moveStep(
 
 /** What a condition editor shows: a group of simple conditions, all or any of them. A
  * condition it cannot show that way (a `not`, nested groups) is kept as it is. */
-export interface ConditionGroup {
+interface ConditionGroup {
   mode: "all" | "any";
   items: LeafCondition[];
 }
 
-export function isLeaf(condition: Condition): condition is LeafCondition {
+function isLeaf(condition: Condition): condition is LeafCondition {
   return "type" in condition;
 }
 
@@ -146,7 +146,7 @@ export function fromGroup(group: ConditionGroup): Condition {
   return group.mode === "all" ? { all: group.items } : { any: group.items };
 }
 
-export interface VariableOutputs {
+interface VariableOutputs {
   trigger: readonly string[];
   /** Outputs of each action, by action id. */
   action: (action: string) => readonly string[];

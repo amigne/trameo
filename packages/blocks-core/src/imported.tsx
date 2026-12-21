@@ -136,7 +136,7 @@ function ImportedView({ node, editor, getPos, deleteNode }: NodeViewProps) {
   );
 }
 
-export const ImportedBlock = Node.create({
+const ImportedBlock = Node.create({
   name: "importedBlock",
   group: "block",
   atom: true,

@@ -11,7 +11,7 @@ export const widthClass: Record<PageWidth, string> = {
   full: "max-w-none",
 };
 
-export const widthLabel: Record<PageWidth, string> = {
+const widthLabel: Record<PageWidth, string> = {
   get narrow() {
     return t("Narrow");
   },

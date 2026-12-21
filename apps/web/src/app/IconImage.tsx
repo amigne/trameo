@@ -12,17 +12,14 @@ import { ShownError, shownMessage } from "./shown-error.ts";
 import { useWorkspace } from "./workspace.tsx";
 
 /** Side of the stored square, in pixels: sharp at the 48-pixel header on dense screens. */
-export const ICON_IMAGE_SIZE = 256;
+const ICON_IMAGE_SIZE = 256;
 
 /**
  * An SVG drawn at a given size: `width`, `height` set on its root so that browsers can
  * draw it on a canvas (`createImageBitmap` cannot read SVG), its shorter side at `side`
  * pixels, the proportions taken from its `viewBox` (else its own size, else square).
  */
-export function sizedSvg(
-  text: string,
-  side: number,
-): { svg: string; width: number; height: number } {
+function sizedSvg(text: string, side: number): { svg: string; width: number; height: number } {
   const parsed = new DOMParser().parseFromString(text, "image/svg+xml");
   const root = parsed.documentElement;
   if (root.nodeName !== "svg" || parsed.getElementsByTagName("parsererror").length > 0) {
@@ -76,7 +73,7 @@ async function decode(
 }
 
 /** The middle square of an image, as a PNG of `ICON_IMAGE_SIZE` pixels at most. */
-export async function squareIcon(file: Blob): Promise<File> {
+async function squareIcon(file: Blob): Promise<File> {
   const bitmap = await decode(file);
   try {
     const side = Math.min(bitmap.width, bitmap.height);

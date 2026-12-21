@@ -15,7 +15,7 @@ import { t } from "./i18n.ts";
 import { errorMessage } from "./session.tsx";
 
 type ExportJob = Schemas["ExportOut"];
-export type ExportFormat = ExportJob["format"];
+type ExportFormat = ExportJob["format"];
 
 type Stage =
   | { kind: "loading" }

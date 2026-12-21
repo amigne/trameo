@@ -55,7 +55,7 @@ function providerLabel(provider: Provider): string {
       }[provider];
 }
 
-export function levelName(level: Level): string {
+function levelName(level: Level): string {
   return level === "personal"
     ? t("Personal keys")
     : level === "workspace"
@@ -515,7 +515,7 @@ function AddKey({
 }
 
 /** The keys of one level, and the form to add one. */
-export function AiKeys({ level, workspaceId }: { level: Level; workspaceId?: string }) {
+function AiKeys({ level, workspaceId }: { level: Level; workspaceId?: string }) {
   useAppT();
   const meta = useAiMeta();
   const queryClient = useQueryClient();

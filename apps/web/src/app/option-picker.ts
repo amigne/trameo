@@ -6,7 +6,7 @@
 
 import { cleanPropertyName, type OptionRecord, type PropertyValue } from "@trameo/workspace";
 
-export function foldName(text: string): string {
+function foldName(text: string): string {
   return text
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")
@@ -29,7 +29,7 @@ export function creatableName(options: readonly OptionRecord[], query: string): 
   return name;
 }
 
-export type EnterChoice = { kind: "pick"; id: string } | { kind: "create"; name: string } | null;
+type EnterChoice = { kind: "pick"; id: string } | { kind: "create"; name: string } | null;
 
 /** What Enter in the search field does: create the typed option, or pick the first match. */
 export function enterChoice(options: readonly OptionRecord[], query: string): EnterChoice {

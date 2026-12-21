@@ -334,7 +334,7 @@ function joined(nodes: readonly PMNode[]): Slice {
 }
 
 /** The slice to paste, or null when the schema cannot hold the converted blocks. */
-export function markdownSlice(schema: Schema, text: string): Slice | null {
+function markdownSlice(schema: Schema, text: string): Slice | null {
   const content = markdownToBlocks(text);
   if (content.length === 0) return null;
   try {
@@ -347,7 +347,7 @@ export function markdownSlice(schema: Schema, text: string): Slice | null {
 }
 
 /** The text as is, a paragraph per line, as the usual paste of plain text gives it. */
-export function plainSlice(schema: Schema, text: string): Slice {
+function plainSlice(schema: Schema, text: string): Slice {
   const lines = text.split("\n");
   return joined(
     lines.map((line) => schema.node("paragraph", null, line ? schema.text(line) : undefined)),

@@ -56,7 +56,7 @@ export function canWrite(role: Role | undefined): boolean {
 }
 
 /** Role allowing to comment on pages (ADR 0031). */
-export function canComment(role: Role | undefined): boolean {
+function canComment(role: Role | undefined): boolean {
   return canWrite(role) || role === "commenter";
 }
 
@@ -77,7 +77,7 @@ function write(key: string, value: unknown): void {
   }
 }
 
-export const workspacesKey = ["workspaces"] as const;
+const workspacesKey = ["workspaces"] as const;
 
 /**
  * The account's workspaces. The server's answer is kept on the device: the application
@@ -182,7 +182,7 @@ export function useProperties(doc: Y.Doc | null): PropertySnapshot {
   return useSyncExternalStore(store.subscribe, store.get);
 }
 
-export interface WorkspaceState {
+interface WorkspaceState {
   info: WorkspaceInfo | null;
   /** All the account's workspaces, the personal workspace first. */
   workspaces: WorkspaceInfo[];
@@ -297,4 +297,4 @@ export function useWorkspace(): WorkspaceState {
   return value;
 }
 
-export { itemKindLabel, kindLabel, pageLabel } from "./labels.ts";
+export { itemKindLabel, pageLabel } from "./labels.ts";

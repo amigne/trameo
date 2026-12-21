@@ -314,5 +314,3 @@ export function replaceText(text: Y.Text, next: string): void {
   if (text.doc) text.doc.transact(apply);
   else apply();
 }
-
-export type { TreeSnapshot };

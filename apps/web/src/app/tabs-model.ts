@@ -30,7 +30,7 @@ export interface TabsState {
   readonly active: string;
 }
 
-export function newTab(id: string, path: string, workspaceId: string | null): Tab {
+function newTab(id: string, path: string, workspaceId: string | null): Tab {
   return { id, path, workspaceId, title: "", icon: null, back: [], forward: [], scroll: 0 };
 }
 

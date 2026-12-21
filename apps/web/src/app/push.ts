@@ -64,7 +64,7 @@ export function deviceName(agent: string = navigator.userAgent): string {
   return system ? `${browser} · ${system}` : browser;
 }
 
-export interface PushSubscriptionKeys {
+interface PushSubscriptionKeys {
   endpoint: string;
   p256dh: string;
   auth: string;
@@ -77,7 +77,7 @@ export async function currentSubscription(): Promise<PushSubscription | null> {
   return (await registration?.pushManager.getSubscription()) ?? null;
 }
 
-export type SubscribeResult =
+type SubscribeResult =
   | { ok: true; keys: PushSubscriptionKeys }
   | { ok: false; reason: "denied" | "failed" };
 

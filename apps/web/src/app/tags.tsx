@@ -19,7 +19,7 @@ import { t } from "./i18n.ts";
 import { navigate, tagPath } from "./navigation.ts";
 
 /** Base shade of each color; background and text are derived from it for both themes. */
-export const TAG_HEX: Record<TagColor, string> = {
+const TAG_HEX: Record<TagColor, string> = {
   gray: "#8b8b86",
   red: "#e03131",
   orange: "#e8590c",
@@ -30,7 +30,7 @@ export const TAG_HEX: Record<TagColor, string> = {
   pink: "#d6336c",
 };
 
-export const TAG_COLOR_LABEL: Record<TagColor, string> = {
+const TAG_COLOR_LABEL: Record<TagColor, string> = {
   get gray() {
     return t("Gray");
   },

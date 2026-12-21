@@ -10,7 +10,7 @@ import * as Y from "yjs";
 import { isDay } from "./day.ts";
 import { PAGE_ID_PATTERN, pagesOf } from "./schema.ts";
 
-export const REVIEW_KEYS = ["reviewAt", "reviewEvery", "reviewOwner"] as const;
+const REVIEW_KEYS = ["reviewAt", "reviewEvery", "reviewOwner"] as const;
 export const MAX_REVIEW_EVERY = 3660;
 
 export interface Review {

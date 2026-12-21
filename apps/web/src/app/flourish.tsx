@@ -8,7 +8,7 @@ import { t } from "./i18n.ts";
 
 // --- Shared helpers --------------------------------------------------------------------
 
-export function prefersReducedMotion(): boolean {
+function prefersReducedMotion(): boolean {
   return (
     typeof window !== "undefined" &&
     typeof window.matchMedia === "function" &&

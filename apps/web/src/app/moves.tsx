@@ -80,18 +80,6 @@ function ask(q: Omit<Question, "answer">): Promise<MoveDecisions | null> {
 }
 
 /**
- * Moves a page, carrying its custom values when their source changes. Resolves to false
- * when the move was refused or cancelled.
- */
-export async function movePageWithValues(
-  root: Y.Doc,
-  pageId: string,
-  target: MoveTarget,
-): Promise<boolean> {
-  return (await movePagesWithValues(root, [pageId], target)) > 0;
-}
-
-/**
  * Moves pages to one place, one after the other, carrying their custom values when their
  * source changes, with one question for all. `target.index` counts the siblings without
  * the moved pages. A page whose parent moves too goes with it. Resolves to the number of
@@ -550,7 +538,7 @@ interface PendingTransfer {
 }
 
 /** Moves or copies pages to another workspace through the server (#414). */
-export async function transferPages(
+async function transferPages(
   sourceId: string,
   pageIds: readonly string[],
   workspaceId: string,

@@ -41,7 +41,7 @@ const isList = (node: PMNode): boolean => {
 };
 
 /** The list item being dragged, when the drag is a single list item. */
-export function draggedListItem(slice: Slice | null | undefined): PMNode | null {
+function draggedListItem(slice: Slice | null | undefined): PMNode | null {
   if (slice?.openStart !== 0 || slice.openEnd !== 0) return null;
   if (slice.content.childCount !== 1) return null;
   const node = slice.content.firstChild;

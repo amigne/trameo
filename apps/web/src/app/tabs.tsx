@@ -70,7 +70,7 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-export function useTabs(): TabsState | null {
+function useTabs(): TabsState | null {
   return useSyncExternalStore(subscribe, () => state);
 }
 
@@ -129,7 +129,7 @@ function show(next: TabsState): void {
   restoreScroll(tab.scroll);
 }
 
-export function switchTo(id: string): void {
+function switchTo(id: string): void {
   if (!state || id === state.active) return;
   keepScroll();
   if (state) show(activate(state, id));
@@ -139,7 +139,7 @@ export function switchTo(id: string): void {
  * Opens `path` in a new tab right after the active one (#186), shown at once. `workspaceId`:
  * the workspace of the address, the current one by default.
  */
-export function openInNewTab(path: string, workspaceId: string | null = null): void {
+function openInNewTab(path: string, workspaceId: string | null = null): void {
   if (!state) {
     navigate(path);
     return;
@@ -157,11 +157,11 @@ export function openPageInNewTab(id: string, anchor: string | null = null): void
   openInNewTab(pagePath(id) + (anchor ? `#${encodeURIComponent(anchor)}` : ""));
 }
 
-export function newTabAtHome(): void {
+function newTabAtHome(): void {
   openInNewTab("/");
 }
 
-export function closeTabById(id: string): void {
+function closeTabById(id: string): void {
   if (!state) return;
   const closingActive = id === state.active;
   const next = closeTab(state, id, newUuid());
@@ -169,11 +169,11 @@ export function closeTabById(id: string): void {
   else set(next);
 }
 
-export function tabBack(): void {
+function tabBack(): void {
   if (state) show(goBack(state));
 }
 
-export function tabForward(): void {
+function tabForward(): void {
   if (state) show(goForward(state));
 }
 

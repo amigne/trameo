@@ -171,7 +171,7 @@ const latexAttribute = {
   },
 };
 
-export const MathInline = Node.create({
+const MathInline = Node.create({
   name: "mathInline",
   group: "inline",
   inline: true,
@@ -199,7 +199,7 @@ export const MathInline = Node.create({
   },
 });
 
-export const MathBlock = Node.create({
+const MathBlock = Node.create({
   name: "mathBlock",
   group: "block",
   atom: true,
@@ -218,7 +218,7 @@ export const MathBlock = Node.create({
   },
 });
 
-export const mathBlock: BlockDefinition = {
+const mathBlock: BlockDefinition = {
   type: "mathBlock",
   version: 1,
   extensions: [MathBlock],
@@ -244,7 +244,7 @@ export const mathBlock: BlockDefinition = {
   ],
 };
 
-export const mathInline: BlockDefinition = {
+const mathInline: BlockDefinition = {
   type: "mathInline",
   version: 1,
   extensions: [MathInline],

@@ -77,7 +77,7 @@ function useThreads(doc: Y.Doc | null): readonly ThreadRecord[] {
   return useSyncExternalStore(store.subscribe, store.get);
 }
 
-export interface PageComments {
+interface PageComments {
   state: DocumentState;
   doc: Y.Doc | null;
   threads: readonly ThreadRecord[];
@@ -210,7 +210,7 @@ function Inline({ node, members }: { node: CommentNode; members: Members }): Rea
   return out;
 }
 
-export function CommentBodyView({ body, members }: { body: CommentBody; members: Members }) {
+function CommentBodyView({ body, members }: { body: CommentBody; members: Members }) {
   return (
     <div className="flex flex-col gap-1 text-[13px] leading-relaxed break-words whitespace-pre-wrap">
       {(body.content ?? []).map((block, i) => (
@@ -228,9 +228,9 @@ export function CommentBodyView({ body, members }: { body: CommentBody; members:
 
 // --- Panel --------------------------------------------------------------------
 
-export type ThreadFilter = "open" | "resolved";
+type ThreadFilter = "open" | "resolved";
 
-export interface CommentsPanelProps {
+interface CommentsPanelProps {
   comments: PageComments;
   editor: Editor | null;
   people: PeopleHost | null;

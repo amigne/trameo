@@ -778,19 +778,19 @@ function atomNode(
   });
 }
 
-export const ImageNode = captionedNode("image", ImageView, {
+const ImageNode = captionedNode("image", ImageView, {
   alt: dataAttr("alt", "alt", parseText),
   width: dataAttr("width", "width", parseNumber),
   align: dataAttr("align", "align", (raw) => alignOf(raw)),
   naturalWidth: dataAttr("naturalWidth", "natural-width", parseNumber),
   naturalHeight: dataAttr("naturalHeight", "natural-height", parseNumber),
 });
-export const VideoNode = captionedNode("video", PlayerView);
-export const AudioNode = captionedNode("audio", PlayerView);
-export const PdfNode = atomNode("pdf", PdfView, {
+const VideoNode = captionedNode("video", PlayerView);
+const AudioNode = captionedNode("audio", PlayerView);
+const PdfNode = atomNode("pdf", PdfView, {
   height: dataAttr("height", "height", parseNumber),
 });
-export const FileNode = atomNode("file", FileCardView);
+const FileNode = atomNode("file", FileCardView);
 
 // --- Insertion ------------------------------------------------------------------
 
@@ -913,7 +913,7 @@ function slash(
   };
 }
 
-export const imageBlock: BlockDefinition = {
+const imageBlock: BlockDefinition = {
   type: "image",
   version: 1,
   extensions: [ImageNode],
@@ -931,7 +931,7 @@ export const imageBlock: BlockDefinition = {
   ],
 };
 
-export const videoBlock: BlockDefinition = {
+const videoBlock: BlockDefinition = {
   type: "video",
   version: 1,
   extensions: [VideoNode],
@@ -949,7 +949,7 @@ export const videoBlock: BlockDefinition = {
   ],
 };
 
-export const audioBlock: BlockDefinition = {
+const audioBlock: BlockDefinition = {
   type: "audio",
   version: 1,
   extensions: [AudioNode],
@@ -967,7 +967,7 @@ export const audioBlock: BlockDefinition = {
   ],
 };
 
-export const pdfBlock: BlockDefinition = {
+const pdfBlock: BlockDefinition = {
   type: "pdf",
   version: 1,
   extensions: [PdfNode],
@@ -985,7 +985,7 @@ export const pdfBlock: BlockDefinition = {
   ],
 };
 
-export const fileBlock: BlockDefinition = {
+const fileBlock: BlockDefinition = {
   type: "file",
   version: 1,
   extensions: [FileNode],

@@ -281,7 +281,7 @@ const PageMenu = forwardRef<MenuHandle, MenuProps>(function PageMenu(
   );
 });
 
-export const pageLinkKey = new PluginKey("trameoPageLink");
+const pageLinkKey = new PluginKey("trameoPageLink");
 
 function fold(text: string): string {
   return text
@@ -323,7 +323,7 @@ async function suggestions(editor: Editor, query: string): Promise<Item[]> {
     : [{ kind: "empty", message: t("No heading matches in “{{title}}”", { title: page.title }) }];
 }
 
-export const PageLink = Node.create({
+const PageLink = Node.create({
   name: "pageLink",
   group: "inline",
   inline: true,
@@ -449,7 +449,7 @@ export const PageLink = Node.create({
   },
 });
 
-export function pageLinkMarkdown(
+function pageLinkMarkdown(
   attrs: Readonly<Record<string, unknown>> | undefined,
   ctx: MarkdownContext,
 ): string {

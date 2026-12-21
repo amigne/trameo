@@ -231,7 +231,7 @@ function SyncedBlockNode({ editor, node, getPos, selected }: NodeViewProps) {
   );
 }
 
-export const SyncedBlock = Node.create({
+const SyncedBlock = Node.create({
   name: SYNCED_BLOCK,
   group: "block",
   atom: true,

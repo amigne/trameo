@@ -14,7 +14,7 @@ import { t } from "./i18n.ts";
 import { closeLinkMenu, LINK_BUBBLE, linkMenuOpen, openHref } from "./links.ts";
 
 /** Address accepted for a link; executable schemes (javascript:…) are refused. */
-export function normalizeHref(input: string): string | null {
+function normalizeHref(input: string): string | null {
   const value = input.trim();
   if (!value) return null;
   if (/^(https?:|mailto:|tel:)/i.test(value) || value.startsWith("/") || value.startsWith("#"))

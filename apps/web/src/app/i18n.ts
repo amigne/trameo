@@ -3,7 +3,7 @@ import { addMessages, translator, useT } from "@trameo/i18n";
 import en from "../../locales/en.json" with { type: "json" };
 import fr from "../../locales/fr.json" with { type: "json" };
 
-export const NAMESPACE = "app";
+const NAMESPACE = "app";
 
 addMessages(NAMESPACE, { en, fr });
 

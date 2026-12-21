@@ -49,7 +49,7 @@ export function journalTitle(day: string): string {
  * Opens the journal page of a day (today by default), created if missing, from the
  * journal folder's template when it has one (#70).
  */
-export async function openJournalDay(doc: Y.Doc, day = localDay()): Promise<void> {
+async function openJournalDay(doc: Y.Doc, day = localDay()): Promise<void> {
   const { id, template } = openJournal(doc, day, journalTitle(day));
   if (template) await fillFromTemplate(doc, template, id);
   navigateToPage(id);

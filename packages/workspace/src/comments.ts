@@ -14,7 +14,7 @@ import { uuidv4 } from "lib0/random";
 import type * as Y from "yjs";
 import { timeOf } from "./time.ts";
 
-export const COMMENTS_PREFIX = "comments-";
+const COMMENTS_PREFIX = "comments-";
 export const MAX_QUOTE = 500;
 
 /** Id of the comments document of a page. */
@@ -70,11 +70,11 @@ export interface ThreadRecord {
 
 type Entries = Y.Map<unknown>;
 
-export function threadsOf(doc: Y.Doc): Entries {
+function threadsOf(doc: Y.Doc): Entries {
   return doc.getMap("threads");
 }
 
-export function commentsOf(doc: Y.Doc): Entries {
+function commentsOf(doc: Y.Doc): Entries {
   return doc.getMap("comments");
 }
 

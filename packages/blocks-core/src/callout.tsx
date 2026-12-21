@@ -312,7 +312,7 @@ function CalloutView({ node, updateAttributes, editor }: NodeViewProps) {
   );
 }
 
-export const Callout = Node.create({
+const Callout = Node.create({
   name: "callout",
   group: "block",
   content: "block+",

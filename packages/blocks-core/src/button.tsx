@@ -204,7 +204,7 @@ const textAttr = (name: string, fallback: string | null) => ({
     attributes[name] == null ? {} : { [`data-${name}`]: String(attributes[name]) },
 });
 
-export const AutomationButton = Node.create({
+const AutomationButton = Node.create({
   name: BUTTON_TYPE,
   group: "block",
   atom: true,

@@ -35,9 +35,9 @@ export const TAGS_COLUMN = "tags";
 export const CREATED_COLUMN = "createdAt";
 /** Kind of an item (page, folder, database), a column of folder views (#4). */
 export const KIND_COLUMN = "kind";
-export const MAX_COLLECTIONS = 200;
+const MAX_COLLECTIONS = 200;
 export const MAX_COLLECTION_NAME = 80;
-export const MAX_RULES = 20;
+const MAX_RULES = 20;
 
 export type CollectionMatch = "all" | "any";
 

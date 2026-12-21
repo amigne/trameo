@@ -74,7 +74,7 @@ function apply(
  * through the names of `people`, the members of the workspace (#23), relation values
  * through the pages' `titles` (#318).
  */
-export function askRetype(
+function askRetype(
   doc: Y.Doc,
   property: PropertyRecord,
   to: KnownPropertyType,

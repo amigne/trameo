@@ -43,7 +43,7 @@ type WriteStatus = Schemas["WriteStatusOut"];
 
 const MAX_PROMPT = 20000;
 
-export function useWriteStatus(workspaceId: string | null, pageId: string, enabled = true) {
+function useWriteStatus(workspaceId: string | null, pageId: string, enabled = true) {
   return useQuery({
     queryKey: ["ai", "write", workspaceId, pageId],
     enabled: enabled && workspaceId !== null,
@@ -64,7 +64,7 @@ export function useWriteStatus(workspaceId: string | null, pageId: string, enabl
 }
 
 /** What a proposal is asked from: a page to write, or text to edit. */
-export type ProposalRequest =
+type ProposalRequest =
   | { path: "/api/v1/ai/write"; body: Schemas["WriteIn"] }
   | { path: "/api/v1/ai/edit"; body: Schemas["EditIn"] }
   | { path: "/api/v1/ai/image"; body: Schemas["ImageIn"] };
@@ -72,7 +72,7 @@ export type ProposalRequest =
 type DatabaseSpec = Schemas["DatabaseSpec"];
 
 /** A version of a proposal, once fully written. */
-export interface ProposalVersion {
+interface ProposalVersion {
   markdown: string;
   blocks: unknown[];
   /** A database to create instead of blocks (#278). */
@@ -80,7 +80,7 @@ export interface ProposalVersion {
   model: string;
 }
 
-export interface Proposal {
+interface Proposal {
   /** The request it comes from: a later request replaces it. */
   run: number;
   /** An image to generate rather than text. */

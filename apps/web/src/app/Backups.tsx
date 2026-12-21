@@ -31,7 +31,7 @@ const CHANNELS: Record<string, () => string> = {
   email: () => t("email"),
 };
 
-export function useBackups(enabled: boolean, waiting = false) {
+function useBackups(enabled: boolean, waiting = false) {
   return useQuery({
     queryKey: KEY,
     enabled,

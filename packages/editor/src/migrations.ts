@@ -52,7 +52,7 @@ export function migrationProblem(block: BlockDefinition): string | null {
 }
 
 /** The attributes at the current version, or null when nothing changes. */
-export function migratedAttrs(node: BlockNode, versioned: Versioned): Attrs | null {
+function migratedAttrs(node: BlockNode, versioned: Versioned): Attrs | null {
   const current = storedVersion(node.attrs);
   let attrs: Attrs = { ...node.attrs };
   let changed = false;
@@ -154,7 +154,7 @@ export function migrateFragment(
 }
 
 /** Origin of the migration transactions (not a user's change). */
-export const MIGRATION_ORIGIN = "trameo-block-migration";
+const MIGRATION_ORIGIN = "trameo-block-migration";
 
 /** Migrates again when blocks arrive from another device (an older one, perhaps). */
 export function watchMigrations(

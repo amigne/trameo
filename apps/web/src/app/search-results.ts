@@ -6,7 +6,7 @@ import { collator } from "@trameo/i18n";
 import type { PageRecord, TreeSnapshot } from "@trameo/workspace";
 import { pageLabel } from "./labels.ts";
 
-export interface ServerHit {
+interface ServerHit {
   id: string;
   title: string;
   icon: string | null;
@@ -61,7 +61,7 @@ export function localMatches(tree: TreeSnapshot, query: string, limit = 20): Pag
  * A page or a database (#135) offered by the `[[` search: by its title, or by one of its
  * aliases (#4).
  */
-export interface LinkMatch {
+interface LinkMatch {
   readonly record: PageRecord;
   readonly alias: string | null;
 }

@@ -564,7 +564,7 @@ function CodeBlockView({ node, updateAttributes, editor }: NodeViewProps) {
 /** Attributes of a code block created in the editor. */
 const NEW_BLOCK = { lineNumbers: true } as const;
 
-export const TrameoCodeBlock = CodeBlock.extend({
+const TrameoCodeBlock = CodeBlock.extend({
   addAttributes() {
     return {
       ...this.parent?.(),

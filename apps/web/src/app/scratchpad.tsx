@@ -40,12 +40,12 @@ function setPendingNote(value: boolean): void {
 }
 
 /** The lifetime of a new note chosen in the account's settings. */
-export function useScratchpadDays(): number {
+function useScratchpadDays(): number {
   return scratchpadDays(useUser().preferences?.scratchpad_days);
 }
 
 /** Creates a note in the personal workspace's root document and opens it. */
-export function createNoteAndOpen(doc: Y.Doc, days: number): void {
+function createNoteAndOpen(doc: Y.Doc, days: number): void {
   navigateToPage(createScratchpadNote(doc, days));
 }
 
@@ -219,7 +219,7 @@ function DueDateField({ root, note }: { root: Y.Doc; note: PageRecord }) {
 }
 
 /** Due date, Move…, Delete: on a note of the scratchpad, and above an open note. */
-export function NoteActions({
+function NoteActions({
   root,
   note,
   compact = false,

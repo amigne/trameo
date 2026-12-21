@@ -38,7 +38,7 @@ export const DEFAULT_VIEW = "default";
 export const TITLE_COLUMN = "title";
 export const VIEW_TYPES = ["table", "list", "board", "gallery", "calendar", "record"] as const;
 export type ViewType = (typeof VIEW_TYPES)[number];
-export const MAX_VIEWS = 50;
+const MAX_VIEWS = 50;
 export const MIN_WIDTH = 80;
 export const MAX_WIDTH = 1200;
 
