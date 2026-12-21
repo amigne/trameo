@@ -16,6 +16,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from trameo.ai import AiService, BlockedAddress, ProviderError, Unreadable
+from trameo.core.network import local_url
 from trameo.search.semantic import (
     PendingPage,
     SemanticIndex,
@@ -123,11 +124,13 @@ async def run_semantic_index(
     key, model = chosen
     tag = model_tag(key.id, model.id)
     excluded = await ai.disabled_workspaces()
-    report.removed = await index.cleanup(tag, excluded)
+    # Pages restricted to local models (#112) are embedded only by a local model.
+    local_ok = await local_url(key.base_url)
+    report.removed = await index.cleanup(tag, excluded, local_ok)
     deadline = time.monotonic() + budget
     calls = 0
     while time.monotonic() < deadline and report.error is None:
-        pending = await index.pending(tag, excluded, PAGES_PER_BATCH, only)
+        pending = await index.pending(tag, excluded, PAGES_PER_BATCH, only, local_ok)
         if not pending:
             break
         batch = _Batch(pending, {page.page_id: chunk_text(page.text) for page in pending})

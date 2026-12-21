@@ -54,6 +54,13 @@ def _uuid(value: object, what: str) -> UUID:
         raise StepError(f"The {what} is not valid.") from exc
 
 
+def _restricted(level: str) -> str:
+    """Why the agent stops at a page restricted for AI (#112)."""
+    if level == "off":
+        return "AI is turned off for this page."
+    return "Only local models may read this page."
+
+
 class AiAgent:
     def __init__(self, services: Services, pages: PageActions) -> None:
         self.services = services
@@ -91,7 +98,9 @@ class AiAgent:
                     return settings, key, model
         raise StepError("The AI quota is used up.")
 
-    async def _sources(self, context: Context, raw: object, context_tokens: int) -> Any:
+    async def _sources(
+        self, context: Context, raw: object, context_tokens: int, local: bool
+    ) -> Any:
         from trameo.api.v1.ai import _context_pages, _markdown
 
         if not raw:
@@ -99,11 +108,15 @@ class AiAgent:
         source_id = _uuid(raw, "page to read")
         await context.require_page(source_id, "read")
         source = await self.services.documents.get_page(source_id)
+        if source is not None and not ai_context.allowed(source, local):
+            raise StepError(_restricted(source.ai_access))
         pages = await _context_pages(self.services, source)
+        # Its subpages that the model may not read (#112) are left out.
         readable = [
             p
             for p in pages
-            if await self.services.automations.rights.can(context.acting_id, p.id, "read")
+            if ai_context.allowed(p, local)
+            and await self.services.automations.rights.can(context.acting_id, p.id, "read")
         ]
         if source is None or not readable:
             return fit_pages([], context_tokens)
@@ -191,9 +204,19 @@ class AiAgent:
             found = await self.services.documents.get_page(target)
             title = found.title if found is not None else ""
         else:
+            found = None
             title = str(config.get("title") or "")
         settings, key, model = await self._key(context)
-        sources = await self._sources(context, config.get("sources"), model.context)
+        local = await ai_context.key_is_local(key)
+        if found is None and mode == "new_page" and config.get("folder"):
+            # The new page takes the setting of the folder it goes into.
+            try:
+                found = await self.services.documents.get_page(UUID(str(config["folder"])))
+            except ValueError:
+                found = None
+        if found is not None and not ai_context.allowed(found, local):
+            raise StepError(_restricted(found.ai_access))
+        sources = await self._sources(context, config.get("sources"), model.context, local)
         workspace = await self.services.workspaces.get(context.workspace_id)
         users = await self.services.identity.users_by_ids([context.acting_id])
         acting = users.get(context.acting_id)
@@ -207,7 +230,7 @@ class AiAgent:
             workspace.name if workspace else "",
             title,
             variables["date"],
-            await ai_context.guidelines(self.services, context.workspace_id),
+            await ai_context.guidelines(self.services, context.workspace_id, local),
         )
         text, in_tokens, out_tokens = await self._ask(context, settings, key, model, system, prompt)
         every = await self.services.documents.list_pages(context.workspace_id)

@@ -1605,6 +1605,37 @@ async function mcpToolsScene(lang, t, data, out, page) {
     await data.api.put("/api/v1/admin/oauth", { data: { policy: "off", hosts: [] } }),
     "OAuth policy",
   );
+  // Which models may read a folder (#112): its actions menu, with the AI submenu open.
+  await page.goto(`${BASE}/p/${await data.byTitle(data.content.folder)}`);
+  await page.getByLabel(t("Folder title")).waitFor();
+  await page.getByRole("button", { name: t("Folder actions") }).click();
+  const aiAccess = page.getByRole("menuitem", {
+    name: t("AI: {{level}}", { level: t("All models") }),
+  });
+  // From the keyboard: a pointer crossing the menu would close the submenu.
+  await aiAccess.focus();
+  await page.keyboard.press("ArrowRight");
+  await page.getByRole("menuitemradio", { name: t("Local models only") }).waitFor();
+  await settle(page);
+  if ((await page.getByRole("menuitemradio").count()) === 0) throw new Error("AI submenu closed");
+  const boxes = [];
+  for (const menu of await page.getByRole("menu").all()) {
+    const box = await menu.boundingBox();
+    if (box) boxes.push(box);
+  }
+  if (boxes.length === 0) throw new Error("folder menu not shown");
+  const left = Math.min(...boxes.map((b) => b.x)) - 16;
+  const top = Math.min(...boxes.map((b) => b.y)) - 56;
+  const right = Math.max(...boxes.map((b) => b.x + b.width)) + 16;
+  const bottom = Math.max(...boxes.map((b) => b.y + b.height)) + 16;
+  await page.screenshot({
+    path: join(out, "ai-access.png"),
+    clip: { x: Math.max(0, left), y: Math.max(0, top), width: right - left, height: bottom - top },
+  });
+  console.log(`  ${lang}/images/ai-access.png`);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+
   const tripTitle = lang === "fr" ? "Voyage à Lisbonne" : "Trip to Lisbon";
   await page.goto(`${BASE}/p/${await data.byTitle(tripTitle)}`);
   await page.locator(".ProseMirror").first().waitFor();

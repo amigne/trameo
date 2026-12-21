@@ -34,6 +34,8 @@ class Page(Base):
     # The page or one of its ancestors is in the trash (#549); only the trashed item
     # itself has `trashed_at`.
     in_trash: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    # Who may read it with AI (#112), inherited from its ancestors: all, local, off.
+    ai_access: Mapped[str] = mapped_column(String(8), server_default=text("'all'"))
     # Review due on that day (#113), and the account reminded.
     review_at: Mapped[date | None] = mapped_column(Date)
     review_owner: Mapped[UUID | None] = mapped_column(Uuid)

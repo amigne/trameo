@@ -230,6 +230,20 @@ For example:
 
 An owner of the workspace can tick **Turn AI off in this workspace, whatever the key (personal ones too)** in **Members and settings** › **AI assistant**. Nobody can then use the assistant in this workspace.
 
+### Keeping folders and pages away from AI
+
+Anyone who may edit a folder, a page or a database can choose which models may read it: open its **Folder actions**, **Page actions** or **Database actions** menu, then the AI submenu:
+
+- **All models**: the default.
+- **Local models only**: only a self-hosted model whose server is on the same machine as Trameo or on your local network may read it. The assistant only offers such keys there.
+- **Off**: no model reads it, and the assistant cannot be used in it.
+
+![Choosing which models may read a folder](images/ai-access.png)
+
+The choice applies to everything inside: its subpages, the rows of a database, the passages of semantic search. A subpage can be restricted further, never less: the choices its parents forbid are greyed out, with **Restricted by a parent folder**.
+
+Pages AI may not read are left out of what is sent from other pages too (subpages, passages, templates, AI guidelines), and out of what an [automation](automations.md) gives to AI.
+
 ## For the administrator
 
 The settings of the instance are in **Administration** › **AI assistant**:

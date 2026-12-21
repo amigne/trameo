@@ -230,6 +230,20 @@ Par exemple :
 
 Un propriétaire de l'espace peut cocher **Désactiver l'IA dans cet espace, quelle que soit la clé (personnelles comprises)** dans **Membres et réglages** › **Assistant IA**. Plus personne ne peut alors utiliser l'assistant dans cet espace.
 
+### Tenir des dossiers et des pages à l'écart de l'IA
+
+Toute personne qui peut modifier un dossier, une page ou une base de données peut choisir quels modèles peuvent la lire : ouvrez son menu **Actions sur le dossier**, **Actions sur la page** ou **Actions sur la base**, puis le sous-menu IA :
+
+- **Tous les modèles** : par défaut.
+- **Modèles locaux seulement** : seul un modèle auto-hébergé dont le serveur est sur la même machine que Trameo ou sur votre réseau local peut la lire. L'assistant n'y propose que de telles clés.
+- **Désactivée** : aucun modèle ne la lit, et l'assistant ne peut pas y être utilisé.
+
+![Choisir quels modèles peuvent lire un dossier](images/ai-access.png)
+
+Le choix s'applique à tout ce qu'il contient : ses sous-pages, les lignes d'une base de données, les passages de la recherche sémantique. Une sous-page peut être restreinte davantage, jamais moins : les choix que ses parents interdisent sont grisés, avec **Restreint par un dossier parent**.
+
+Les pages que l'IA ne peut pas lire sont aussi écartées de ce qui part depuis d'autres pages (sous-pages, passages, modèles, consignes pour l'IA), et de ce qu'une [automatisation](automations.md) confie à l'IA.
+
 ## Pour l'administrateur
 
 Les réglages de l'instance sont dans **Administration** › **Assistant IA** :

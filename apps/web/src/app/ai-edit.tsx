@@ -71,15 +71,16 @@ interface Choice {
 function useEditStatus(
   path: "/api/v1/ai/edit" | "/api/v1/ai/image",
   workspaceId: string | null,
+  pageId: string,
   enabled: boolean,
 ) {
   return useQuery({
-    queryKey: ["ai", path, workspaceId],
+    queryKey: ["ai", path, workspaceId, pageId],
     enabled: enabled && workspaceId !== null,
     queryFn: async () =>
       (
         await api.GET(path, {
-          params: { query: { workspace_id: workspaceId ?? "" } },
+          params: { query: { workspace_id: workspaceId ?? "", page_id: pageId } },
         })
       ).data ?? null,
     staleTime: 30_000,
@@ -115,8 +116,8 @@ export function useAssistantEdits({
 }): { host: EditHost; dialog: ReactNode; proposal: ReactNode } {
   const connection = useConnectionStatus();
   const online = connection === "online" || connection === "connecting";
-  const status = useEditStatus("/api/v1/ai/edit", workspaceId, editable && online);
-  const imageStatus = useEditStatus("/api/v1/ai/image", workspaceId, editable && online);
+  const status = useEditStatus("/api/v1/ai/edit", workspaceId, pageId, editable && online);
+  const imageStatus = useEditStatus("/api/v1/ai/image", workspaceId, pageId, editable && online);
   const [imaging, setImaging] = useState(false);
   const writer = useWriter();
   const [asking, setAsking] = useState<{

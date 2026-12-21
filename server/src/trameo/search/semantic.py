@@ -182,6 +182,7 @@ _INDEXABLE = (
       AND s.body_indexed_at IS NOT NULL
       AND w.deleted_at IS NULL
       AND NOT (p.workspace_id = ANY(CAST(:excluded AS uuid[])))
+      AND (p.ai_access = 'all' OR (p.ai_access = 'local' AND :local_ok))
 """
 )
 
@@ -221,6 +222,8 @@ _STALE = """
          OR coalesce(s.template, false)
          OR w.deleted_at IS NOT NULL
          OR p.workspace_id = ANY(CAST(:excluded AS uuid[]))
+         OR p.ai_access = 'off'
+         OR (p.ai_access = 'local' AND NOT :local_ok)
     )
 """
 
@@ -238,6 +241,7 @@ _PASSAGES = text(
         AND p.kind <> 'synced'
         AND NOT coalesce(s.template, false)
         AND NOT (p.id = ANY(CAST(:exclude AS uuid[])))
+        AND p.ai_access = ANY(CAST(:levels AS text[]))
     ),
     vec AS (
       SELECT e.page_id, e.chunk,
@@ -291,9 +295,10 @@ class SemanticIndex:
         excluded: Iterable[UUID] = (),
         limit: int = 16,
         only: UUID | None = None,
+        local_ok: bool = False,
     ) -> list[PendingPage]:
         """Pages whose text or model changed since they were embedded; of the workspace
-        `only` if given."""
+        `only` if given. Pages restricted to local models only when `local_ok` (#112)."""
         async with self._engine.connect() as conn:
             rows = await conn.execute(
                 _PENDING,
@@ -302,6 +307,7 @@ class SemanticIndex:
                     "excluded": _ids(excluded),
                     "limit": limit,
                     "only": None if only is None else str(only),
+                    "local_ok": local_ok,
                 },
             )
             return [
@@ -361,10 +367,13 @@ class SemanticIndex:
                 {"page_id": page_id, "model": model, "hash": source_hash},
             )
 
-    async def cleanup(self, model: str, excluded: Iterable[UUID] = ()) -> int:
+    async def cleanup(
+        self, model: str, excluded: Iterable[UUID] = (), local_ok: bool = False
+    ) -> int:
         """Removes the rows of another model, and of pages that must no longer be indexed
-        (trashed, templates, deleted workspaces, workspaces where AI is off)."""
-        params = {"model": model, "excluded": _ids(excluded)}
+        (trashed, templates, deleted workspaces, workspaces where AI is off, pages AI may
+        not read with this model, #112)."""
+        params = {"model": model, "excluded": _ids(excluded), "local_ok": local_ok}
         async with self._engine.begin() as conn:
             removed = await conn.execute(_DELETE_STALE_EMBEDDINGS, params)
             await conn.execute(_DELETE_STALE_SOURCES, params)
@@ -376,8 +385,10 @@ class SemanticIndex:
             await conn.execute(text("DELETE FROM page_embeddings"))
             await conn.execute(text("DELETE FROM page_embedding_sources"))
 
-    async def status(self, model: str, excluded: Iterable[UUID] = ()) -> IndexStatus:
-        params = {"model": model, "excluded": _ids(excluded)}
+    async def status(
+        self, model: str, excluded: Iterable[UUID] = (), local_ok: bool = False
+    ) -> IndexStatus:
+        params = {"model": model, "excluded": _ids(excluded), "local_ok": local_ok}
         async with self._engine.connect() as conn:
             pending = await conn.scalar(_PENDING_COUNT, params)
             indexed = await conn.scalar(
@@ -397,6 +408,7 @@ class SemanticIndex:
         workspaces: Iterable[UUID],
         exclude: Iterable[UUID] = (),
         limit: int = 12,
+        levels: Iterable[str] = ("all", "local", "off"),
     ) -> list[Passage]:
         """The chunks closest to a question, in the workspaces given (those the person can
         read), best first: closest vectors and best full-text ranks, merged."""
@@ -407,6 +419,7 @@ class SemanticIndex:
         params = {
             "workspaces": ids,
             "exclude": _ids(exclude),
+            "levels": list(levels),
             "model": model,
             "has_vector": vector is not None,
             "vector": vector_literal(vector) if vector is not None else "[0]",

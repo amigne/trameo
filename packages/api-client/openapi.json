@@ -6040,7 +6040,7 @@
           "ai"
         ],
         "summary": "Edit Status",
-        "description": "Whether the person can have pages edited here, and with which keys.",
+        "description": "Whether the person can have pages edited here (in this page, if given), and with\nwhich keys.",
         "operationId": "aiEditStatus",
         "parameters": [
           {
@@ -6051,6 +6051,23 @@
               "type": "string",
               "format": "uuid",
               "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "page_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Page Id"
             }
           }
         ],
@@ -6123,7 +6140,7 @@
           "ai"
         ],
         "summary": "Image Status",
-        "description": "Whether the person can have images generated here, and with which keys: only models\nthat generate images are offered.",
+        "description": "Whether the person can have images generated here (in this page, if given), and with\nwhich keys: only models that generate images are offered.",
         "operationId": "aiImageStatus",
         "parameters": [
           {
@@ -6134,6 +6151,23 @@
               "type": "string",
               "format": "uuid",
               "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "page_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Page Id"
             }
           }
         ],
@@ -9221,7 +9255,9 @@
                   "no_master_key",
                   "instance_disabled",
                   "workspace_disabled",
-                  "no_key"
+                  "page_disabled",
+                  "no_key",
+                  "no_local_key"
                 ]
               },
               {
@@ -16543,7 +16579,9 @@
                   "no_master_key",
                   "instance_disabled",
                   "workspace_disabled",
+                  "page_disabled",
                   "no_key",
+                  "no_local_key",
                   "read_only"
                 ]
               },

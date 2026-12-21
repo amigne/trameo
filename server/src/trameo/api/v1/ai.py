@@ -295,9 +295,17 @@ class ContextPageOut(BaseModel):
 
 class ChatStatusOut(BaseModel):
     available: bool
-    reason: Literal["no_master_key", "instance_disabled", "workspace_disabled", "no_key"] | None = (
-        None
-    )
+    reason: (
+        Literal[
+            "no_master_key",
+            "instance_disabled",
+            "workspace_disabled",
+            "page_disabled",
+            "no_key",
+            "no_local_key",
+        ]
+        | None
+    ) = None
     keys: list[ChatKeyOut]
     pages: list[ContextPageOut] = Field(description="The pages a question would send.")
     semantic: bool = Field(
@@ -408,7 +416,15 @@ class ImageIn(BaseModel):
 class WriteStatusOut(BaseModel):
     available: bool
     reason: (
-        Literal["no_master_key", "instance_disabled", "workspace_disabled", "no_key", "read_only"]
+        Literal[
+            "no_master_key",
+            "instance_disabled",
+            "workspace_disabled",
+            "page_disabled",
+            "no_key",
+            "no_local_key",
+            "read_only",
+        ]
         | None
     ) = None
     keys: list[ChatKeyOut]
@@ -768,7 +784,9 @@ async def _settings_out(services: Services, settings: AiSettings) -> SettingsOut
     if chosen is not None:
         key, model = chosen
         status = await services.semantic.status(
-            model_tag(key.id, model.id), await services.ai.disabled_workspaces()
+            model_tag(key.id, model.id),
+            await services.ai.disabled_workspaces(),
+            await ai_context.key_is_local(key),
         )
         index = IndexStatusOut(indexed=status.indexed, pending=status.pending, chunks=status.chunks)
     return SettingsOut(available=services.ai.available, index=index, **settings.as_json())
@@ -1078,8 +1096,15 @@ async def _chat_page(services: Services, workspace_id: UUID, page_id: UUID | Non
 
 
 async def _chat_state(
-    services: Services, user: SessionUser, workspace_id: UUID, feature: Feature = "chat"
+    services: Services,
+    user: SessionUser,
+    workspace_id: UUID,
+    feature: Feature = "chat",
+    page: Page | None = None,
 ) -> tuple[AiSettings, Role, list[KeyInfo], str | None]:
+    """The settings, role and keys for AI in a workspace, at a page if given, or why AI is
+    unavailable there. A page whose folder restricts AI (#112) refuses it, or offers the
+    local keys only."""
     _, role = await require(services, user, workspace_id, "read")
     settings = await services.ai.settings()
     if not services.ai.available:
@@ -1088,6 +1113,9 @@ async def _chat_state(
         return settings, role, [], "instance_disabled"
     if await services.ai.workspace_disabled(workspace_id):
         return settings, role, [], "workspace_disabled"
+    level = page.ai_access if page is not None else "all"
+    if level == "off":
+        return settings, role, [], "page_disabled"
     keys = await services.ai.usable_keys(
         user.user.id,
         workspace_id,
@@ -1096,7 +1124,24 @@ async def _chat_state(
         feature,
         workspace_authors=await _workspace_owners(services, workspace_id),
     )
-    return settings, role, keys, None if keys else "no_key"
+    if not keys:
+        return settings, role, [], "no_key"
+    if level == "local":
+        keys = [k for k in keys if await ai_context.key_is_local(k)]
+        if not keys:
+            return settings, role, [], "no_local_key"
+    return settings, role, keys, None
+
+
+async def _all_local(keys: list[KeyInfo]) -> bool:
+    """Whether every key offered is local: the pages listed before a key is chosen are
+    those every key may read."""
+    return bool(keys) and all([await ai_context.key_is_local(k) for k in keys])
+
+
+def _readable(pages: list[Page], local: bool) -> list[Page]:
+    """The pages a model may read (#112)."""
+    return [p for p in pages if ai_context.allowed(p, local)]
 
 
 @router.get("/ai/chat", operation_id="aiChatStatus")
@@ -1108,11 +1153,14 @@ async def chat_status(
 ) -> ChatStatusOut:
     """Whether the person can ask the chatbot here, with which keys, and which pages a
     question would send."""
-    settings, _, keys, reason = await _chat_state(services, user, workspace_id)
     page = await _chat_page(services, workspace_id, page_id)
-    pages = await _context_pages(services, page) if reason is None else []
+    settings, _, keys, reason = await _chat_state(services, user, workspace_id, page=page)
+    local = await _all_local(keys)
+    pages = _readable(await _context_pages(services, page), local) if reason is None else []
     template = (
-        await ai_context.location_template(services, workspace_id, ai_context.chat_location(page))
+        await ai_context.location_template(
+            services, workspace_id, ai_context.chat_location(page), local
+        )
         if reason is None
         else None
     )
@@ -1217,14 +1265,15 @@ async def chat(body: ChatIn, services: ServicesDep, user: CurrentUser) -> Stream
 async def _chat(
     body: ChatIn, services: Services, user: SessionUser, slot: Slot
 ) -> StreamingResponse:
-    settings, _, keys, reason = await _chat_state(services, user, body.workspace_id)
+    page = await _chat_page(services, body.workspace_id, body.page_id)
+    settings, _, keys, reason = await _chat_state(services, user, body.workspace_id, page=page)
     if reason is not None:
         raise ApiError(status.HTTP_409_CONFLICT, f"ai_{reason}", "AI is unavailable here")
     key = await _choose_key(services, user, keys, body.key_id, slot)
     model = key.pick_model(settings, body.model)
     if model is None:
         raise ApiError(422, "ai_unknown_model", "Unknown model", {"model": body.model or ""})
-    page = await _chat_page(services, body.workspace_id, body.page_id)
+    local = await ai_context.key_is_local(key)
     conversation = None
     history: list[Message] = []
     if body.conversation_id is not None:
@@ -1235,7 +1284,7 @@ async def _chat(
             Message("assistant" if m.role == "assistant" else "user", m.content)
             for m in await services.ai.messages(conversation.id)
         ]
-    pages = await _context_pages(services, page)
+    pages = _readable(await _context_pages(services, page), local)
     query = await ai_context.question(services, user, body.workspace_id, body.message, settings)
     share = PAGES_SHARE - PASSAGES_SHARE if query is not None else PAGES_SHARE
     context = fit_pages(
@@ -1249,9 +1298,10 @@ async def _chat(
             body.workspace_id,
             [p.id for p in pages],
             int(model.context * PASSAGES_SHARE) * 4,
+            local,
         )
     template = await ai_context.location_template(
-        services, body.workspace_id, ai_context.chat_location(page)
+        services, body.workspace_id, ai_context.chat_location(page), local
     )
     workspace = await services.workspaces.get(body.workspace_id)
     language = language_of(user.user.preferences.locale) or current_language()
@@ -1261,7 +1311,7 @@ async def _chat(
         workspace.name if workspace else "",
         passages,
         template,
-        await ai_context.guidelines(services, body.workspace_id),
+        await ai_context.guidelines(services, body.workspace_id, local),
     )
     messages = fit_history(history, body.message, model.context)
     if conversation is None:
@@ -1605,9 +1655,13 @@ async def answer_to_blocks(
 
 
 async def _write_state(
-    services: Services, user: SessionUser, workspace_id: UUID, feature: Feature = "write"
+    services: Services,
+    user: SessionUser,
+    workspace_id: UUID,
+    feature: Feature = "write",
+    page: Page | None = None,
 ) -> tuple[AiSettings, list[KeyInfo], str | None]:
-    settings, role, keys, reason = await _chat_state(services, user, workspace_id, feature)
+    settings, role, keys, reason = await _chat_state(services, user, workspace_id, feature, page)
     # The role first: a reader would not write even with a key.
     if reason in (None, "no_key") and not allows(role, "write"):
         return settings, [], "read_only"
@@ -1623,11 +1677,12 @@ async def write_status(
 ) -> WriteStatusOut:
     """Whether the person can have this page written here, with which keys, and which pages
     the context would send."""
-    settings, keys, reason = await _write_state(services, user, workspace_id)
     page = await _write_target(services, workspace_id, page_id)
-    pages = await _write_context(services, page) if reason is None else []
+    settings, keys, reason = await _write_state(services, user, workspace_id, page=page)
+    local = await _all_local(keys)
+    pages = _readable(await _write_context(services, page), local) if reason is None else []
     template = (
-        await ai_context.location_template(services, workspace_id, page.parent_id)
+        await ai_context.location_template(services, workspace_id, page.parent_id, local)
         if reason is None
         else None
     )
@@ -1663,9 +1718,12 @@ async def _write(
 ) -> StreamingResponse:
     settings, key, model = await _proposal_key(services, user, body, "write", slot)
     page = await _write_target(services, body.workspace_id, body.page_id)
-    pages = await _write_context(services, page) if body.context else []
+    local = await ai_context.key_is_local(key)
+    pages = _readable(await _write_context(services, page), local) if body.context else []
     context = fit_pages(await _markdown(services, page, pages) if pages else [], model.context)
-    template = await ai_context.location_template(services, body.workspace_id, page.parent_id)
+    template = await ai_context.location_template(
+        services, body.workspace_id, page.parent_id, local
+    )
     workspace = await services.workspaces.get(body.workspace_id)
     language = language_of(user.user.preferences.locale) or current_language()
     now = datetime.now(UTC)
@@ -1682,7 +1740,7 @@ async def _write(
         page.title,
         template,
         values,
-        await ai_context.guidelines(services, body.workspace_id),
+        await ai_context.guidelines(services, body.workspace_id, local),
     )
     return await _blocks_stream(
         services,
@@ -1724,7 +1782,8 @@ async def _proposal_key(
     slot: Slot,
 ) -> tuple[AiSettings, KeyInfo, ModelInfo]:
     """The settings, key and model of a proposal, once the person may change pages here."""
-    settings, keys, reason = await _write_state(services, user, body.workspace_id, feature)
+    page = await _write_target(services, body.workspace_id, body.page_id)
+    settings, keys, reason = await _write_state(services, user, body.workspace_id, feature, page)
     if reason is not None:
         code = "role_forbidden" if reason == "read_only" else f"ai_{reason}"
         raise ApiError(
@@ -1841,9 +1900,12 @@ async def edit_status(
     services: ServicesDep,
     user: CurrentUser,
     workspace_id: Annotated[UUID, Query()],
+    page_id: UUID | None = None,
 ) -> WriteStatusOut:
-    """Whether the person can have pages edited here, and with which keys."""
-    settings, keys, reason = await _write_state(services, user, workspace_id, "edit")
+    """Whether the person can have pages edited here (in this page, if given), and with
+    which keys."""
+    page = await _write_target(services, workspace_id, page_id) if page_id else None
+    settings, keys, reason = await _write_state(services, user, workspace_id, "edit", page)
     return WriteStatusOut(
         available=reason is None,
         reason=reason,  # type: ignore[arg-type]
@@ -1913,10 +1975,12 @@ async def image_status(
     services: ServicesDep,
     user: CurrentUser,
     workspace_id: Annotated[UUID, Query()],
+    page_id: UUID | None = None,
 ) -> WriteStatusOut:
-    """Whether the person can have images generated here, and with which keys: only models
-    that generate images are offered."""
-    settings, keys, reason = await _write_state(services, user, workspace_id, "image")
+    """Whether the person can have images generated here (in this page, if given), and with
+    which keys: only models that generate images are offered."""
+    page = await _write_target(services, workspace_id, page_id) if page_id else None
+    settings, keys, reason = await _write_state(services, user, workspace_id, "image", page)
     return WriteStatusOut(
         available=reason is None,
         reason=reason,  # type: ignore[arg-type]

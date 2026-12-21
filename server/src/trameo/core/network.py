@@ -15,6 +15,7 @@ import ipaddress
 import os
 import socket
 import threading
+import time
 from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -336,3 +337,35 @@ def wide_networks(entries: str) -> list[str]:
         if not network.is_loopback and network.prefixlen < (16 if network.version == 4 else 64):
             wide.append(entry)
     return wide
+
+
+# Whether a host stays on the local network (#112), cached this long: a model on the
+# local network may read pages restricted to local models.
+_LOCAL_TTL = 300.0
+_local_hosts: dict[str, tuple[float, bool]] = {}
+
+
+async def local_url(url: str | None) -> bool:
+    """True when every address the host of `url` resolves to is on this machine or the
+    local network (loopback, private, link-local, unique-local): a service whose data
+    stays at home. False for no URL, a public address, or a host that does not resolve."""
+    if not url:
+        return False
+    try:
+        host = urlsplit(url).hostname
+    except ValueError:
+        return False
+    if not host:
+        return False
+    now = time.monotonic()
+    cached = _local_hosts.get(host)
+    if cached is not None and cached[0] > now:
+        return cached[1]
+    try:
+        infos = await anyio.getaddrinfo(host, None)
+        addresses = {ipaddress.ip_address(str(info[4][0]).split("%")[0]) for info in infos}
+    except OSError, ValueError:
+        addresses = set()
+    local = bool(addresses) and not any(public(address) for address in addresses)
+    _local_hosts[host] = (now + _LOCAL_TTL, local)
+    return local

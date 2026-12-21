@@ -6,6 +6,8 @@ import { generateKeyBetween } from "fractional-indexing";
 import { uuidv4 } from "lib0/random";
 import * as Y from "yjs";
 import {
+  AI_ACCESS,
+  type AiAccess,
   defaultWidth,
   type KnownKind,
   MAX_DESCRIPTION,
@@ -141,6 +143,16 @@ function placePage(
     page.set("order", order);
   });
   return true;
+}
+
+/** Sets who may read an item with AI (#112); "all" removes its own setting. */
+export function setAiAccess(doc: Y.Doc, id: string, level: AiAccess): void {
+  doc.transact(() => {
+    const page = entry(doc, id);
+    if (level === "all") {
+      if (page.has(AI_ACCESS)) page.delete(AI_ACCESS);
+    } else page.set(AI_ACCESS, level);
+  });
 }
 
 /** Locks a page (read-only for everyone) or unlocks it (#4). */
