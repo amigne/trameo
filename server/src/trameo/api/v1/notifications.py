@@ -221,11 +221,13 @@ async def list_notifications(services: ServicesDep, user: CurrentUser) -> Notifi
     and the channels that keep failing."""
     notifications = services.notifications
     found = await notifications.bell(user.user.id)
-    pages = {}
-    for page_id in {n.page_id for n in found if n.page_id is not None}:
-        page = await services.documents.get_page(page_id)
-        if page is not None and not page.in_trash:
-            pages[page_id] = page
+    pages = {
+        page_id: page
+        for page_id, page in (
+            await services.documents.get_pages([n.page_id for n in found if n.page_id])
+        ).items()
+        if not page.in_trash
+    }
     roles = {m.workspace_id: m.role for m in await services.access.memberships_of(user.user.id)}
     ids = []
     for n in found:

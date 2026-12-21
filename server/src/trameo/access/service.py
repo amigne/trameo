@@ -100,6 +100,24 @@ class AccessService:
                 Membership(workspace_id, row.principal_id, cast(Role, row.role)) for row in rows
             ]
 
+    async def owners_of(self, workspace_ids: list[UUID]) -> dict[UUID, set[UUID]]:
+        """The owners of each of these workspaces, in one query (#570)."""
+        if not workspace_ids:
+            return {}
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(
+                select(AclEntry.resource_id, AclEntry.principal_id).where(
+                    AclEntry.resource_type == WORKSPACE,
+                    AclEntry.resource_id.in_(workspace_ids),
+                    AclEntry.principal_type == USER,
+                    AclEntry.role == "owner",
+                )
+            )
+            owners: dict[UUID, set[UUID]] = {}
+            for row in rows:
+                owners.setdefault(row.resource_id, set()).add(row.principal_id)
+            return owners
+
     async def co_members(self, user_id: UUID) -> set[UUID]:
         """`user_id` and every account sharing a workspace with it (stored roles)."""
         mine, theirs = aliased(AclEntry), aliased(AclEntry)

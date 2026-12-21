@@ -8,6 +8,7 @@ invitation…) therefore live here too.
 import logging
 import time
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any, Literal, cast
 from uuid import UUID
 
@@ -39,7 +40,6 @@ from trameo.comments import (
 from trameo.core.actor import Acting
 from trameo.core.config import Settings
 from trameo.core.i18n import tr
-from trameo.core.network import AddressPolicy
 from trameo.documents import (
     CONTENT,
     PAGES,
@@ -155,10 +155,7 @@ class DocumentAuthorizer:
         known = self._pages.get(page_id)
         if known is not None:
             return known
-        page = await self.documents.get_page(page_id)
-        if page is not None:
-            return self._remember(page_id, page.workspace_id)
-        claim = await self.documents.page_owner(page_id)
+        claim = await self.documents.page_workspace(page_id)
         if claim is not None:
             if claim.workspace_id is None:
                 return False
@@ -226,6 +223,12 @@ class DocumentAuthorizer:
         return reason is None
 
 
+async def load_held_doc(hub: SyncHub, store: DocStore, doc_id: str) -> Doc[Any]:
+    """A document as held in memory by the hub, else as stored."""
+    loaded = hub.loaded_doc(doc_id)
+    return loaded if loaded is not None else (await store.load(doc_id)).doc
+
+
 @dataclass(slots=True)
 class Services:
     engine: AsyncEngine
@@ -276,8 +279,7 @@ class Services:
 
     async def load_doc(self, doc_id: str) -> Doc[Any]:
         """A document as held in memory by the hub, else as stored."""
-        loaded = self.hub.loaded_doc(doc_id)
-        return loaded if loaded is not None else (await self.store.load(doc_id)).doc
+        return await load_held_doc(self.hub, self.store, doc_id)
 
     def synced_loader(self, workspace_id: UUID) -> LoadSynced:
         """Content of the synced blocks shown in a page of this workspace (ADR 0028)."""
@@ -339,12 +341,11 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
     identity = IdentityService(engine)
     search = SearchService(engine)
 
-    async def people(workspace_id: UUID) -> dict[str, str]:
-        return await member_names(access, identity, workspace_id)
+    # The same as `Services.people` and `Services.load_doc`, for what is built before them.
+    people = partial(member_names, access, identity)
 
     async def load_doc(doc_id: str) -> Doc[Any]:
-        loaded = hub.loaded_doc(doc_id)
-        return loaded if loaded is not None else (await store.load(doc_id)).doc
+        return await load_held_doc(hub, store, doc_id)  # the hub is made further down
 
     # One registry for the indexing and the services (#558).
     registry = BlockRegistry(installed_modules())
@@ -492,9 +493,7 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
     for action in page_actions(services):
         automations.registry.add_action(action)
     automations.registry.add_action(ai_agent_action(services, PageActions(services)))
-    automations.registry.add_action(
-        webhook_action(AddressPolicy.restricted(settings.automation_allowed_networks.split(",")))
-    )
+    automations.registry.add_action(webhook_action(settings.automation_policy))
     return services
 
 
