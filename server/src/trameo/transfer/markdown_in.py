@@ -11,6 +11,7 @@ neither the archive nor the ids.
 
 import re
 import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 from uuid import UUID
@@ -833,50 +834,46 @@ class _Inline:
             self.out.append(text_node(value, self.marks))
 
     def token(self, token: Token) -> None:
-        kind = token.type
-        if kind == "text":
+        handle = _INLINE_HANDLERS.get(token.type)
+        if handle is None:
             self.text(token.content)
-        elif kind == "softbreak":
-            if self.c.options.soft_break == "break":
-                self.out.append({"type": "hardBreak"})
-            else:
-                self.text(" ")
-        elif kind == "hardbreak":
-            self.out.append({"type": "hardBreak"})
-        elif kind == "code_inline":
-            self.out.append(text_node(token.content, [*self.marks, _mark("code")]))
-        elif kind in ("em_open", "strong_open", "s_open"):
-            self.marks.append(
-                _mark({"em_open": "italic", "strong_open": "bold", "s_open": "strike"}[kind])
-            )
-        elif kind in ("em_close", "strong_close", "s_close"):
-            self._pop({"em_close": "italic", "strong_close": "bold", "s_close": "strike"}[kind])
-        elif kind == "highlight":
-            self.marks.append(_mark("highlight", {"color": "yellow"}))
-            inner = _PARSER.parseInline(token.content, {})
-            for t in inner[0].children or [] if inner else []:
-                self.token(t)
-            self._pop("highlight")
-        elif kind in ("math_inline", "math_inline_double"):
-            self.out.append({"type": "mathInline", "attrs": {"latex": token.content.strip()}})
-        elif kind == "footnote_ref":
-            note = self.c.footnotes.get(int(token.meta.get("id", 0)), "")
-            self.out.append({"type": "footnote", "attrs": {"note": note}})
-        elif kind == "link_open":
-            self.links.append((str(token.attrs.get("href", "")), len(self.out), list(self.marks)))
-            href = str(token.attrs.get("href", ""))
-            if _SCHEME.match(href) or href.startswith("#"):
-                self.marks.append(_mark("link", {"href": href}))
-        elif kind == "link_close":
-            self._close_link()
-        elif kind == "image":
-            self._image(token)
-        elif kind == "wikilink":
-            self._wikilink(token)
-        elif kind == "html_inline":
-            self._html(token.content)
         else:
-            self.text(token.content)
+            handle(self, token)
+
+    def _softbreak(self, token: Token) -> None:
+        if self.c.options.soft_break == "break":
+            self.out.append({"type": "hardBreak"})
+        else:
+            self.text(" ")
+
+    def _code(self, token: Token) -> None:
+        self.out.append(text_node(token.content, [*self.marks, _mark("code")]))
+
+    def _open_mark(self, token: Token) -> None:
+        self.marks.append(_mark(_MARK_OF[token.type.removesuffix("_open")]))
+
+    def _close_mark(self, token: Token) -> None:
+        self._pop(_MARK_OF[token.type.removesuffix("_close")])
+
+    def _highlight(self, token: Token) -> None:
+        self.marks.append(_mark("highlight", {"color": "yellow"}))
+        inner = _PARSER.parseInline(token.content, {})
+        for t in inner[0].children or [] if inner else []:
+            self.token(t)
+        self._pop("highlight")
+
+    def _math(self, token: Token) -> None:
+        self.out.append({"type": "mathInline", "attrs": {"latex": token.content.strip()}})
+
+    def _footnote(self, token: Token) -> None:
+        note = self.c.footnotes.get(int(token.meta.get("id", 0)), "")
+        self.out.append({"type": "footnote", "attrs": {"note": note}})
+
+    def _open_link(self, token: Token) -> None:
+        href = str(token.attrs.get("href", ""))
+        self.links.append((href, len(self.out), list(self.marks)))
+        if _SCHEME.match(href) or href.startswith("#"):
+            self.marks.append(_mark("link", {"href": href}))
 
     def _pop(self, name: str) -> None:
         for i in range(len(self.marks) - 1, -1, -1):
@@ -988,6 +985,32 @@ class _Inline:
 
 
 # Obsidian block id: `^id` at the end of a block, or alone on the line after it (#37).
+_MARK_OF = {"em": "italic", "strong": "bold", "s": "strike"}
+
+# What each inline token of markdown-it becomes (#568); any other keeps its text.
+_INLINE_HANDLERS: dict[str, Callable[[_Inline, Token], None]] = {
+    "text": lambda inline, token: inline.text(token.content),
+    "softbreak": _Inline._softbreak,
+    "hardbreak": lambda inline, token: inline.out.append({"type": "hardBreak"}),
+    "code_inline": _Inline._code,
+    "em_open": _Inline._open_mark,
+    "strong_open": _Inline._open_mark,
+    "s_open": _Inline._open_mark,
+    "em_close": _Inline._close_mark,
+    "strong_close": _Inline._close_mark,
+    "s_close": _Inline._close_mark,
+    "highlight": _Inline._highlight,
+    "math_inline": _Inline._math,
+    "math_inline_double": _Inline._math,
+    "footnote_ref": _Inline._footnote,
+    "link_open": _Inline._open_link,
+    "link_close": lambda inline, token: inline._close_link(),
+    "image": _Inline._image,
+    "wikilink": _Inline._wikilink,
+    "html_inline": lambda inline, token: inline._html(token.content),
+}
+
+
 _BLOCK_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
 _TRAILING_ID = re.compile(r"(?:^|[ \t])\^([A-Za-z0-9-]{1,64})[ \t]*$")
 

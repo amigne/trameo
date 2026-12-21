@@ -24,7 +24,6 @@ feet. Rate limits are respected (waiting for `Retry-After` on 429 and 529).
 
 import asyncio
 import contextlib
-import json
 import logging
 import mimetypes
 import posixpath
@@ -47,9 +46,10 @@ from trameo.core.network import AddressPolicy, BlockedAddress, GuardedTransport
 from trameo.core.planned import Cover, PlannedColumn, PlannedPerson, PlannedValue, is_cover_url
 from trameo.core.rollup_types import RollupError, rollup_type, value_type
 from trameo.transfer.archive import MAX_ENTRIES, MAX_TOTAL, ArchiveError
+from trameo.transfer.common import FileRegistry, OnceWarnings, pretty_json, table_cell
 from trameo.transfer.markdown_in import FileTarget, Node, imported, media_block, paragraph
 from trameo.transfer.markdown_in import text_node as _text
-from trameo.transfer.model import Plan, PlannedFile, PlannedItem, PlannedSynced
+from trameo.transfer.model import Plan, PlannedItem, PlannedSynced
 
 logger = logging.getLogger(__name__)
 
@@ -700,6 +700,8 @@ class NotionReader:
         self.entries: dict[str, _Entry] = {}
         self.data_sources: dict[str, list[dict[str, Any]]] = {}
         self.downloaded = 0
+        # The size limit is applied while downloading: the registry does not check it again.
+        self.registry = FileRegistry(self.plan, None)
         self.files: dict[str, FileTarget] = {}
         # Notion "template" blocks, made Trameo templates (#19).
         self.templates: list[PlannedItem] = []
@@ -713,14 +715,10 @@ class NotionReader:
         self.link_targets: dict[tuple[str, str], str] = {}
         # Ids chosen for the columns rollups read: (Notion database id, name) → id.
         self.column_ids: dict[tuple[str, str], str] = {}
-        self._warned: set[str] = set()
+        self._once = OnceWarnings(self.plan.warn)
 
     def warn(self, message: str, *, once: str | None = None) -> None:
-        if once is not None:
-            if once in self._warned:
-                return
-            self._warned.add(once)
-        self.plan.warn(message)
+        self._once.warn(message, once=once)
 
     def icon(self, value: Any) -> str | None:
         return notion_icon(
@@ -1136,8 +1134,31 @@ class NotionReader:
             return None
         self.downloaded += size
         media_type = _media_type(name, announced)
-        self.plan.files.append(PlannedFile(file_id, name[:255], media_type, size, _reader(target)))
-        return FileTarget(file_id, name[:255], media_type, size)
+        return self.registry.add(
+            None, name[:255], media_type, size, _reader(target), file_id=file_id
+        )
+
+    async def _page_file(
+        self,
+        entry: _Entry,
+        field: str,
+        url: str,
+        kind: str,
+        *,
+        missing_ok: bool,
+        missing_ok_again: bool,
+    ) -> FileTarget | None:
+        """Downloads the cover or icon (`field`) of a page. The address of a file hosted by
+        Notion, read at discovery, may have expired (1 h): the page is read again for a new
+        one. Raises `_Missing` when the page itself is gone."""
+        target = await self._download(url, None, missing_ok=missing_ok)
+        if target is None and kind == "file":
+            path = "databases" if entry.kind == "database" else "pages"
+            fresh = await self.client.request("GET", f"{path}/{entry.notion_id}")
+            again = ((fresh.get(field) or {}).get("file") or {}).get("url")
+            if isinstance(again, str):
+                target = await self._download(again, None, missing_ok=missing_ok_again)
+        return target
 
     async def _cover(self, entry: _Entry) -> None:
         """Page cover (#15): a Notion-hosted file or a Notion gallery image is downloaded,
@@ -1157,17 +1178,12 @@ class NotionReader:
             url = f"https://app.notion.com{url}"
         if kind not in ("file", "external"):
             return
-        # The address read at discovery may have expired (1 h): read the page again.
-        target = await self._download(url, None, missing_ok=kind == "file")
-        if target is None and kind == "file":
-            path = "databases" if entry.kind == "database" else "pages"
-            try:
-                fresh = await self.client.request("GET", f"{path}/{entry.notion_id}")
-            except _Missing:
-                return
-            again = ((fresh.get("cover") or {}).get("file") or {}).get("url")
-            if isinstance(again, str):
-                target = await self._download(again, None)
+        try:
+            target = await self._page_file(
+                entry, "cover", url, kind, missing_ok=kind == "file", missing_ok_again=False
+            )
+        except _Missing:
+            return
         if target is None or not target.media_type.startswith("image/"):
             return
         entry.item.cover = Cover(target.id, target.name, None)
@@ -1185,17 +1201,12 @@ class NotionReader:
             return
         if kind == "external" and _ICON_URL.search(url) and "notion.so" in url:
             return
-        target = await self._download(url, None, missing_ok=True)
-        if target is None and kind == "file":
-            # The address read at discovery may have expired (1 h): read the page again.
-            path = "databases" if entry.kind == "database" else "pages"
-            try:
-                fresh = await self.client.request("GET", f"{path}/{entry.notion_id}")
-            except _Missing:
-                return
-            again = ((fresh.get("icon") or {}).get("file") or {}).get("url")
-            if isinstance(again, str):
-                target = await self._download(again, None, missing_ok=True)
+        try:
+            target = await self._page_file(
+                entry, "icon", url, kind, missing_ok=True, missing_ok_again=True
+            )
+        except _Missing:
+            return
         if target is None:
             self.warn(tr("Notion custom icon not downloaded: page without icon"), once="icon-file")
             return
@@ -1550,10 +1561,14 @@ class _Converter:
                 once=f"u:{what}",
             )
             return [
-                self.imported("json", _json(block.data), tr("Notion block “{kind}”", kind=what))
+                self.imported(
+                    "json", pretty_json(block.data), tr("Notion block “{kind}”", kind=what)
+                )
             ]
         self.r.warn(tr("Unknown Notion block ({kind}): kept as JSON", kind=kind), once=f"k:{kind}")
-        return [self.imported("json", _json(_tree(block)), tr("Notion block “{kind}”", kind=kind))]
+        return [
+            self.imported("json", pretty_json(_tree(block)), tr("Notion block “{kind}”", kind=kind))
+        ]
 
     def adopt(self, child: str) -> None:
         """Subpage placed in the content: it becomes a subpage here."""
@@ -1660,7 +1675,7 @@ class _Converter:
                 ),
                 once="meeting",
             )
-            return [self.imported("json", _json(_tree(block)), tr("Notion meeting notes"))]
+            return [self.imported("json", pretty_json(_tree(block)), tr("Notion meeting notes"))]
         title = "".join(
             r.get("plain_text", "")
             for r in body.get("title") or []
@@ -1785,9 +1800,12 @@ class _Converter:
             for c in range(count):
                 value = cells[c] if c < len(cells) else []
                 header = (column_header and n == 0) or (row_header and c == 0)
-                content.append(_cell(self.inline(value), header))
+                content.append(table_cell(self.inline(value), header))
             rows.append({"type": "tableRow", "content": content})
-        return {"type": "table", "content": rows or [{"type": "tableRow", "content": [_cell([])]}]}
+        return {
+            "type": "table",
+            "content": rows or [{"type": "tableRow", "content": [table_cell([])]}],
+        }
 
     # Databases ---------------------------------------------------------------------------
 
@@ -2105,14 +2123,6 @@ def _date(value: Any) -> str | None:
     return f"{start} → {end}" if end else str(start)
 
 
-def _cell(content: list[Node], header: bool = False) -> Node:
-    return {
-        "type": "tableHeader" if header else "tableCell",
-        "attrs": {"colspan": 1, "rowspan": 1},
-        "content": [paragraph(content)],
-    }
-
-
 def _has_content(block: _Block) -> bool:
     """True if the block or its descendants hold something other than empty paragraphs."""
     if block.type != "paragraph":
@@ -2124,10 +2134,6 @@ def _has_content(block: _Block) -> bool:
 
 def _tree(block: _Block) -> dict[str, Any]:
     return {**block.data, "children": [_tree(c) for c in block.children]}
-
-
-def _json(value: Any) -> str:
-    return json.dumps(value, ensure_ascii=False, indent=2)
 
 
 __all__ = [
