@@ -12,7 +12,7 @@ from fastapi import APIRouter, Request, Response, status
 from pydantic import BaseModel, Field
 
 from trameo.access import Role, is_role
-from trameo.api.bootstrap import create_workspace, personal_name
+from trameo.api.bootstrap import Services, create_workspace, personal_name
 from trameo.api.errors import ApiError
 from trameo.api.security import (
     CurrentAdmin,
@@ -64,7 +64,7 @@ class AcceptIn(BaseModel):
     password: str = Field(max_length=1024)
 
 
-async def _out(services: ServicesDep, invitation: InvitationInfo) -> InvitationOut:
+async def _out(services: Services, invitation: InvitationInfo) -> InvitationOut:
     workspace = (
         await services.workspaces.get(invitation.workspace_id) if invitation.workspace_id else None
     )

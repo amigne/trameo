@@ -16,13 +16,15 @@ from typing import Any, Literal
 from urllib.parse import quote
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, status
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
+from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, ServicesDep
 from trameo.api.v1.workspaces import require
+from trameo.identity import SessionUser
 from trameo.transfer import ExportInfo, ExportJobs
 from trameo.transfer.exports import KEEP, ExportFormat
 from trameo.transfer.workspace_archive import SUFFIX
@@ -66,7 +68,7 @@ class ExportOut(BaseModel):
         )
 
 
-def _jobs(services: ServicesDep) -> ExportJobs:
+def _jobs(services: Services) -> ExportJobs:
     return ExportJobs(services.engine)
 
 
@@ -107,14 +109,13 @@ async def start_export(
     return ExportOut.of(job)
 
 
-async def _own_export(services: ServicesDep, user: CurrentUser, export_id: UUID) -> ExportInfo:
+async def _own_export(services: Services, user: SessionUser, export_id: UUID) -> ExportInfo:
+    """The user's own export, while they manage its workspace; 404 otherwise."""
+    missing = ApiError(status.HTTP_404_NOT_FOUND, "export_not_found", "Unknown export")
     job = await _jobs(services).get(export_id)
     if job is None or job.user_id != user.user.id:
-        raise ApiError(status.HTTP_404_NOT_FOUND, "export_not_found", "Unknown export")
-    try:
-        await require(services, user, job.workspace_id, "manage")
-    except HTTPException as exc:
-        raise ApiError(status.HTTP_404_NOT_FOUND, "export_not_found", "Unknown export") from exc
+        raise missing
+    await require(services, user, job.workspace_id, "manage", missing=missing, denied=missing)
     return job
 
 

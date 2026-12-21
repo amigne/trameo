@@ -13,7 +13,7 @@ from trameo.access import allows
 from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, ServicesDep
-from trameo.api.v1.pages import readable_page
+from trameo.api.v1.pages import page_access
 from trameo.comments import (
     Comment,
     CommentError,
@@ -31,6 +31,7 @@ from trameo.comments import (
     resolve_thread,
 )
 from trameo.documents.models import Page
+from trameo.identity import SessionUser
 
 router = APIRouter(prefix="/pages", tags=["comments"])
 
@@ -115,18 +116,14 @@ class ThreadPatch(BaseModel):
     resolved: bool
 
 
-async def _page(services: Services, user: CurrentUser, page_id: UUID, action: str) -> Page:
-    page, role = await readable_page(services, user, page_id)
-    if page.kind != "page":
-        raise ApiError(status.HTTP_404_NOT_FOUND, "page_not_found", "Page not found")
-    if action != "read" and not allows(role, "comment"):
-        raise ApiError(
-            status.HTTP_403_FORBIDDEN, "role_forbidden", "Action reserved for another role"
-        )
+async def _page(services: Services, user: SessionUser, page_id: UUID, action: str) -> Page:
+    page, _ = await page_access(
+        services, user, page_id, "read" if action == "read" else "comment", kind="page"
+    )
     return page
 
 
-async def _role_may_manage(services: Services, user: CurrentUser, page: Page) -> bool:
+async def _role_may_manage(services: Services, user: SessionUser, page: Page) -> bool:
     role = await services.access.workspace_role(user.user.id, page.workspace_id)
     return allows(role, "manage")
 
@@ -138,7 +135,7 @@ def _content(body: CommentBody) -> dict[str, Any]:
         raise ApiError.of(status.HTTP_422_UNPROCESSABLE_CONTENT, exc) from exc
 
 
-async def _write(services: Services, page: Page, update: bytes, user: CurrentUser) -> None:
+async def _write(services: Services, page: Page, update: bytes, user: SessionUser) -> None:
     await services.hub.apply_server_update(comments_doc_id(page.id), update, user)
 
 
@@ -207,7 +204,7 @@ async def update_thread(
 
 
 async def _own_comment(
-    services: Services, user: CurrentUser, page: Page, comment_id: str, *, manage: bool
+    services: Services, user: SessionUser, page: Page, comment_id: str, *, manage: bool
 ) -> tuple[Any, Comment]:
     doc = (await services.store.load(comments_doc_id(page.id))).doc
     comment = find_comment(doc, comment_id)

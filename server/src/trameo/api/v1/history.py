@@ -24,8 +24,9 @@ from pydantic import AwareDatetime, BaseModel
 from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, ServicesDep
-from trameo.api.v1.pages import readable_page
+from trameo.api.v1.pages import page_access
 from trameo.documents.history import ContentChanges, blocks_of, entry_values, marks
+from trameo.identity import SessionUser
 from trameo.sync.history import Session, sessions_of
 from trameo.workspaces import root_doc_id
 
@@ -173,9 +174,9 @@ def _version(
 
 
 async def _history(
-    services: Services, user: CurrentUser, page_id: UUID
+    services: Services, user: SessionUser, page_id: UUID
 ) -> tuple[str, str, list[Session]]:
-    page, _ = await readable_page(services, user, page_id)
+    page, _ = await page_access(services, user, page_id)
     item = str(page_id)
     stored = await services.store.changes_of(item)
     own = await _own_documents(services, item, page.workspace_id, {c.doc_id for c in stored})

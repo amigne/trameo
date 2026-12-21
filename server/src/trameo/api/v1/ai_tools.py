@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from trameo.ai import AiUnavailable, InvalidUrl, McpServerInfo, Unreadable, check_url
 from trameo.ai.mcp_client import McpError, McpSession, RemoteTool
 from trameo.api.ai_tools import takes_free_text
+from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentAdmin, CurrentUser, ServicesDep
 from trameo.api.v1.workspaces import require
@@ -98,7 +99,7 @@ def _url(url: str) -> str:
         raise ApiError(422, "ai_bad_url", "Invalid URL") from exc
 
 
-async def _tools(services: ServicesDep, url: str, headers: dict[str, str]) -> list[RemoteTool]:
+async def _tools(services: Services, url: str, headers: dict[str, str]) -> list[RemoteTool]:
     """Connects to a server and lists its tools: proves the URL and the header work."""
     try:
         async with client_for(AddressPolicy(open=True), services.ai.transport) as client:
@@ -201,7 +202,7 @@ async def delete_server(server_id: UUID, services: ServicesDep, admin: CurrentAd
         raise ApiError(404, "ai_mcp_not_found", "Unknown MCP server")
 
 
-async def _choices(services: ServicesDep, workspace_id: UUID) -> list[WorkspaceMcpOut]:
+async def _choices(services: Services, workspace_id: UUID) -> list[WorkspaceMcpOut]:
     enabled = set(await services.ai.workspace_mcp(workspace_id))
     return [
         WorkspaceMcpOut(id=s.id, name=s.name, enabled=s.id in enabled)

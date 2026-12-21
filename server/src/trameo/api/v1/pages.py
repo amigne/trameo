@@ -16,13 +16,13 @@ from typing import Any, Literal
 from urllib.parse import quote
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, PlainTextResponse, Response
 from pycrdt import Doc, XmlFragment
 from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
-from trameo.access import Role
+from trameo.access import Action, Role
 from trameo.api.bootstrap import Services, can_read_file
 from trameo.api.errors import ApiError
 from trameo.api.print_tickets import is_print_ticket
@@ -54,6 +54,7 @@ from trameo.documents.properties import (
 )
 from trameo.documents.row_template import TEMPLATE_CONTENT
 from trameo.documents.rows import database_rows
+from trameo.identity import SessionUser
 from trameo.jobs.reading import workspace_loader
 from trameo.links import LinkedPage
 from trameo.pdf import RendererBusy, RenderFailed
@@ -70,21 +71,31 @@ class PageInfoOut(BaseModel):
     role: Role
 
 
-async def readable_page(services: Services, user: CurrentUser, page_id: UUID) -> tuple[Page, Role]:
+async def page_access(
+    services: Services,
+    user: SessionUser,
+    page_id: UUID,
+    action: Action = "read",
+    *,
+    kind: str | None = None,
+    missing: ApiError | None = None,
+) -> tuple[Page, Role]:
+    """The page (of this kind, if given) and the user's role, once allowed to `action` it.
+    An unknown page, or one the user cannot read, gives `missing` (404 `page_not_found` by
+    default): its existence is not revealed. A role that can read but not `action` gives 403
+    `role_forbidden` (#564: one check instead of a read check then a role check)."""
+    not_found = missing or ApiError(404, "page_not_found", "Page not found")
     page = await services.documents.get_page(page_id)
-    if page is None:
-        raise ApiError(404, "page_not_found", "Page not found")
-    try:
-        _, role = await require(services, user, page.workspace_id, "read")
-    except HTTPException as exc:
-        raise ApiError(404, "page_not_found", "Page not found") from exc
+    if page is None or (kind is not None and page.kind != kind):
+        raise not_found
+    _, role = await require(services, user, page.workspace_id, action, missing=not_found)
     return page, role
 
 
 @router.get("/{page_id}", operation_id="getPage", responses={404: {"description": "unknown page"}})
 async def get_page(page_id: UUID, services: ServicesDep, user: CurrentUser) -> PageInfoOut:
     """The workspace of a page: lets a link open a page of another workspace."""
-    page, role = await readable_page(services, user, page_id)
+    page, role = await page_access(services, user, page_id)
     return PageInfoOut(
         id=page.id, workspace_id=page.workspace_id, kind=page.kind, title=page.title, role=role
     )
@@ -108,7 +119,7 @@ async def synced_locations(
     """The pages of the workspace that show a synced block, directly or inside another
     synced block. Known from the search index: a page changed in the last seconds may be
     missing for a moment."""
-    content, _ = await readable_page(services, user, sync_id)
+    content, _ = await page_access(services, user, sync_id)
     if content.kind != SYNCED_KIND:
         raise ApiError(404, "page_not_found", "Page not found")
     found: list[SyncedLocationOut] = []
@@ -147,7 +158,7 @@ async def page_links(page_id: UUID, services: ServicesDep, user: CurrentUser) ->
     title: only pages of its workspace outside the trash. A page linked both by its content
     and by a relation is given once for each. Read from a projection of the documents: a
     link written in the last seconds may be missing for a moment."""
-    page, _ = await readable_page(services, user, page_id)
+    page, _ = await page_access(services, user, page_id)
     found = await services.links.linked(page.id, page.workspace_id)
 
     def out(items: list[LinkedPage]) -> list[LinkedPageOut]:
@@ -166,9 +177,9 @@ async def page_links(page_id: UUID, services: ServicesDep, user: CurrentUser) ->
 
 
 async def _page_markdown(
-    services: Services, user: CurrentUser, page_id: UUID
+    services: Services, user: SessionUser, page_id: UUID
 ) -> tuple[Page, Node, str]:
-    page, _ = await readable_page(services, user, page_id)
+    page, _ = await page_access(services, user, page_id)
     if page.kind != "page":
         # A folder has no content; exporting a tree will come with the import.
         raise ApiError(404, "not_a_page", "This item is not a page")
@@ -298,7 +309,7 @@ def database_csv(
     },
 )
 async def export_csv(page_id: UUID, services: ServicesDep, user: CurrentUser) -> PlainTextResponse:
-    page, _ = await readable_page(services, user, page_id)
+    page, _ = await page_access(services, user, page_id)
     if page.kind != "database":
         raise ApiError(404, "not_a_database", "This item is not a database")
     root = await services.store.load(root_doc_id(page.workspace_id))
@@ -414,7 +425,7 @@ def _unwrap_synced(node: Node) -> Node:
 )
 async def print_content(page_id: UUID, services: ServicesDep, user: CurrentUser) -> PrintContentOut:
     """What the printable page shows: what the rendering service prints."""
-    page, _ = await readable_page(services, user, page_id)
+    page, _ = await page_access(services, user, page_id)
     if page.kind != "page":
         raise ApiError(404, "not_a_page", "This item is not a page")
     loaded = await services.store.load(str(page_id))
@@ -448,7 +459,7 @@ async def export_pdf(
     """The page as a PDF, made by the rendering service with the print style sheet."""
     if user.token is not None and is_print_ticket(bearer_token(request) or ""):
         raise ApiError(403, "session_required", "Not available with a print ticket")
-    page, _ = await readable_page(services, user, page_id)
+    page, _ = await page_access(services, user, page_id)
     if page.kind != "page":
         raise ApiError(404, "not_a_page", "This item is not a page")
     settings = await services.instance.get()
