@@ -85,6 +85,21 @@ def anchor_of(text: str) -> str:
     return "".join(kept).replace(" ", "-")
 
 
+# Front matter read at most (#536): past it, it is kept as text, unread.
+MAX_FRONT_MATTER = 64 * 1024
+
+
+class _NoAliasLoader(yaml.SafeLoader):
+    """YAML without anchors and aliases (#536): an alias repeats a value without its size
+    showing in the source, and a few hundred bytes would expand to gigabytes."""
+
+    def compose_node(self, parent: Any, index: Any) -> Any:
+        if self.check_event(yaml.AliasEvent):
+            event = self.peek_event()  # type: ignore[no-untyped-call]
+            raise yaml.composer.ComposerError(None, None, "aliases are not read", event.start_mark)
+        return super().compose_node(parent, index)
+
+
 _FRONT = re.compile(r"\A---[ \t]*\r?\n(.*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|\Z)", re.S)
 
 
@@ -96,8 +111,10 @@ def split_front_matter(text: str) -> tuple[dict[str, Any] | None, str | None, st
         return None, None, text
     raw = match.group(1)
     rest = text[match.end() :]
+    if len(raw) > MAX_FRONT_MATTER:
+        return None, raw, rest
     try:
-        data = yaml.safe_load(raw)
+        data = yaml.load(raw, Loader=_NoAliasLoader)  # noqa: S506 - a SafeLoader
     except yaml.YAMLError:
         return None, raw, rest
     return (data if isinstance(data, dict) else None), raw, rest
