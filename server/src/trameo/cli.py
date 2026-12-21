@@ -15,11 +15,15 @@ logger = logging.getLogger("trameo")
 
 
 def _migrate() -> None:
-    from trameo.db.migrate import upgrade_head
+    from trameo.db.migrate import UnknownRevision, upgrade_head
     from trameo.jobs.app import ensure_schema
 
     settings = get_settings()
-    upgrade_head(str(settings.database_url))
+    try:
+        upgrade_head(str(settings.database_url))
+    except UnknownRevision as exc:
+        logger.error("%s", exc)
+        raise SystemExit(1) from exc
     asyncio.run(ensure_schema())
     logger.info("database up to date")
 

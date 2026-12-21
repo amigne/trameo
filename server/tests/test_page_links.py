@@ -383,29 +383,6 @@ async def test_migration_down_and_up(app: FastAPI, migrated: str) -> None:
     assert tables == {"page_links", "page_link_origins"}
 
 
-async def test_database_at_squashed_page_links_head_is_taken_over(migrated: str) -> None:
-    # A database at 0009_page_links, the last of the revisions squashed into
-    # 0008_scratchpad_and_links, already has its whole schema: it only changes revision.
-    engine = create_async_engine(migrated)
-    async with engine.begin() as conn:
-        await conn.execute(text("UPDATE alembic_version SET version_num = '0009_page_links'"))
-        # As 0009_page_links left it, before 0009_page_in_trash.
-        await conn.execute(text("ALTER TABLE pages DROP COLUMN in_trash"))
-    await _upgrade(migrated)
-    async with engine.connect() as conn:
-        version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
-        column = (
-            await conn.execute(
-                text(
-                    "SELECT count(*) FROM information_schema.columns "
-                    "WHERE table_name = 'pages' AND column_name = 'scratchpad_at'"
-                )
-            )
-        ).scalar_one()
-    await engine.dispose()
-    assert (version, column) == (HEAD, 1)
-
-
 async def test_relations_written_in_another_workspace_are_not_listed(
     app: FastAPI, client: httpx.AsyncClient, make_account: MakeAccount
 ) -> None:
