@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from trameo.api.automation_actions import owned_item, template_blocks
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, ServicesDep
-from trameo.api.v1.pages import readable_page
+from trameo.api.v1.pages import page_access
 from trameo.api.v1.workspaces import require
 from trameo.documents.automation_ops import (
     OperationError,
@@ -29,6 +29,7 @@ from trameo.documents.automation_ops import (
 from trameo.documents.models import Page
 from trameo.documents.rows import RowError, update_row
 from trameo.documents.tree import read_tree
+from trameo.identity import SessionUser
 from trameo.transfer.markdown_in import FileTarget, Options, PageTarget, convert
 from trameo.workspaces.service import root_doc_id
 
@@ -112,7 +113,7 @@ async def _blocks(services: Services, workspace_id: UUID, markdown: str) -> list
     return [dict(block) for block in outcome.doc.get("content", [])]
 
 
-async def _variables(services: Services, user: CurrentUser, title: str) -> dict[str, str]:
+async def _variables(services: Services, user: SessionUser, title: str) -> dict[str, str]:
     now = datetime.now(UTC).astimezone(ZoneInfo(services.settings.time_zone))
     return {
         "date": now.date().isoformat(),
@@ -123,7 +124,7 @@ async def _variables(services: Services, user: CurrentUser, title: str) -> dict[
 
 
 async def _set_properties(
-    services: Services, user: CurrentUser, workspace_id: UUID, page_id: UUID, values: dict[str, Any]
+    services: Services, user: SessionUser, workspace_id: UUID, page_id: UUID, values: dict[str, Any]
 ) -> None:
     root_id = root_doc_id(workspace_id)
     root = await _copy(services, root_id)
@@ -219,8 +220,7 @@ async def write(
     page_id: UUID, body: ContentIn, services: ServicesDep, user: CurrentUser
 ) -> PageWrittenOut:
     """Adds Markdown at the end of a page, or replaces its content with it."""
-    page, _ = await readable_page(services, user, page_id)
-    await require(services, user, page.workspace_id, "write")
+    page, _ = await page_access(services, user, page_id, "write")
     if page.kind != "page":
         raise ApiError(404, "not_a_page", "This item is not a page")
     blocks = await _blocks(services, page.workspace_id, body.markdown)
@@ -251,7 +251,6 @@ async def set_properties(
     page_id: UUID, body: PropertiesIn, services: ServicesDep, user: CurrentUser
 ) -> PageWrittenOut:
     """Sets property values of a page or a database row, by property name or id."""
-    page, _ = await readable_page(services, user, page_id)
-    await require(services, user, page.workspace_id, "write")
+    page, _ = await page_access(services, user, page_id, "write")
     await _set_properties(services, user, page.workspace_id, page_id, body.values)
     return PageWrittenOut(id=page_id)

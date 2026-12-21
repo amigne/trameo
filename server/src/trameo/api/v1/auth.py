@@ -9,7 +9,7 @@ from typing import Annotated
 from fastapi import APIRouter, Body, Request, Response, status
 from pydantic import BaseModel, Field, field_validator
 
-from trameo.api.bootstrap import adopt_or_create_personal
+from trameo.api.bootstrap import Services, adopt_or_create_personal
 from trameo.api.errors import ApiError
 from trameo.api.print_tickets import is_print_ticket
 from trameo.api.security import (
@@ -252,7 +252,7 @@ def _too_many() -> ApiError:
     )
 
 
-async def checked_account(body: LoginIn, request: Request, services: ServicesDep) -> UserInfo:
+async def checked_account(body: LoginIn, request: Request, services: Services) -> UserInfo:
     """The account behind an address and a password, within the sign-in limits."""
     ip = f"ip:{client_ip(request)}"
     account = f"email:{body.email.strip().lower()}"

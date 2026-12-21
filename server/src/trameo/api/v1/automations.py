@@ -27,6 +27,7 @@ from trameo.automations import (
 )
 from trameo.automations.registry import Entry, Setting
 from trameo.automations.service import uses_prefix
+from trameo.identity import SessionUser
 
 router = APIRouter(tags=["automations"])
 
@@ -245,17 +246,14 @@ def _refused(exc: Refused) -> ApiError:
     return ApiError(status.HTTP_409_CONFLICT, exc.code, exc.message)
 
 
-async def _managed(services: Services, user: CurrentUser, automation_id: UUID) -> AutomationInfo:
-    """The automation, if the user manages its workspace; 404 otherwise."""
+async def _managed(services: Services, user: SessionUser, automation_id: UUID) -> AutomationInfo:
+    """The automation, if the user manages its workspace: 404 for a non-member (told the
+    automation does not exist, not its workspace), 403 for a member of another role."""
     try:
         automation = await services.automations.get(automation_id)
     except NotFound as exc:
         raise _not_found() from exc
-    # A non-member is told the automation does not exist, not its workspace.
-    role = await services.access.workspace_role(user.user.id, automation.workspace_id)
-    if role is None:
-        raise _not_found()
-    await require(services, user, automation.workspace_id, "manage")
+    await require(services, user, automation.workspace_id, "manage", missing=_not_found())
     return automation
 
 
