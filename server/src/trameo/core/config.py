@@ -70,7 +70,8 @@ class Settings(BaseSettings):
     smtp_host: str | None = None
     smtp_port: int = 587
     smtp_user: str | None = None
-    smtp_password: str | None = None
+    # Never shown in logs or errors (#547).
+    smtp_password: SecretStr | None = None
     smtp_from: str | None = None
     # "starttls" (port 587), "tls" (port 465) or "none" (local relay).
     smtp_security: Literal["starttls", "tls", "none"] = "starttls"
@@ -195,6 +196,12 @@ class Settings(BaseSettings):
     def master_key(self) -> str | None:
         """`TRAMEO_SECRETS_KEY`, or the former `TRAMEO_AI_KEY`."""
         return _secret(self.secrets_key) or _secret(self.ai_key)
+
+    @property
+    def smtp_secret(self) -> str | None:
+        """`TRAMEO_SMTP_PASSWORD`, as given."""
+        value = self.smtp_password.get_secret_value() if self.smtp_password else ""
+        return value or None
 
     @property
     def master_key_previous(self) -> str | None:

@@ -116,7 +116,7 @@ def build_notifications(
         settings.smtp_host,
         settings.smtp_port,
         settings.smtp_user,
-        settings.smtp_password,
+        settings.smtp_secret,
         settings.smtp_from,
         settings.smtp_security,
     )

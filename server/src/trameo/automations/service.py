@@ -1559,3 +1559,59 @@ def _untag(trigger: dict[str, Any], steps: list[Any]) -> None:
                 walk(step.get("else", []))
 
     walk(steps)
+
+
+def _reseal(value: Any, box: KeyBox, context: str) -> tuple[Any, int, int]:
+    """`value` with its sealed secrets (`{"sealed", "key"}`) sealed again with the current
+    master key: (value, sealed again, unreadable)."""
+    if isinstance(value, dict):
+        if "sealed" in value and "key" in value:
+            if value["key"] == box.current_id:
+                return value, 0, 0
+            try:
+                secret = box.open(
+                    Sealed(str(value["key"]), base64.b64decode(value["sealed"])), context
+                )
+            except Unreadable, ValueError:
+                return value, 0, 1
+            again = box.seal(secret, context)
+            return (
+                {"sealed": base64.b64encode(again.data).decode("ascii"), "key": again.master_id},
+                1,
+                0,
+            )
+        out: dict[str, Any] = {}
+        done_total = failed_total = 0
+        for key, item in value.items():
+            out[key], done, failed = _reseal(item, box, context)
+            done_total += done
+            failed_total += failed
+        return out, done_total, failed_total
+    if isinstance(value, list):
+        items = [_reseal(item, box, context) for item in value]
+        return [i[0] for i in items], sum(i[1] for i in items), sum(i[2] for i in items)
+    return value, 0, 0
+
+
+async def rotate_automation_secrets(engine: AsyncEngine, box: KeyBox) -> tuple[int, int]:
+    """Seals the secrets of every automation's trigger and steps again with the current
+    master key (#547): (sealed again, unreadable). Their definition date is kept: runs
+    started on a device before stay valid."""
+    done = failed = 0
+    async with engine.begin() as conn:
+        rows = (
+            await conn.execute(select(Automation.id, Automation.trigger, Automation.steps))
+        ).all()
+        for row in rows:
+            context = f"automation:{row.id}"
+            trigger, done_t, failed_t = _reseal(row.trigger, box, context)
+            steps, done_s, failed_s = _reseal(row.steps, box, context)
+            done += done_t + done_s
+            failed += failed_t + failed_s
+            if done_t or done_s:
+                await conn.execute(
+                    update(Automation)
+                    .where(Automation.id == row.id)
+                    .values(trigger=trigger, steps=steps)
+                )
+    return done, failed

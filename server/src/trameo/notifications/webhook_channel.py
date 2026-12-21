@@ -16,6 +16,7 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
+from uuid import UUID
 
 import httpx
 
@@ -33,7 +34,6 @@ from trameo.notifications.sealed import seal, unseal
 
 VERSION = 1
 MAX_SECRET = 200
-_CONTEXT = "notification-channel:webhook"
 
 
 def payload(
@@ -67,14 +67,16 @@ def webhook_kind(
 ) -> ChannelKind:
     """Unavailable without a master key (the settings are sealed with it)."""
 
-    def configure(incoming: Mapping[str, Any], previous: Mapping[str, Any]) -> dict[str, Any]:
+    def configure(
+        incoming: Mapping[str, Any], previous: Mapping[str, Any], channel_id: UUID
+    ) -> dict[str, Any]:
         if box is None:
             raise ValueError("no_master_key")
         out: dict[str, Any] = dict(previous)
         url = incoming.get("url")
         if isinstance(url, str) and url.strip():
             url = check_url(url)
-            out["url"] = seal(box, url, _CONTEXT)
+            out["url"] = seal(box, url, channel_id)
             parts = urlsplit(url)
             out["summary"] = f"{parts.scheme}://{parts.hostname}"
         elif "url" not in out:
@@ -84,7 +86,7 @@ def webhook_kind(
             if not isinstance(headers, Mapping):
                 raise ValueError("invalid_headers")
             checked = check_headers(headers)
-            out["headers"] = seal(box, json.dumps(checked), _CONTEXT) if checked else None
+            out["headers"] = seal(box, json.dumps(checked), channel_id) if checked else None
             out["header_names"] = sorted(checked)
         if "secret" in incoming:
             secret = incoming["secret"]
@@ -93,7 +95,7 @@ def webhook_kind(
             elif not isinstance(secret, str) or len(secret) > MAX_SECRET:
                 raise ValueError("invalid_secret")
             else:
-                out["secret"] = seal(box, secret, _CONTEXT)
+                out["secret"] = seal(box, secret, channel_id)
         if "title_only" in incoming:
             out["title_only"] = bool(incoming["title_only"])
         out.setdefault("title_only", False)
@@ -108,15 +110,21 @@ def webhook_kind(
         }
 
     async def deliver(
-        recipient: Recipient, config: Mapping[str, Any], messages: list[Message], digest: bool
+        recipient: Recipient,
+        config: Mapping[str, Any],
+        messages: list[Message],
+        digest: bool,
+        channel_id: UUID,
     ) -> None:
         if box is None:
             raise DeliveryError("no master key on this server")
-        url = unseal(box, config.get("url"), _CONTEXT)
-        headers = (
-            json.loads(unseal(box, config["headers"], _CONTEXT)) if config.get("headers") else {}
-        )
-        secret = unseal(box, config["secret"], _CONTEXT) if config.get("secret") else None
+
+        def opened(name: str) -> str:
+            return unseal(box, config.get(name), channel_id, WEBHOOK)
+
+        url = opened("url")
+        headers = json.loads(opened("headers")) if config.get("headers") else {}
+        secret = opened("secret") if config.get("secret") else None
         body = payload(recipient, messages, digest, bool(config.get("title_only", False)))
         try:
             await post_json(

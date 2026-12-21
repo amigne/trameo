@@ -210,8 +210,9 @@ def _generate_secrets_key() -> None:
 def _rotate_secrets_key() -> None:
     """Encrypts every stored secret again with `TRAMEO_SECRETS_KEY`; the old master key is
     read from `TRAMEO_SECRETS_KEY_PREVIOUS` (ADR 0032)."""
-    from trameo.ai import AiService, AiUnavailable, MasterKeyError
+    from trameo.ai import MasterKeyError
     from trameo.api.bootstrap import secrets_box
+    from trameo.api.secrets_rotation import rotate_secrets
     from trameo.db.engine import lifespan_engine
 
     settings = get_settings()
@@ -219,19 +220,25 @@ def _rotate_secrets_key() -> None:
         box = secrets_box(settings)
     except MasterKeyError as exc:
         sys.exit(str(exc))
+    if box is None:
+        sys.exit("TRAMEO_SECRETS_KEY is not set")
 
     async def run() -> None:
         async with lifespan_engine(str(settings.database_url)) as engine:
-            try:
-                done, failed = await AiService(engine, box).rotate()
-            except AiUnavailable:
-                sys.exit("TRAMEO_SECRETS_KEY is not set")
-        print(f"{done} stored secret(s) encrypted again with the current master key.")
-        if failed:
+            report = await rotate_secrets(engine, box)
+        for store, (done, failed) in report.items():
+            print(f"{store}: {done} encrypted again, {failed} unreadable.")
+        if any(failed for _, failed in report.values()):
             print(
-                f"{failed} secret(s) could not be read: set the master key that made them in "
+                "Some secrets could not be read: set the master key that made them in "
                 "TRAMEO_SECRETS_KEY_PREVIOUS and run again, or enter them again."
             )
+        else:
+            print("Every stored secret now uses the current master key.")
+        print(
+            "Web Push notifications are signed with a key derived from the master key: the "
+            "browsers and phones subscribed must turn push notifications on again."
+        )
 
     asyncio.run(run())
 
@@ -299,7 +306,10 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser(
         "rotate-secrets-key",
         aliases=["rotate-ai-key"],
-        help="encrypt the stored secrets again with the current TRAMEO_SECRETS_KEY",
+        help=(
+            "encrypt every stored secret again with the current TRAMEO_SECRETS_KEY (AI keys, "
+            "MCP servers, automations, notification channels); push subscriptions end"
+        ),
     )
     module = sub.add_parser("module", help="build and sign extension module packages")
     module_sub = module.add_subparsers(dest="action", required=True)
