@@ -17,6 +17,7 @@ export {
   findBlock,
   newBlockId,
 } from "./block-ids.ts";
+export { ErrorBoundary, guardedNodeView, nodeView } from "./boundary.tsx";
 export {
   type ButtonAutomation,
   type ButtonHost,

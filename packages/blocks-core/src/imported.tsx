@@ -4,9 +4,9 @@
  * interpreted.
  */
 import { mergeAttributes, Node } from "@tiptap/core";
-import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
+import { type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
 import type { BlockDefinition } from "@trameo/editor";
-import { useEditable } from "@trameo/editor";
+import { nodeView, useEditable } from "@trameo/editor";
 import { Check, ChevronRight, Code2, Copy, FileInput } from "lucide-react";
 import { useEffect, useState } from "react";
 import { copyText } from "./clipboard.ts";
@@ -161,7 +161,7 @@ const ImportedBlock = Node.create({
     "div",
     mergeAttributes({ "data-type": "imported-block" }, HTMLAttributes),
   ],
-  addNodeView: () => ReactNodeViewRenderer(ImportedView),
+  addNodeView: () => nodeView(ImportedView),
 });
 
 export const importedBlock: BlockDefinition = {

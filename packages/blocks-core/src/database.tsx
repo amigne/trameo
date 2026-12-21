@@ -5,12 +5,13 @@
  * draws it (`DatabaseHost`).
  */
 import { mergeAttributes, Node } from "@tiptap/core";
-import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
+import { type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
 import {
   type BlockDefinition,
   databaseHostOf,
   ensureBlockId,
   IconGlyph,
+  nodeView,
   pageDocOf,
   useEditable,
 } from "@trameo/editor";
@@ -181,7 +182,7 @@ const DatabaseView = Node.create({
     mergeAttributes(HTMLAttributes, { "data-database-view": "", class: "trameo-database-view" }),
   ],
   // The view inside handles its own events (inputs, menus, drag of cards).
-  addNodeView: () => ReactNodeViewRenderer(DatabaseViewNode, { stopEvent: () => true }),
+  addNodeView: () => nodeView(DatabaseViewNode, { stopEvent: () => true }),
 });
 
 export const databaseView: BlockDefinition = {

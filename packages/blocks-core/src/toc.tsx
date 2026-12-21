@@ -5,13 +5,14 @@
  */
 import { type Editor, mergeAttributes, Node } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
+import { type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
 import {
   anchorOf,
   type BlockDefinition,
   type BlockNode,
   headingsOf,
   type MarkdownContext,
+  nodeView,
 } from "@trameo/editor";
 import { ListTree } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -107,7 +108,7 @@ const TableOfContents = Node.create({
     "nav",
     mergeAttributes(HTMLAttributes, { "data-type": "table-of-contents", class: "trameo-toc" }),
   ],
-  addNodeView: () => ReactNodeViewRenderer(TocView),
+  addNodeView: () => nodeView(TocView),
 });
 
 /**

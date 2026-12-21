@@ -3,9 +3,9 @@
  * and its fonts) is only downloaded with the first formula shown.
  */
 import { InputRule, mergeAttributes, Node, nodeInputRule } from "@tiptap/core";
-import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
+import { type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
 import type { BlockDefinition } from "@trameo/editor";
-import { useEditable } from "@trameo/editor";
+import { nodeView, useEditable } from "@trameo/editor";
 import { Radical, Sigma } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { msg, t } from "./i18n.ts";
@@ -183,7 +183,7 @@ const MathInline = Node.create({
     "span",
     mergeAttributes({ "data-type": "math-inline" }, HTMLAttributes),
   ],
-  addNodeView: () => ReactNodeViewRenderer(MathView, { as: "span" }),
+  addNodeView: () => nodeView(MathView, { as: "span" }),
   addInputRules() {
     // `$x^2$` typed in the text; "5 $ and 6 $" is not taken for a formula.
     return [
@@ -211,7 +211,7 @@ const MathBlock = Node.create({
     "div",
     mergeAttributes({ "data-type": "math-block" }, HTMLAttributes),
   ],
-  addNodeView: () => ReactNodeViewRenderer(MathView),
+  addNodeView: () => nodeView(MathView),
   addInputRules() {
     // `$$` then a space at the start of a paragraph.
     return [nodeInputRule({ find: /^\$\$\s$/, type: this.type })];

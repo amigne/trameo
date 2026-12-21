@@ -162,6 +162,12 @@ Your account cannot be deleted while:
 - you are the only owner of a shared workspace: make another member its owner (see [Members and roles](workspaces-and-sharing.md#members-and-roles)) or delete it (see [Deleting a shared workspace](workspaces-and-sharing.md#deleting-a-shared-workspace)) first;
 - you are the only administrator of the server: make another account an administrator first (see [Accounts](administration.md#accounts)).
 
+## When something cannot be shown
+
+When a block, a row of a list, a card, a comment or a notification cannot be shown, a short notice takes its place, and the rest of the page and of the window keeps working. For a block, **Retry** shows it again; so does any change to it.
+
+When a whole page or the sidebar cannot be shown, its notice gives the error and **Try again**. Opening another page tries again too. When the whole window cannot be shown, **Reload** reloads it. If it happens again, give the error with the version of Trameo (see [About Trameo](#about-trameo)) when you report the problem.
+
 ## About Trameo
 
 To see which version of Trameo you are using, click your name at the bottom of the sidebar, then **About Trameo**. The window shows the **Version** and, depending on how the server was installed, the **Build date** or the **Commit** it was built from. Give them when you report a problem.

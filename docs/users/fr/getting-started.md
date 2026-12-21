@@ -162,6 +162,12 @@ Votre compte ne peut pas être supprimé tant que :
 - vous êtes seul propriétaire d'un espace partagé : nommez d'abord un autre membre propriétaire (voir [Membres et rôles](workspaces-and-sharing.md#membres-et-rôles)) ou supprimez l'espace (voir [Supprimer un espace partagé](workspaces-and-sharing.md#supprimer-un-espace-partagé)) ;
 - vous êtes le seul administrateur du serveur : nommez d'abord un autre compte administrateur (voir [Comptes](administration.md#comptes)).
 
+## Quand quelque chose ne s'affiche pas
+
+Quand un bloc, une ligne de liste, une carte, un commentaire ou une notification ne peut pas s'afficher, un court message prend sa place, et le reste de la page et de la fenêtre continue de fonctionner. Pour un bloc, **Réessayer** l'affiche à nouveau ; toute modification du bloc aussi.
+
+Quand une page entière ou la barre latérale ne peut pas s'afficher, son message donne l'erreur et **Réessayer**. Ouvrir une autre page réessaie aussi. Quand la fenêtre entière ne peut pas s'afficher, **Recharger** la recharge. Si cela se reproduit, donnez l'erreur avec la version de Trameo (voir [À propos de Trameo](#à-propos-de-trameo)) en signalant le problème.
+
 ## À propos de Trameo
 
 Pour savoir quelle version de Trameo vous utilisez, cliquez sur votre nom en bas de la barre latérale, puis sur **À propos de Trameo**. La fenêtre indique la **Version** et, selon la façon dont le serveur a été installé, la **Date de compilation** ou le **Commit** dont elle est issue. Donnez-les quand vous signalez un problème.

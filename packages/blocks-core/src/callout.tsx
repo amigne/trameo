@@ -1,11 +1,6 @@
 import { mergeAttributes, Node } from "@tiptap/core";
-import {
-  NodeViewContent,
-  type NodeViewProps,
-  NodeViewWrapper,
-  ReactNodeViewRenderer,
-} from "@tiptap/react";
-import { type BlockDefinition, IconGlyph, useEditable } from "@trameo/editor";
+import { NodeViewContent, type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
+import { type BlockDefinition, IconGlyph, nodeView, useEditable } from "@trameo/editor";
 import {
   Bug,
   ChevronRight,
@@ -348,7 +343,7 @@ const Callout = Node.create({
     return ["div", mergeAttributes({ "data-type": "callout" }, HTMLAttributes), 0];
   },
   addNodeView() {
-    return ReactNodeViewRenderer(CalloutView);
+    return nodeView(CalloutView);
   },
   addCommands() {
     return {

@@ -5,11 +5,12 @@
  * and pasting it elsewhere shows the same content there.
  */
 import { mergeAttributes, Node } from "@tiptap/core";
-import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
+import { type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
 import {
   type BlockDefinition,
   canTurnIntoSynced,
   IconGlyph,
+  nodeView,
   SYNC_ATTR,
   SYNCED_BLOCK,
   type SyncedLocation,
@@ -249,7 +250,7 @@ const SyncedBlock = Node.create({
     mergeAttributes(HTMLAttributes, { "data-synced-block": "", class: "trameo-synced" }),
   ],
   // The editor inside handles its own events (typing, selection, menus).
-  addNodeView: () => ReactNodeViewRenderer(SyncedBlockNode, { stopEvent: () => true }),
+  addNodeView: () => nodeView(SyncedBlockNode, { stopEvent: () => true }),
 });
 
 export const syncedBlock: BlockDefinition = {

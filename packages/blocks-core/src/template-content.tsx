@@ -5,8 +5,13 @@
  * renders it again for exports, search and the assistant (`documents/row_template.py`).
  */
 import { mergeAttributes, Node } from "@tiptap/core";
-import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
-import { type BlockDefinition, rowTemplateHostOf, TEMPLATE_CONTENT } from "@trameo/editor";
+import { type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
+import {
+  type BlockDefinition,
+  nodeView,
+  rowTemplateHostOf,
+  TEMPLATE_CONTENT,
+} from "@trameo/editor";
 import { LayoutTemplate } from "lucide-react";
 import { msg, t } from "./i18n.ts";
 
@@ -50,7 +55,7 @@ const TemplateContent = Node.create({
     }),
   ],
   // The rendered content inside is read-only: its selection stays its own.
-  addNodeView: () => ReactNodeViewRenderer(TemplateContentNode, { stopEvent: () => true }),
+  addNodeView: () => nodeView(TemplateContentNode, { stopEvent: () => true }),
 });
 
 export const templateContent: BlockDefinition = {
