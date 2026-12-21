@@ -24,6 +24,7 @@ import {
   TEMPLATE,
   TEMPLATE_PARENT,
 } from "./schema.ts";
+import { timeOf } from "./time.ts";
 
 interface RawPage {
   id: string;
@@ -125,11 +126,11 @@ function readRaw(doc: Y.Doc): RawPage[] {
           ? (entry.get("description") as string).slice(0, MAX_DESCRIPTION)
           : "",
       width: isPageWidth(width) ? width : defaultWidth(itemKind),
-      trashedAt: typeof trashedAt === "number" ? trashedAt : null,
-      createdAt: typeof createdAt === "number" ? createdAt : 0,
+      trashedAt: timeOf(trashedAt),
+      createdAt: timeOf(createdAt) ?? 0,
       createdBy:
         typeof createdBy === "string" && PAGE_ID_PATTERN.test(createdBy) ? createdBy : null,
-      editedAt: typeof editedAt === "number" && Number.isFinite(editedAt) ? editedAt : null,
+      editedAt: timeOf(editedAt),
       editedBy: typeof editedBy === "string" && PAGE_ID_PATTERN.test(editedBy) ? editedBy : null,
       locked: entry.get("locked") === true,
       review: readReview(entry as Y.Map<unknown>),

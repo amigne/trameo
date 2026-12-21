@@ -32,7 +32,9 @@ function optional(value: unknown): string | null {
 }
 
 export function formatLabel(format: string): string {
-  return FORMAT_LABELS[format] ?? (format ? format.toUpperCase() : t("Text"));
+  // The format comes from the document: only the table's own keys (#541).
+  if (Object.hasOwn(FORMAT_LABELS, format)) return FORMAT_LABELS[format] as string;
+  return format ? format.toUpperCase() : t("Text");
 }
 
 function ImportedView({ node, editor, getPos, deleteNode }: NodeViewProps) {

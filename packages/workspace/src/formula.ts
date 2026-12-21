@@ -437,7 +437,8 @@ const RETURNS: Record<string, FormulaType> = {
 };
 
 function checkCall(name: string, count: number): void {
-  const arity = ARITY[name];
+  // Names come from the formula: only the table's own keys, as on the server (#541).
+  const arity = Object.hasOwn(ARITY, name) ? ARITY[name] : undefined;
   if (!arity) throw new FormulaError("function", name);
   if (count < arity[0] || count > arity[1]) throw new FormulaError("arguments", name);
 }
@@ -471,7 +472,7 @@ export function formulaType(node: Node, propType: (name: string) => FormulaType)
         const b = node.args[2] ? formulaType(node.args[2], propType) : "any";
         return a === b ? a : "any";
       }
-      return RETURNS[node.name] ?? "any";
+      return (Object.hasOwn(RETURNS, node.name) ? RETURNS[node.name] : undefined) ?? "any";
     }
   }
 }
@@ -683,7 +684,7 @@ function arithmetic(op: string, a: FormulaValue, b: FormulaValue): FormulaValue 
 
 function unit(value: FormulaValue): string {
   const name = text(value);
-  if (!(name in UNIT_MS) && name !== "months" && name !== "years") {
+  if (!Object.hasOwn(UNIT_MS, name) && name !== "months" && name !== "years") {
     throw new FormulaError("unit", name);
   }
   return name;

@@ -12,6 +12,7 @@
  */
 import { uuidv4 } from "lib0/random";
 import type * as Y from "yjs";
+import { timeOf } from "./time.ts";
 
 export const COMMENTS_PREFIX = "comments-";
 export const MAX_QUOTE = 500;
@@ -87,9 +88,8 @@ function text(value: unknown): string | null {
   return typeof value === "string" && value !== "" ? value : null;
 }
 
-function num(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
-}
+// Every number of this document is an instant (#541).
+const num = timeOf;
 
 function readAnchor(value: unknown): CommentAnchor | null {
   const raw = record(value);

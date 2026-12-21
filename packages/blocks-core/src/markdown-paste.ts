@@ -231,8 +231,10 @@ function quote(tokens: Token[], start: number, end: number): Json {
   }
   first.children = rest.slice(1);
   let title = (heading + extra).trim();
-  if (!(kind in CALLOUT_TONES) && !title) title = kind.charAt(0).toUpperCase() + kind.slice(1);
-  const attrs: Record<string, unknown> = { tone: CALLOUT_TONES[kind] ?? "info" };
+  // The kind is pasted text: only the table's own keys (#541).
+  const known = Object.hasOwn(CALLOUT_TONES, kind);
+  if (!known && !title) title = kind.charAt(0).toUpperCase() + kind.slice(1);
+  const attrs: Record<string, unknown> = { tone: known ? CALLOUT_TONES[kind] : "info" };
   if (title) attrs.title = title;
   const fold = foldMark === "-" ? "closed" : foldMark === "+" ? "open" : null;
   if (fold) attrs.fold = fold;

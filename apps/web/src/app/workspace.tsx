@@ -297,20 +297,4 @@ export function useWorkspace(): WorkspaceState {
   return value;
 }
 
-export { pageLabel } from "./labels.ts";
-
-export const kindLabel: Record<string, string> = {
-  get page() {
-    return t("Page");
-  },
-  get folder() {
-    return t("Folder");
-  },
-  get database() {
-    return t("Database");
-  },
-};
-
-export function itemKindLabel(kind: string): string {
-  return kindLabel[kind] ?? t("Unsupported item");
-}
+export { itemKindLabel, kindLabel, pageLabel } from "./labels.ts";
