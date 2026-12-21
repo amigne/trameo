@@ -52,16 +52,25 @@ export function useExpanded(): ReadonlySet<string> {
 }
 
 // A page just created opens with the focus on its title, not on the content.
-let titleFocusFor: string | null = null;
+let titleFocus: { pageId: string; at: number } | null = null;
+const TITLE_FOCUS_MS = 5000;
 
 export function requestTitleFocus(pageId: string): void {
-  titleFocusFor = pageId;
+  titleFocus = { pageId, at: Date.now() };
 }
 
-export function consumeTitleFocus(pageId: string): boolean {
-  if (titleFocusFor !== pageId) return false;
-  titleFocusFor = null;
-  return true;
+/**
+ * Whether the view of this page, mounting now, puts the focus on its title: it was just
+ * created and its title has not had the focus yet. Reading does not use the request up: a
+ * view mounted again right after the creation still gets it (#563).
+ */
+export function wantsTitleFocus(pageId: string): boolean {
+  return titleFocus?.pageId === pageId && Date.now() - titleFocus.at < TITLE_FOCUS_MS;
+}
+
+/** The title of this page has the focus: the request is fulfilled. */
+export function titleFocused(pageId: string): void {
+  if (titleFocus?.pageId === pageId) titleFocus = null;
 }
 
 // A subpage created to be written by the assistant opens with its prompt (#78).

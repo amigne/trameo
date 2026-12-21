@@ -114,9 +114,10 @@ import {
 } from "./templates.tsx";
 import {
   consumeThreadRequest,
-  consumeTitleFocus,
   consumeWriter,
   onThreadRequest,
+  titleFocused,
+  wantsTitleFocus,
 } from "./ui-state.ts";
 import { PageWatchItems } from "./watches.tsx";
 import { pageLabel, useProperties, useWorkspace } from "./workspace.tsx";
@@ -193,7 +194,7 @@ function PageContent({
     useProperties(row.document?.doc ?? null),
     useRowValues(row.document?.doc ?? null),
   );
-  const [focusTitle] = useState(() => consumeTitleFocus(pageId));
+  const [focusTitle] = useState(() => wantsTitleFocus(pageId));
   const instance = useInstance();
   const files = useFileHost(
     workspace.info?.id ?? null,
@@ -811,6 +812,7 @@ function PageContent({
                   <TitleInput
                     text={text}
                     autoFocus={focusTitle && editable}
+                    onFocused={() => titleFocused(pageId)}
                     readOnly={!editable}
                     onSubmit={enterContent}
                   />
