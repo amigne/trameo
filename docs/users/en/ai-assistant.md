@@ -81,6 +81,8 @@ Ask the assistant for a database, for example “a database to follow my reading
 
 The proposal shows the name of the database, its columns with their type, a few sample rows when they help, and the view it opens with (a table, or for example a board grouped by status).
 
+It can also propose [formula columns](databases.md#formula-columns) computed from the other columns, for example a “Total” equal to the price times the number of people: the sample rows show their results, or **Error** where a formula cannot give a value (hover over it to read why). Once created, they work like formulas entered by hand.
+
 ![A database proposed by the assistant, waiting to be created](images/ai-database.png)
 
 - **Create the database** creates it as a subpage of the page, and shows it in the page where the proposal was. Its rows are pages like those of any database: you can then change its columns, views and rows.
@@ -91,7 +93,8 @@ The proposal shows the name of the database, its columns with their type, a few 
 
 Limitations:
 
-- The assistant does not create formula columns, and does not fill in people or files.
+- The assistant does not fill in people or files.
+- A board or a calendar cannot be grouped by a formula column: the database then opens as a table.
 - It creates new databases only: it does not change an existing one.
 
 ## Editing text

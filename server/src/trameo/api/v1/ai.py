@@ -95,6 +95,7 @@ from trameo.core.attributes import clean_aliases
 from trameo.core.i18n import current_language, language_of, tr
 from trameo.core.notify import Event
 from trameo.documents import CONTENT
+from trameo.documents.formula import FormulaError, formula_properties, parse_formula
 from trameo.documents.models import Page
 from trameo.documents.properties import root_entry
 from trameo.files import QuotaExceeded, TooLarge
@@ -1739,13 +1740,23 @@ async def answer_to_blocks(
         )
     await _write_target(services, body.workspace_id, body.page_id)
     try:
-        database = database_of(body.markdown)
+        database = database_of(body.markdown, _formula_columns)
     except BadDatabase:
         raise ApiError(422, "ai_bad_database", "The proposed database cannot be read") from None
     if database is not None:
         return AnswerBlocksOut(blocks=[], database=database)
     every = await services.documents.list_pages(body.workspace_id)
     return AnswerBlocksOut(blocks=[dict(block) for block in answer_blocks(body.markdown, every)])
+
+
+def _formula_columns(source: str) -> list[str]:
+    """The columns a proposed formula reads (#284); `ValueError` when it cannot be read."""
+    try:
+        return formula_properties(parse_formula(source))
+    except FormulaError as exc:
+        raise ValueError(exc.code) from exc
+    except RecursionError as exc:
+        raise ValueError("syntax") from exc
 
 
 async def _write_state(
@@ -1955,7 +1966,7 @@ async def _blocks_stream(
             return
         # A page written as a database (#278): created by the application on accepting.
         try:
-            database = database_of(text) if feature == "write" else None
+            database = database_of(text, _formula_columns) if feature == "write" else None
         except BadDatabase:
             yield _event("error", {"reason": "bad_database"})
             return

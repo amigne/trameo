@@ -9458,6 +9458,7 @@
             "type": "string",
             "enum": [
               "text",
+              "formula",
               "number",
               "checkbox",
               "date",
@@ -9493,6 +9494,18 @@
             ],
             "title": "Format",
             "description": "number: a format other than plain."
+          },
+          "formula": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Formula",
+            "description": "formula: its expression, in the language of ADR 0040."
           }
         },
         "type": "object",

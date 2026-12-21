@@ -2,19 +2,25 @@
  * A database proposed by the assistant (#278, ADR 0042), written into a new database: its
  * columns with their options and number formats, its rows and their values, and its first
  * view. The description comes checked from the server; values are given by column name and
- * options by name, and every value goes through `normalizeValue` again.
+ * options by name, and every value goes through `normalizeValue` again. Formula columns
+ * (#284) get their expression once every column exists, so that their names resolve.
  */
-import type * as Y from "yjs";
-import { createColumn, createRow } from "./database.ts";
+import * as Y from "yjs";
+import { createColumn, createDatabase, createRow, databaseRows } from "./database.ts";
+import type { FormulaResult } from "./formula.ts";
 import {
   addOption,
   isKnownPropertyType,
   isNumberFormat,
   type PropertyValue,
+  rawValues,
+  readProperties,
+  setFormula,
   setNumberFormat,
   setPropertyValue,
 } from "./properties.ts";
-import { TAG_COLORS, type TagColor } from "./schema.ts";
+import { pagesOf, TAG_COLORS, type TagColor } from "./schema.ts";
+import { readTree } from "./tree.ts";
 import { createView, setViewOption, VIEW_TYPES, type ViewType } from "./views.ts";
 
 export interface DatabaseDraft {
@@ -24,6 +30,7 @@ export interface DatabaseDraft {
     readonly type: string;
     readonly options?: readonly { readonly name: string; readonly color: string }[];
     readonly format?: string | null;
+    readonly formula?: string | null;
   }[];
   readonly rows: readonly {
     readonly title: string;
@@ -49,7 +56,8 @@ export function fillDatabase(
   const columns = new Map<string, { id: string; options: Map<string, string> }>();
   db.transact(() => {
     for (const column of draft.columns) {
-      if (!isKnownPropertyType(column.type) || column.type === "formula") continue;
+      if (!isKnownPropertyType(column.type)) continue;
+      if (column.type === "formula" && !column.formula?.trim()) continue;
       if (columns.has(column.name.toLowerCase())) continue;
       const id = createColumn(db, column.name, column.type);
       const options = new Map<string, string>();
@@ -63,6 +71,12 @@ export function fillDatabase(
         setNumberFormat(db, id, column.format);
       }
       columns.set(column.name.toLowerCase(), { id, options });
+    }
+    for (const column of draft.columns) {
+      const created = columns.get(column.name.toLowerCase());
+      if (column.type === "formula" && column.formula && created) {
+        setFormula(db, created.id, column.formula.trim());
+      }
     }
   });
   for (const row of draft.rows) {
@@ -92,4 +106,34 @@ function optionIds(raw: unknown, options: Map<string, string>): unknown {
     typeof name === "string" ? options.get(name.toLowerCase()) : undefined;
   if (Array.isArray(raw)) return raw.map(id).filter((v) => v !== undefined);
   return id(raw);
+}
+
+/**
+ * The results of the formula columns of a proposal, row by row and by column name, as the
+ * created database will compute them: the proposal is written into a scratch database.
+ */
+export function draftFormulas(
+  draft: DatabaseDraft,
+  today?: string,
+): Record<string, FormulaResult>[] {
+  if (!draft.columns.some((c) => c.type === "formula")) return draft.rows.map(() => ({}));
+  const root = new Y.Doc();
+  const db = new Y.Doc();
+  const databaseId = createDatabase(root, { title: draft.name });
+  fillDatabase(root, db, databaseId, draft);
+  const columns = readProperties(db);
+  const rows = databaseRows(readTree(root), databaseId);
+  const entries = pagesOf(db);
+  return rows.map((row) => {
+    const entry = entries.get(row.id);
+    const values = columns.values(entry instanceof Y.Map ? rawValues(entry) : {}, row, {
+      ...(today ? { today } : {}),
+    });
+    const out: Record<string, FormulaResult> = {};
+    for (const [id, result] of columns.formulas(values, row, today ? { today } : {})) {
+      const property = columns.properties.find((p) => p.id === id);
+      if (property) out[property.name] = result;
+    }
+    return out;
+  });
 }

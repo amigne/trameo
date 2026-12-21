@@ -94,7 +94,17 @@ DATABASE_FORMAT = (
     'USD), checkbox, date ("2026-03-01" or {"start", "end"}), select and '
     'multiSelect (with "options", colors among gray, red, orange, yellow, green, blue, '
     "purple, pink; values are option names), url, email, person, files, createdTime, "
-    "editedTime, createdBy, editedBy (no values for the last six). The view is table, list, "
+    "editedTime, createdBy, editedBy (no values for the last six), and formula: a column "
+    'computed from the others of its row, {"name": "Total", "type": "formula", "formula": '
+    '"prop(\\"Quantity\\") * prop(\\"Unit price\\")"} (no values). Formulas use '
+    'prop("Column") (a column of this database), title() (the row title), numbers, texts '
+    'in double quotes, true, false, the operators + - * / % ^ == != < <= > >= and or not, '
+    "parentheses, and only these functions: if(condition, then, otherwise), empty, abs, "
+    "floor, ceil, sqrt, round(number, digits), min, max, toNumber, toText, length, upper, "
+    "lower, trim, contains, replace, concat, slice, today(), now(), date(\"2027-05-11\"), "
+    'dateAdd(date, number, unit), dateBetween(date, other, unit) with units "minutes", '
+    '"hours", "days", "weeks", "months" or "years", year, month, day. This is not '
+    "Notion's syntax: no lists, let, map, nor .method() calls. The view is table, list, "
     'board ("group": a select column), gallery or calendar ("date": a date column). Add '
     "a few sample rows only when they help or are asked for, and never invent facts about "
     "the person. Write the names in the language of the answer."
