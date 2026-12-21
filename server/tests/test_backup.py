@@ -36,7 +36,14 @@ from trameo.backup.crypto import (
     sealed_size,
     sealer_from,
 )
-from trameo.backup.layout import DUMP, MANIFEST, SEALED_DUMP, VERIFICATION, write_json
+from trameo.backup.layout import (
+    AGE_DUMP,
+    DUMP,
+    MANIFEST,
+    SEALED_DUMP,
+    VERIFICATION,
+    write_json,
+)
 from trameo.core.config import get_settings
 
 PG_DOCKER = Path(__file__).parent / "bin" / "pg-docker"
@@ -247,7 +254,7 @@ def _nothing_clear(root: Path, name: str, sha: str) -> None:
     """A sealed backup keeps no clear copy: no dump, no attached file, no PNG bytes."""
     folder = root / name
     assert not (folder / DUMP).exists()
-    assert (folder / SEALED_DUMP).is_file()
+    assert (folder / SEALED_DUMP).is_file() or (folder / AGE_DUMP).is_file()
     assert not Layout(root).blob(sha).exists()
     for path in root.rglob("*"):
         if path.is_file():

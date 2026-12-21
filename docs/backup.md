@@ -254,6 +254,6 @@ The automatic proof restores each backup, but not on a new machine. At least onc
 | `attached files: … damaged` (proof)            | the backups disk damaged a file: it is removed, and the next backup copies it again from the instance (run **Back up now**); check the state of the disk |
 | `a backup is already running`                  | wait for the end; a lock older than 6 hours is ignored (worker stopped during a backup)                                                                  |
 | `sealed with the key … this instance …`        | the backup was encrypted for other recipients or with a former key: set them again to read it back                                                       |
-| `… is needed: TRAMEO_BACKUP_IDENTITY …`        | encrypted backup: give `TRAMEO_BACKUP_IDENTITY` (or `TRAMEO_BACKUP_PRIVATE_KEY` for the former format) to the restore command                             |
-| `TRAMEO_BACKUP_RECIPIENTS: only post-quantum…` | a classic age recipient (`age1…`): create a post-quantum key with `trameo backup keys`                                                                  |
+| `… is needed: TRAMEO_BACKUP_IDENTITY …`        | encrypted backup: give `TRAMEO_BACKUP_IDENTITY` (or `TRAMEO_BACKUP_PRIVATE_KEY` for the former format) to the restore command                            |
+| `TRAMEO_BACKUP_RECIPIENTS: only post-quantum…` | a classic age recipient (`age1…`): create a post-quantum key with `trameo backup keys`                                                                   |
 | **Backup late**                                | the worker is not running, or the backups fail: `docker compose ps`, then `docker compose logs worker`                                                   |
