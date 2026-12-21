@@ -54,8 +54,16 @@ class Settings(BaseSettings):
     backup_max_age_hours: int = Field(default=36, ge=1)
     pg_dump: str = "pg_dump"
     pg_restore: str = "pg_restore"
-    # Encryption of the backups at rest (#295, ADR 0047): a secret key, or a public key
-    # (the private key is given only to read the backups back). See `backup/crypto.py`.
+    # Encryption of the backups at rest with age (#590, ADR 0058): post-quantum recipients
+    # (separated by commas), and the identity that reads the backups back, when given. See
+    # `backup/age.py`; `age` and `age-keygen` are the commands.
+    backup_recipients: str | None = None
+    backup_identity: SecretStr | None = None
+    age: str = "age"
+    age_keygen: str = "age-keygen"
+    # The former format (#295, ADR 0047), deprecated: a secret key, or a public key (the
+    # private key is given only to read the backups back). With age recipients set, they
+    # only read back the backups they sealed. See `backup/crypto.py`.
     backup_key: SecretStr | None = None
     backup_public_key: str | None = None
     backup_private_key: SecretStr | None = None
