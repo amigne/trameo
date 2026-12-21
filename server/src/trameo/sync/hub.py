@@ -114,6 +114,9 @@ class Room:
     # Last presence state of each client, by connection (#88): sent to whoever joins,
     # removed for the others when the connection goes.
     awareness: dict[Peer, dict[int, AwarenessEntry]] = field(default_factory=dict)
+    # Server writes and subscriptions in progress (#548): the room is freed only once it
+    # has neither those nor peers.
+    users: int = 0
 
 
 class SyncHub:
@@ -135,6 +138,8 @@ class SyncHub:
         self._item_map = item_map
         self._rooms: dict[str, Room] = {}
         self._loading: dict[str, asyncio.Task[Room]] = {}
+        # Callers waiting for a room being loaded, by document.
+        self._wanted: dict[str, int] = {}
         self._peers: set[Peer] = set()
         # Pending subscriptions: connection -> document -> the client's state vector.
         self._pending: dict[Peer, dict[str, bytes]] = {}
@@ -147,24 +152,55 @@ class SyncHub:
     def open_rooms(self) -> int:
         return len(self._rooms)
 
-    async def _room(self, doc_id: str) -> Room:
-        room = self._rooms.get(doc_id)
-        if room is not None:
-            return room
-        task = self._loading.get(doc_id)
-        if task is None:
-            task = asyncio.create_task(self._load(doc_id))
-            self._loading[doc_id] = task
+    async def _acquire(self, doc_id: str) -> Room:
+        """The room of a document, loaded if needed, held until `_release` (#548): one room
+        per document at a time, kept while anyone uses it."""
+        self._wanted[doc_id] = self._wanted.get(doc_id, 0) + 1
         try:
-            return await task
+            room = self._rooms.get(doc_id)
+            if room is None:
+                task = self._loading.get(doc_id)
+                if task is None:
+                    task = asyncio.create_task(self._load(doc_id))
+                    self._loading[doc_id] = task
+                # A caller that gives up does not cancel the load of the others.
+                room = await asyncio.shield(task)
+            room.users += 1
+            return room
         finally:
-            self._loading.pop(doc_id, None)
+            left = self._wanted[doc_id] - 1
+            if left:
+                self._wanted[doc_id] = left
+            else:
+                del self._wanted[doc_id]
+            # A caller cancelled, or a failed load: the room is freed if nobody uses it.
+            loaded = self._rooms.get(doc_id)
+            if loaded is not None:
+                self._free_if_unused(loaded)
+
+    def _release(self, room: Room) -> None:
+        room.users -= 1
+        self._free_if_unused(room)
+
+    def _free_if_unused(self, room: Room) -> None:
+        if (
+            not room.peers
+            and room.users == 0
+            and not self._wanted.get(room.doc_id)
+            and self._rooms.get(room.doc_id) is room
+        ):
+            del self._rooms[room.doc_id]
 
     async def _load(self, doc_id: str) -> Room:
-        loaded = await self._store.load(doc_id)
-        room = Room(doc_id, loaded.doc, loaded.last_update_id, loaded.updates_since_snapshot)
-        self._rooms[doc_id] = room
-        return room
+        try:
+            loaded = await self._store.load(doc_id)
+            room = Room(doc_id, loaded.doc, loaded.last_update_id, loaded.updates_since_snapshot)
+            # Kept only if someone still waits for it.
+            if self._wanted.get(doc_id):
+                self._rooms[doc_id] = room
+            return room
+        finally:
+            self._loading.pop(doc_id, None)
 
     def loaded_doc(self, doc_id: str) -> Doc[Any] | None:
         """The document if it is in memory (a client is subscribed to it), without loading it."""
@@ -226,14 +262,15 @@ class SyncHub:
                 waiting[frame.doc_id] = frame.payload
 
     async def _join(self, peer: Peer, doc_id: str, state_vector: bytes) -> None:
-        while True:
-            room = await self._room(doc_id)
+        room = await self._acquire(doc_id)
+        try:
             async with room.lock:
-                # The room may have been freed while waiting for the lock: start again.
-                if self._rooms.get(doc_id) is not room:
-                    continue
+                # Gone while the room was loading (a pending subscription retried, #548).
+                if peer not in self._peers:
+                    return
                 self._subscribe(peer, room, state_vector)
-                return
+        finally:
+            self._release(room)
 
     def _subscribe(self, peer: Peer, room: Room, state_vector: bytes) -> None:
         try:
@@ -278,12 +315,11 @@ class SyncHub:
         The document is loaded if it is not, then freed if nobody is subscribed to it.
         `principal` is the account the server writes for (an import), passed to `on_change`.
         """
-        room = await self._room(doc_id)
+        room = await self._acquire(doc_id)
         try:
             await self._apply(None, room, payload, principal)
         finally:
-            if not room.peers and self._rooms.get(doc_id) is room:
-                del self._rooms[doc_id]
+            self._release(room)
 
     async def _apply(
         self, peer: Peer | None, room: Room, payload: bytes, principal: object | None = None
@@ -426,7 +462,7 @@ class SyncHub:
         self._peers.discard(peer)
         self._pending.pop(peer, None)
         self._awareness.pop(peer, None)
-        for doc_id, room in list(self._rooms.items()):
+        for room in list(self._rooms.values()):
             if peer not in room.peers:
                 continue
             async with room.lock:
@@ -439,5 +475,4 @@ class SyncHub:
                         peer,
                         [AwarenessEntry(e.client, e.clock + 1, "null") for e in gone.values()],
                     )
-                if not room.peers and self._rooms.get(doc_id) is room:
-                    del self._rooms[doc_id]
+                self._free_if_unused(room)
