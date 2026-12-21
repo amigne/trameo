@@ -39,7 +39,7 @@ The window has two parts: the sidebar on the left, and the open page on the righ
 From top to bottom:
 
 - The name of the workspace. Click it to switch to another workspace, open its settings, import or export notes, or create a shared workspace.
-- **Search** (<kbd>Ctrl</kbd> + <kbd>K</kbd>) finds pages by their title, content, properties and tags.
+- **Search** (<kbd>Ctrl</kbd> + <kbd>K</kbd>, <kbd>⌘</kbd> + <kbd>K</kbd> on a Mac) finds pages by their title, content, properties and tags.
 - **Home** opens the first page of the workspace, or offers to create one if there is none.
 - **Today's journal** opens the page of the day in your personal workspace, and creates it if needed.
 - **Pages**: the tree of your pages, folders and databases, followed by **New page**, **New folder** and **New database**.
@@ -50,7 +50,7 @@ From top to bottom:
 - The theme button (**Theme: system**, **Theme: light** or **Theme: dark**): each click switches to the next one. The system theme follows the setting of your device.
 - Your name: your account, and **Sign out**.
 
-To hide the sidebar, click **Collapse the sidebar** at its top, or press <kbd>Ctrl</kbd> + <kbd>\\</kbd>. Bring it back with **Expand the sidebar** or the same keys.
+To hide the sidebar, click **Collapse the sidebar** at its top, or press <kbd>Ctrl</kbd> + <kbd>\\</kbd> (<kbd>⌘</kbd> + <kbd>\\</kbd> on a Mac). Bring it back with **Expand the sidebar** or the same keys.
 
 To change the width of the sidebar, drag its right edge; double-click the edge to go back to the default width. With the keyboard, focus the edge (**Width of the sidebar**) and press <kbd>←</kbd> or <kbd>→</kbd>. The width is kept in your account, on all your devices.
 

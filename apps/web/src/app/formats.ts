@@ -17,9 +17,11 @@ import {
   setFormats,
 } from "@trameo/i18n";
 import { useEffect } from "react";
+import { FORMATS_KEY } from "./account-keys.ts";
 import { useInstance } from "./api.ts";
 
-const STORAGE_KEY = "trameo:formats";
+/** Where 0.3.0 kept the formats, out of reach of the cleanups (#557). */
+const LEGACY_KEY = "trameo:formats";
 
 export interface FormatPreferences {
   readonly locale?: string | null;
@@ -57,7 +59,8 @@ export function formatsOf(
 
 function stored(): FormatSettings | null {
   try {
-    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as unknown;
+    localStorage.removeItem(LEGACY_KEY);
+    const raw = JSON.parse(localStorage.getItem(FORMATS_KEY) ?? "null") as unknown;
     if (typeof raw !== "object" || raw === null) return null;
     const r = raw as Record<string, unknown>;
     return formatsOf(
@@ -112,7 +115,7 @@ export function useApplyFormats(prefs: FormatPreferences | null): void {
     );
     setFormats(next);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      localStorage.setItem(FORMATS_KEY, JSON.stringify(next));
     } catch {
       // Private window: the next start uses the browser's language.
     }

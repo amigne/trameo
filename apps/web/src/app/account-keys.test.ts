@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keysOfPreviousAccount, MODULES_KEY } from "./account-keys.ts";
+import { FORMATS_KEY, keysOfPreviousAccount, MODULES_KEY } from "./account-keys.ts";
 
 describe("keysOfPreviousAccount", () => {
   it("erases the previous account's keys, not the module list just loaded (#379)", () => {
@@ -15,6 +15,12 @@ describe("keysOfPreviousAccount", () => {
     expect(keysOfPreviousAccount(keys, "new-id", "trameo.user")).toEqual([
       "trameo.generation.old-id",
       "trameo.recent",
+    ]);
+  });
+
+  it("erases the formats of the previous account (#557)", () => {
+    expect(keysOfPreviousAccount([FORMATS_KEY, "trameo.theme"], "new-id", "trameo.user")).toEqual([
+      FORMATS_KEY,
     ]);
   });
 });

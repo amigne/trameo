@@ -211,6 +211,23 @@ function viewEntry(db: Y.Doc, id: string): Y.Map<unknown> {
   return entry;
 }
 
+/**
+ * An order key after every view. A key another client wrote and `fractional-indexing`
+ * cannot read is passed over (#557): the new view goes after the last readable one.
+ */
+function orderAfter(views: readonly { order: string }[]): string {
+  for (let i = views.length - 1; i >= 0; i--) {
+    const key = views[i]?.order || null;
+    if (key === null) continue;
+    try {
+      return generateKeyBetween(key, null);
+    } catch {
+      // unreadable: try the one before
+    }
+  }
+  return generateKeyBetween(null, null);
+}
+
 export function createView(db: Y.Doc, type: ViewType, name?: string): string {
   const existing = readViews(db);
   if (existing.length >= MAX_VIEWS) throw new Error("too many views");
@@ -220,11 +237,10 @@ export function createView(db: Y.Doc, type: ViewType, name?: string): string {
     if (!(viewsOf(db).get(DEFAULT_VIEW) instanceof Y.Map) && viewsOf(db).size === 0) {
       viewEntry(db, DEFAULT_VIEW);
     }
-    const last = readViews(db).at(-1)?.order || null;
     const entry = new Y.Map<unknown>();
     entry.set("type", type);
     entry.set("name", (name ?? DEFAULT_NAME[type]()).slice(0, 80));
-    entry.set("order", generateKeyBetween(last, null));
+    entry.set("order", orderAfter(readViews(db)));
     viewsOf(db).set(id, entry);
   });
   return id;
@@ -721,9 +737,8 @@ export function copyView(from: Y.Doc, id: string, to: Y.Doc): string | null {
   const copy = uuidv4();
   to.transact(() => {
     if (viewsOf(to).size === 0) viewEntry(to, DEFAULT_VIEW);
-    const last = readViews(to).at(-1)?.order || null;
     const entry = entryFrom(source);
-    entry.set("order", generateKeyBetween(last, null));
+    entry.set("order", orderAfter(readViews(to)));
     if (!entry.has("name")) entry.set("name", readViews(from).find((v) => v.id === id)?.name ?? "");
     viewsOf(to).set(copy, entry);
   });

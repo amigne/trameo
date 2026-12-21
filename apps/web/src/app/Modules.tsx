@@ -14,6 +14,7 @@ import { api } from "./api.ts";
 import { t } from "./i18n.ts";
 import { clientModulesKey } from "./modules-changed.tsx";
 import { errorMessage } from "./session.tsx";
+import { ShownError, shownMessage } from "./shown-error.ts";
 import { uploadFile } from "./upload.ts";
 
 type Module = Schemas["ModuleOut"];
@@ -140,13 +141,13 @@ function Review({
       const { error } = await api.POST("/api/v1/admin/modules/install", {
         body: { sha256: inspection.sha256, confirm: typed.trim() },
       });
-      if (error) throw new Error(errorMessage(error));
+      if (error) throw new ShownError(errorMessage(error));
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: modulesKey });
       onDone();
     },
-    onError: (e) => setError(e.message),
+    onError: (e) => setError(shownMessage(e, t("An error occurred."))),
   });
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -282,10 +283,10 @@ function Install({ onInstalled }: { onInstalled: () => void }) {
         () => undefined,
       );
       const body: unknown = sent.text ? JSON.parse(sent.text) : null;
-      if (sent.status >= 400) throw new Error(errorMessage(body));
+      if (sent.status >= 400) throw new ShownError(errorMessage(body));
       setInspection(body as Inspection);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(shownMessage(e, t("An error occurred.")));
     } finally {
       setBusy(false);
     }
@@ -371,7 +372,7 @@ function Scope({ module }: { module: Module }) {
         params: { path: { module_id: module.id } },
         body: { workspace_ids: ids },
       });
-      if (error) throw new Error(errorMessage(error));
+      if (error) throw new ShownError(errorMessage(error));
     },
     onSuccess: () =>
       Promise.all([
@@ -379,7 +380,7 @@ function Scope({ module }: { module: Module }) {
         // No restart for a change of workspaces: this page reads its own list again (#355).
         queryClient.invalidateQueries({ queryKey: clientModulesKey }),
       ]),
-    onError: (e) => setError(e.message),
+    onError: (e) => setError(shownMessage(e, t("An error occurred."))),
   });
   const chosen = new Set(module.workspace_ids);
   return (
@@ -428,10 +429,10 @@ function Remove({ module }: { module: Module }) {
         params: { path: { module_id: module.id } },
         body: { confirm: typed.trim() },
       });
-      if (error) throw new Error(errorMessage(error));
+      if (error) throw new ShownError(errorMessage(error));
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: modulesKey }),
-    onError: (e) => setError(e.message),
+    onError: (e) => setError(shownMessage(e, t("An error occurred."))),
   });
   if (!asked) {
     return (
@@ -494,10 +495,10 @@ function ModuleItem({ module }: { module: Module }) {
         params: { path: { module_id: module.id } },
         body: { enabled },
       });
-      if (error) throw new Error(errorMessage(error));
+      if (error) throw new ShownError(errorMessage(error));
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: modulesKey }),
-    onError: (e) => setError(e.message),
+    onError: (e) => setError(shownMessage(e, t("An error occurred."))),
   });
   const failing = ["checksum", "missing", "unreadable"].includes(module.status);
   return (

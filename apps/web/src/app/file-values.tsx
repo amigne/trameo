@@ -25,6 +25,7 @@ import {
 import { useInstance } from "./api.ts";
 import { useFileHost } from "./files.ts";
 import { t } from "./i18n.ts";
+import { shownMessage } from "./shown-error.ts";
 import { useWorkspace } from "./workspace.tsx";
 
 const noop = () => {};
@@ -138,7 +139,7 @@ export function FilesValue({
       }
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("File refused."));
+      setError(shownMessage(e, t("File refused.")));
     }
     if (added.length) set([...items, ...added]);
   };

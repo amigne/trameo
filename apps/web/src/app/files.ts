@@ -10,6 +10,7 @@ import type { FileHost, FileRecord, FileStatus } from "@trameo/editor";
 import { useMemo, useRef } from "react";
 import { serverMessage } from "./errors.ts";
 import { t } from "./i18n.ts";
+import { ShownError } from "./shown-error.ts";
 import { notify } from "./toasts.tsx";
 import { type Uploaded, uploadFile } from "./upload.ts";
 import { newUuid } from "./uuid.ts";
@@ -193,7 +194,7 @@ export class FileQueue {
 
   add(workspaceId: string, file: File, maxSize: number | null): FileRecord {
     if (maxSize !== null && file.size > maxSize) {
-      throw new Error(
+      throw new ShownError(
         t("“{{name}}” is too large: {{size}} MB at most.", {
           name: file.name,
           size: Math.floor(maxSize / 1024 / 1024),
