@@ -3407,7 +3407,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "text" | "number" | "checkbox" | "date" | "select" | "multiSelect" | "url" | "email" | "person" | "files" | "createdTime" | "editedTime" | "createdBy" | "editedBy";
+            type: "text" | "formula" | "number" | "checkbox" | "date" | "select" | "multiSelect" | "url" | "email" | "person" | "files" | "createdTime" | "editedTime" | "createdBy" | "editedBy";
             /**
              * Options
              * @description select, multiSelect.
@@ -3418,6 +3418,11 @@ export interface components {
              * @description number: a format other than plain.
              */
             format?: string | null;
+            /**
+             * Formula
+             * @description formula: its expression, in the language of ADR 0040.
+             */
+            formula?: string | null;
         };
         /** CommentBody */
         CommentBody: {

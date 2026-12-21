@@ -5,13 +5,18 @@
 import type { Schemas } from "@trameo/api-client";
 import {
   createDatabase,
+  draftFormulas,
+  type FormulaResult,
   fillDatabase,
+  formulaText,
   isNumberFormat,
   TAG_COLORS,
   type TagColor,
 } from "@trameo/workspace";
-import { Table2 } from "lucide-react";
+import { Table2, TriangleAlert } from "lucide-react";
+import { useMemo } from "react";
 import type * as Y from "yjs";
+import { formulaErrorMessage } from "./formula.tsx";
 import { t } from "./i18n.ts";
 import { formatNumber } from "./numbers.ts";
 import { TypeIcon } from "./properties.tsx";
@@ -85,9 +90,26 @@ function Cell({ column, value }: { column: DatabaseSpec["columns"][number]; valu
   return <>{String(value)}</>;
 }
 
+/** The result of a formula in a sample row (#284), or its error as in the table. */
+function FormulaCell({ result }: { result: FormulaResult | undefined }) {
+  if (!result) return null;
+  if ("error" in result) {
+    const message = formulaErrorMessage(result.error);
+    return (
+      <span className="inline-flex items-center gap-1 text-danger" title={message}>
+        <TriangleAlert className="size-3.5" aria-hidden />
+        {t("Error")}
+        <span className="sr-only">{message}</span>
+      </span>
+    );
+  }
+  return <>{formulaText(result.value)}</>;
+}
+
 /** The preview of a proposed database: its name, view, columns and rows. */
 export function DatabasePreview({ spec }: { spec: DatabaseSpec }) {
   const view = spec.view.group ?? spec.view.date;
+  const formulas = useMemo(() => draftFormulas(spec), [spec]);
   return (
     <div className="flex flex-col gap-2 text-fg">
       <div className="flex items-center gap-2">
@@ -125,7 +147,11 @@ export function DatabasePreview({ spec }: { spec: DatabaseSpec }) {
                 <td className="px-2 py-1.5 font-medium">{row.title}</td>
                 {spec.columns.map((column) => (
                   <td key={column.name} className="px-2 py-1.5 align-top">
-                    <Cell column={column} value={row.values?.[column.name]} />
+                    {column.type === "formula" ? (
+                      <FormulaCell result={formulas[index]?.[column.name]} />
+                    ) : (
+                      <Cell column={column} value={row.values?.[column.name]} />
+                    )}
                   </td>
                 ))}
               </tr>

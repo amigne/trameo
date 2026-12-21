@@ -63,7 +63,7 @@ export {
   ensureRow,
   readColumns,
 } from "./database.ts";
-export { type DatabaseDraft, fillDatabase } from "./database-draft.ts";
+export { type DatabaseDraft, draftFormulas, fillDatabase } from "./database-draft.ts";
 export { localDay, localMinute, pad2, utcDay, utcMinute } from "./days.ts";
 export {
   canDuplicate,

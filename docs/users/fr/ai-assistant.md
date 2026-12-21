@@ -81,6 +81,8 @@ Demandez une base de données à l'assistant, par exemple « une base pour suivr
 
 La proposition montre le nom de la base, ses colonnes avec leur type, quelques lignes d'exemple quand elles sont utiles, et la vue à l'ouverture (un tableau, ou par exemple un kanban groupé par statut).
 
+Il peut aussi proposer des [colonnes formule](databases.md#colonnes-formule) calculées à partir des autres colonnes, par exemple un « Total » égal au prix multiplié par le nombre de personnes : les lignes d'exemple montrent leurs résultats, ou **Erreur** quand une formule ne peut pas donner de valeur (survolez-la pour en lire la raison). Une fois créées, elles fonctionnent comme des formules saisies à la main.
+
 ![Une base de données proposée par l'assistant, en attente de création](images/ai-database.png)
 
 - **Créer la base de données** la crée comme sous-page de la page, et l'affiche dans la page à l'endroit de la proposition. Ses lignes sont des pages comme celles de toute base : vous pouvez ensuite modifier ses colonnes, ses vues et ses lignes.
@@ -91,7 +93,8 @@ La proposition montre le nom de la base, ses colonnes avec leur type, quelques l
 
 Limitations :
 
-- L'assistant ne crée pas de colonnes formule, et ne remplit ni les personnes ni les fichiers.
+- L'assistant ne remplit ni les personnes ni les fichiers.
+- Un kanban ou un calendrier ne peut pas être groupé par une colonne formule : la base s'ouvre alors en tableau.
 - Il crée uniquement de nouvelles bases : il ne modifie pas une base existante.
 
 ## Modifier du texte

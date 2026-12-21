@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { createDatabase, databaseRows } from "./database.ts";
-import { fillDatabase } from "./database-draft.ts";
+import { draftFormulas, fillDatabase } from "./database-draft.ts";
 import { rawValues, readProperties } from "./properties.ts";
 import { pagesOf } from "./schema.ts";
 import { readTree } from "./tree.ts";
@@ -90,5 +90,42 @@ describe("databases proposed by the assistant", () => {
     const view = fillDatabase(root, db, base, { ...draft, rows: [], view: { type: "table" } });
     expect(view).toBeNull();
     expect(readViews(db).map((v) => v.type)).toEqual(["table"]);
+  });
+
+  it("writes formula columns that read the others (#284)", () => {
+    const budget = {
+      name: "Budget",
+      columns: [
+        { name: "Total", type: "formula", formula: 'prop("Quantité") * prop("Prix unitaire")' },
+        { name: "Quantité", type: "number" },
+        { name: "Prix unitaire", type: "number" },
+        { name: "Libellé", type: "formula", formula: 'title() + " : " + prop("Total")' },
+        { name: "Cassée", type: "formula", formula: 'prop("Quantité") + "a" * 2' },
+      ],
+      rows: [
+        { title: "Chaises", values: { Quantité: 4, "Prix unitaire": 25 } },
+        { title: "Table", values: { Quantité: 1 } },
+      ],
+      view: { type: "table" },
+    };
+    const root = new Y.Doc();
+    const db = new Y.Doc();
+    const base = createDatabase(root);
+    fillDatabase(root, db, base, budget);
+    const columns = readProperties(db).properties;
+    expect(columns.map((c) => [c.name, c.type, c.formula])).toEqual([
+      ["Total", "formula", 'prop("Quantité") * prop("Prix unitaire")'],
+      ["Quantité", "number", ""],
+      ["Prix unitaire", "number", ""],
+      ["Libellé", "formula", 'title() + " : " + prop("Total")'],
+      ["Cassée", "formula", 'prop("Quantité") + "a" * 2'],
+    ]);
+
+    const [chairs, table] = draftFormulas(budget);
+    expect(chairs?.Total).toEqual({ value: 100 });
+    expect(chairs?.Libellé).toEqual({ value: "Chaises : 100" });
+    expect(table?.Total).toEqual({ value: null });
+    expect(chairs && "error" in (chairs.Cassée ?? {})).toBe(true);
+    expect(draftFormulas(draft)).toEqual([{}, {}]);
   });
 });

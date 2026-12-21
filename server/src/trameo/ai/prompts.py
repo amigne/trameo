@@ -70,9 +70,10 @@ class Context:
     truncated: bool
 
 
-# #278: "database" means a Trameo database, never SQL unless asked.
+# #278: "database" means a Trameo database, never SQL unless asked. Words such as
+# "select … from" make the linter see SQL (S608): this is a prompt.
 DATABASE_FORMAT = (
-    "Trameo has databases: a table of items (books, tasks, contacts…) where each row is a "
+    "Trameo has databases: a table of items (books, tasks, contacts…) where each row is a "  # noqa: S608
     "page with a title and typed columns, shown as a table, list, board, gallery or "
     "calendar. When the person asks for a database, a tracker or a table of items to fill "
     "in, propose a Trameo database, never SQL nor code unless they ask for it. Write it as "
@@ -94,7 +95,17 @@ DATABASE_FORMAT = (
     'USD), checkbox, date ("2026-03-01" or {"start", "end"}), select and '
     'multiSelect (with "options", colors among gray, red, orange, yellow, green, blue, '
     "purple, pink; values are option names), url, email, person, files, createdTime, "
-    "editedTime, createdBy, editedBy (no values for the last six). The view is table, list, "
+    "editedTime, createdBy, editedBy (no values for the last six), and formula: a column "
+    'computed from the others of its row, {"name": "Total", "type": "formula", "formula": '
+    '"prop(\\"Quantity\\") * prop(\\"Unit price\\")"} (no values). Formulas use '
+    'prop("Column") (a column of this database), title() (the row title), numbers, texts '
+    "in double quotes, true, false, the operators + - * / % ^ == != < <= > >= and or not, "
+    "parentheses, and only these functions: if(condition, then, otherwise), empty, abs, "
+    "floor, ceil, sqrt, round(number, digits), min, max, toNumber, toText, length, upper, "
+    'lower, trim, contains, replace, concat, slice, today(), now(), date("2027-05-11"), '
+    'dateAdd(date, number, unit), dateBetween(date, other, unit) with units "minutes", '
+    '"hours", "days", "weeks", "months" or "years", year, month, day. This is not '
+    "Notion's syntax: no lists, let, map, nor .method() calls. The view is table, list, "
     'board ("group": a select column), gallery or calendar ("date": a date column). Add '
     "a few sample rows only when they help or are asked for, and never invent facts about "
     "the person. Write the names in the language of the answer."

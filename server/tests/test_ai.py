@@ -1970,6 +1970,43 @@ def test_a_database_view_needs_its_column() -> None:
             database_of(f"```trameo-database\n{broken}\n```")
 
 
+def test_a_database_proposes_formulas() -> None:
+    from trameo.ai.database import MAX_FORMULA, database_of
+    from trameo.api.v1.ai import _formula_columns
+
+    spec = {
+        "columns": [
+            {"name": "Quantité", "type": "number"},
+            {"name": "Prix", "type": "number"},
+            {"name": "Total", "type": "formula", "formula": 'prop("quantité") * prop("Prix")'},
+            {"name": "TTC", "type": "formula", "formula": 'round(prop("Total") * 1.081, 2)'},
+            {"name": "Inconnue", "type": "formula", "formula": 'prop("Remise") * 2'},
+            {"name": "Mal écrite", "type": "formula", "formula": 'prop("Prix" *'},
+            {"name": "Notion", "type": "formula", "formula": 'prop("Prix").map(x)'},
+            {"name": "A", "type": "formula", "formula": 'prop("B") + 1'},
+            {"name": "B", "type": "formula", "formula": 'prop("A") + 1'},
+            {"name": "Lit A", "type": "formula", "formula": 'prop("A")'},
+            {"name": "Vide", "type": "formula"},
+            {"name": "Longue", "type": "formula", "formula": "1 + " * MAX_FORMULA + "1"},
+        ],
+        "rows": [{"title": "Chaises", "values": {"Quantité": 4, "Prix": 25, "Total": 999}}],
+    }
+    found = database_of(_block(spec), _formula_columns)
+    assert found is not None
+    assert [(c.name, c.type, c.formula) for c in found.columns] == [
+        ("Quantité", "number", None),
+        ("Prix", "number", None),
+        ("Total", "formula", 'prop("quantité") * prop("Prix")'),
+        ("TTC", "formula", 'round(prop("Total") * 1.081, 2)'),
+    ]
+    # A formula has no values: they are computed.
+    assert found.rows[0].values == {"Quantité": 4, "Prix": 25}
+    # Without a way to read formulas, none is kept.
+    plain = database_of(_block(spec))
+    assert plain is not None
+    assert [c.type for c in plain.columns] == ["number", "number"]
+
+
 def test_the_prompts_describe_trameo_databases() -> None:
     from trameo.ai.prompts import Context, write_prompt
 
@@ -2019,6 +2056,7 @@ async def test_a_chat_answer_as_a_database(
         "type": "text",
         "options": [],
         "format": None,
+        "formula": None,
     }
     plain = await client.post(
         "/api/v1/ai/answer-blocks", headers=alice.headers, json={**body, "markdown": "Texte."}
