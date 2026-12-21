@@ -273,6 +273,26 @@ def mark_synced_removed(doc: Doc[Any], sync_ids: Iterable[UUID], now_ms: float) 
     return doc.get_update(before) if changed else b""
 
 
+def in_trash(nodes: list[PageNode], parents: dict[UUID, UUID | None]) -> set[UUID]:
+    """The pages in the trash themselves or under a trashed ancestor (#549), with the
+    parents of `effective_parents` (no cycles)."""
+    trashed = {node.id for node in nodes if node.trashed_at_ms is not None}
+    found: dict[UUID, bool] = {}
+    for start in parents:
+        path: list[UUID] = []
+        current: UUID | None = start
+        while current is not None and current not in found:
+            if current in trashed:
+                found[current] = True
+                break
+            path.append(current)
+            current = parents[current]
+        verdict = current is not None and found[current]
+        for visited in path:
+            found[visited] = verdict
+    return {page for page, inside in found.items() if inside}
+
+
 def effective_parents(nodes: list[PageNode]) -> dict[UUID, UUID | None]:
     """Parent kept for each page, without cycles or missing parents.
 

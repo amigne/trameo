@@ -214,7 +214,7 @@ async def location_template(
         except ValueError:
             return None
         entry = root_entry(root, UUID(item_id))
-        if page is None or page.trashed_at is not None or page.workspace_id != workspace_id:
+        if page is None or page.in_trash or page.workspace_id != workspace_id:
             return None
         if entry is None or entry.get("template") is not True:
             return None

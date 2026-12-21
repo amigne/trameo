@@ -51,7 +51,7 @@ class NotificationDirectory:
 
     async def readers(self, page_id: UUID, user_ids: Collection[UUID]) -> set[UUID]:
         page = await self.documents.get_page(page_id)
-        if page is None or page.trashed_at is not None:
+        if page is None or page.in_trash:
             return set()
         wanted = set(user_ids)
         return {

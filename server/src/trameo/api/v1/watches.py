@@ -145,7 +145,7 @@ async def list_watches(services: ServicesDep, user: CurrentUser) -> list[WatchOu
         if name is None:
             continue
         page = pages.get(watch.page_id) if watch.page_id is not None else None
-        if watch.page_id is not None and (page is None or page.trashed_at is not None):
+        if watch.page_id is not None and (page is None or page.in_trash):
             continue
         out.append(
             WatchOut(

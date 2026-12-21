@@ -46,7 +46,7 @@ class _Titles:
     def __init__(self, pages: list[Page]) -> None:
         self._by_title: dict[str, Page] = {}
         for page in pages:
-            if page.trashed_at is None and page.title.strip():
+            if not page.in_trash and page.title.strip():
                 self._by_title.setdefault(page.title.strip().casefold(), page)
 
     def page(self, target: str) -> PageTarget | None:

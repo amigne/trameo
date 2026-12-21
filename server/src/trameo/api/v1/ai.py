@@ -1025,12 +1025,12 @@ async def my_usage(
 
 async def _context_pages(services: Services, page: Page | None) -> list[Page]:
     """The page and its child pages, in tree order, without the trashed ones."""
-    if page is None or page.trashed_at is not None:
+    if page is None or page.in_trash:
         return []
     pages = await services.documents.list_pages(page.workspace_id)
     children: dict[UUID | None, list[Page]] = {}
     for other in pages:
-        if other.trashed_at is None:
+        if not other.in_trash:
             children.setdefault(other.parent_id, []).append(other)
     for siblings in children.values():
         siblings.sort(key=lambda p: (p.position, str(p.id)))
@@ -1537,7 +1537,7 @@ class _TitleResolver:
     def __init__(self, pages: list[Page]) -> None:
         self._by_title: dict[str, Page] = {}
         for page in pages:
-            if page.trashed_at is None and page.title.strip():
+            if not page.in_trash and page.title.strip():
                 self._by_title.setdefault(page.title.strip().casefold(), page)
 
     def page(self, target: str) -> PageTarget | None:
