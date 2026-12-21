@@ -546,6 +546,14 @@ async function shoot(page, lang, t, data) {
   await page.getByRole("menuitem", { name: t("Members and settings") }).click();
   const settings = page.getByRole("dialog", { name: t("Workspace settings") });
   await settings.getByRole("tab", { name: t("General") }).click();
+  // The home page of the workspace (#99), chosen then cleared.
+  const home = settings.getByLabel(t("Home page"));
+  await home.selectOption(trip);
+  await until("home page chosen", async () => (await home.inputValue()) === trip);
+  await page.evaluate(() => document.activeElement?.blur());
+  await save("workspace-home");
+  await home.selectOption("");
+  await until("home page cleared", async () => (await home.inputValue()) === "");
   await settings.getByRole("button", { name: t("Delete the workspace…") }).click();
   await settings.getByLabel(t("Type the name of the workspace to confirm")).fill(workspaceName);
   await settings

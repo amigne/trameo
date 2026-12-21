@@ -46,6 +46,7 @@ class WorkspaceInfo:
     id: UUID
     name: str
     personal_owner_id: UUID | None = None
+    home_page_id: UUID | None = None
 
     @property
     def root_doc_id(self) -> str:
@@ -64,13 +65,13 @@ class DeletedWorkspace:
     deleted_by: UUID | None
 
 
-_COLUMNS = (Workspace.id, Workspace.name, Workspace.personal_owner_id)
+_COLUMNS = (Workspace.id, Workspace.name, Workspace.personal_owner_id, Workspace.home_page_id)
 # Deleted workspaces (#42) are hidden from every reading but those that name them.
 _LIVE = Workspace.deleted_at.is_(None)
 
 
 def _info(row: object) -> WorkspaceInfo:
-    return WorkspaceInfo(row.id, row.name, row.personal_owner_id)  # type: ignore[attr-defined]
+    return WorkspaceInfo(row.id, row.name, row.personal_owner_id, row.home_page_id)  # type: ignore[attr-defined]
 
 
 class WorkspaceService:
@@ -118,6 +119,19 @@ class WorkspaceService:
                     update(Workspace)
                     .where(Workspace.id == workspace_id, _LIVE)
                     .values(name=value)
+                    .returning(*_COLUMNS)
+                )
+            ).first()
+            return None if row is None else _info(row)
+
+    async def set_home(self, workspace_id: UUID, page_id: UUID | None) -> WorkspaceInfo | None:
+        """Chooses the page Home opens (#99), or clears it."""
+        async with self._engine.begin() as conn:
+            row = (
+                await conn.execute(
+                    update(Workspace)
+                    .where(Workspace.id == workspace_id, _LIVE)
+                    .values(home_page_id=page_id)
                     .returning(*_COLUMNS)
                 )
             ).first()

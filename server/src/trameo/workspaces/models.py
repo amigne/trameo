@@ -16,6 +16,9 @@ class Workspace(Base):
     name: Mapped[str] = mapped_column(String(200))
     # Personal workspace of this user (only one per account), or NULL for a shared workspace.
     personal_owner_id: Mapped[UUID | None] = mapped_column(Uuid, unique=True)
+    # The page Home opens (#99), chosen by an owner; None: the first page of the tree. No
+    # foreign key: pages are a projection.
+    home_page_id: Mapped[UUID | None] = mapped_column(Uuid)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     # Set while the workspace is deleted (#42): its members have lost access, and an
     # administrator may restore it until it is erased for good.

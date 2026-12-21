@@ -31,6 +31,9 @@ class WorkspaceOut(BaseModel):
     root_doc_id: str
     personal: bool
     role: Role
+    home_page_id: UUID | None = Field(
+        default=None, description="The page Home opens (#99); None: the first page."
+    )
 
     @classmethod
     def of(cls, workspace: WorkspaceInfo, role: Role) -> WorkspaceOut:
@@ -40,7 +43,12 @@ class WorkspaceOut(BaseModel):
             root_doc_id=workspace.root_doc_id,
             personal=workspace.personal,
             role=role,
+            home_page_id=workspace.home_page_id,
         )
+
+
+class HomeIn(BaseModel):
+    page_id: UUID | None = Field(description="None: Home opens the first page again.")
 
 
 class WorkspaceIn(BaseModel):
@@ -238,6 +246,38 @@ async def add_member(
     await services.access.grant(workspace_id, member.id, body.role)
     services.revoke_user(member.id)
     return MemberOut(user_id=member.id, name=member.name, email=member.email, role=body.role)
+
+
+@router.put(
+    "/{workspace_id}/home",
+    operation_id="setWorkspaceHome",
+    responses={
+        403: {"description": "only the workspace's owners choose it"},
+        422: {"description": "not a page, folder or database of the workspace"},
+    },
+)
+async def set_home(
+    workspace_id: UUID, body: HomeIn, services: ServicesDep, user: CurrentUser
+) -> WorkspaceOut:
+    """Chooses the page Home opens in a workspace (#99), or clears it (owners)."""
+    _, role = await require(services, user, workspace_id, "manage")
+    if body.page_id is not None:
+        page = await services.documents.get_page(body.page_id)
+        if (
+            page is None
+            or page.workspace_id != workspace_id
+            or page.kind not in ("page", "folder", "database")
+            or page.in_trash
+        ):
+            raise ApiError(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "home_not_a_page",
+                "Choose a page of this workspace",
+            )
+    workspace = await services.workspaces.set_home(workspace_id, body.page_id)
+    if workspace is None:
+        raise ApiError(status.HTTP_404_NOT_FOUND, "workspace_not_found", "Workspace not found")
+    return WorkspaceOut.of(workspace, role)
 
 
 @router.patch("/{workspace_id}/members/{user_id}", operation_id="changeMemberRole")

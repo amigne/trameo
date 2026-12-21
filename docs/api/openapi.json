@@ -2368,6 +2368,19 @@
               "viewer"
             ],
             "title": "Role"
+          },
+          "home_page_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home Page Id",
+            "description": "The page Home opens (#99); None: the first page."
           }
         },
         "type": "object",

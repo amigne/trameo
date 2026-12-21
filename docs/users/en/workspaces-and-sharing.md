@@ -30,6 +30,7 @@ Commenting is described in [Comments](comments.md).
 An owner can:
 
 - rename the workspace (**General** tab: **Workspace name**, then **Rename**);
+- choose the **Home page** of the workspace (**General** tab): the page, folder or database that **Home** opens for every member. With **None: the first page**, **Home** opens the first page of the tree;
 - add a member who already has an account (**Members** tab): type their address in **Add an existing account**, choose their role, then click **Add**;
 - change the role of a member;
 - remove a member (**Remove from the workspace**).
@@ -39,6 +40,8 @@ Any member can **Leave the workspace**.
 To invite someone who has no account yet, ask the administrator of the server for an invitation link to this workspace ([Administration](administration.md#inviting-someone)).
 
 ![Adding a member](images/workspace-members.png)
+
+![Choosing the home page of the workspace](images/workspace-home.png)
 
 ## Working together on a page
 

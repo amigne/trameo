@@ -1345,6 +1345,56 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspace_id}/home": {
+      "put": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Set Home",
+        "description": "Chooses the page Home opens in a workspace (#99), or clears it (owners).",
+        "operationId": "setWorkspaceHome",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HomeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "only the workspace's owners choose it"
+          },
+          "422": {
+            "description": "not a page, folder or database of the workspace"
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/members/{user_id}": {
       "patch": {
         "tags": [
@@ -10800,6 +10850,28 @@
         ],
         "title": "HoldsOut"
       },
+      "HomeIn": {
+        "properties": {
+          "page_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Id",
+            "description": "None: Home opens the first page again."
+          }
+        },
+        "type": "object",
+        "required": [
+          "page_id"
+        ],
+        "title": "HomeIn"
+      },
       "HookAccepted": {
         "properties": {
           "accepted": {
@@ -16746,6 +16818,19 @@
               "viewer"
             ],
             "title": "Role"
+          },
+          "home_page_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home Page Id",
+            "description": "The page Home opens (#99); None: the first page."
           }
         },
         "type": "object",
