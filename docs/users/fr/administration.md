@@ -51,7 +51,7 @@ Les assistants d'IA qui ajoutent Trameo comme connecteur (Claude, ChatGPT…) se
 
 - **Désactivé : aucune application ne peut se connecter** (par défaut) ;
 - **Toute application** ;
-- **Les applications qui redirigent vers les hôtes ci-dessous** : listez-les, un par ligne, par exemple `claude.ai`, `chatgpt.com`, ou `localhost` pour les applications installées sur l'ordinateur de la personne ; une application qui ouvre son propre schéma d'adresse (`com.example.app:/…`) se liste par ce schéma ; `*.example.org` autorise ses sous-domaines ;
+- **Les applications qui redirigent vers les hôtes ci-dessous** : listez-les, un par ligne, par exemple `claude.ai`, `chatgpt.com`, ou `localhost` pour les applications installées sur l'ordinateur de la personne ; une application qui ouvre son propre schéma d'adresse (`com.example.app:/…`) se liste par ce schéma suivi de deux-points (`com.example.app:`) ; `*.example.org` autorise ses sous-domaines ;
 - **Chaque application, une fois approuvée par un administrateur** : une nouvelle application affiche **En attente d'approbation** jusqu'à ce que vous cliquiez sur **Approuver**.
 
 La liste des **Applications inscrites** montre chacune avec les adresses vers lesquelles elle redirige et son nombre de connexions. Supprimer une application la déconnecte de tous les comptes. Revenir à **Désactivé : aucune application ne peut se connecter** arrête aussitôt les nouvelles connexions, et les applications connectées dans l'heure.

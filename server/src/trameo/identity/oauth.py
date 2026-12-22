@@ -117,13 +117,14 @@ def _link_local(host: str | None) -> bool:
 
 def redirect_host(uri: str) -> str:
     """The host a redirect address leads to, as shown to the person and checked against
-    the administrator's list; the scheme for a private-use scheme, whatever follows it:
-    the application that owns the scheme is the one that receives the code (#669)."""
+    the administrator's list; for a private-use scheme, the scheme and a colon, whatever
+    follows it: the application that owns the scheme is the one that receives the code
+    (#669), and `claude.ai:` is never taken for the host `claude.ai` (#724)."""
     parts = urlsplit(uri)
     scheme = parts.scheme.lower()
     if scheme in ("http", "https"):
         return (parts.hostname or scheme).lower()
-    return scheme
+    return f"{scheme}:"
 
 
 def check_redirect_uri(uri: object) -> str:
@@ -183,9 +184,16 @@ def redirect_matches(registered: tuple[str, ...], given: str) -> bool:
 
 
 def host_allowed(host: str, allowed: tuple[str, ...]) -> bool:
+    """`host` (see `redirect_host`) is in the administrator's list: a host, `*.` and a
+    domain for its subdomains, or a private-use scheme written with its colon."""
     for entry in allowed:
         entry = entry.lower()
-        if entry.startswith("*.") and host.endswith(entry[1:]) and host != entry[2:]:
+        if (
+            entry.startswith("*.")
+            and not host.endswith(":")
+            and host.endswith(entry[1:])
+            and host != entry[2:]
+        ):
             return True
         if host == entry:
             return True
