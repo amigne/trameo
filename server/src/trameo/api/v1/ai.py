@@ -16,6 +16,7 @@
 """
 
 import asyncio
+import base64
 import json
 import logging
 import time
@@ -453,6 +454,13 @@ class EditIn(BaseModel):
 
 
 MAX_IMAGE_PROMPT = 4000
+
+# Added to the description of a cover (#650): the banner is as wide as the page and low.
+COVER_FORMAT = (
+    "Format: a wide banner for the top of a page, at least 1500 pixels wide. Keep the "
+    "subject in the central horizontal band: the top and bottom are cropped. No text, "
+    "letters, captions or logos in the image."
+)
 
 
 class ImageIn(BaseModel):
@@ -1666,9 +1674,11 @@ async def chat_confirm(
 # --- Writing a page -----------------------------------------------------------------------
 
 
-async def _write_target(services: Services, workspace_id: UUID, page_id: UUID) -> Page:
+async def _write_target(
+    services: Services, workspace_id: UUID, page_id: UUID, kinds: tuple[str, ...] = ("page",)
+) -> Page:
     page = await services.documents.get_page(page_id)
-    if page is None or page.workspace_id != workspace_id or page.kind != "page":
+    if page is None or page.workspace_id != workspace_id or page.kind not in kinds:
         raise ApiError(404, "page_not_found", "Page not found")
     return page
 
@@ -1887,7 +1897,10 @@ async def _proposal_key(
     slot: Slot,
 ) -> tuple[AiSettings, KeyInfo, ModelInfo]:
     """The settings, key and model of a proposal, once the person may change pages here."""
-    page = await _write_target(services, body.workspace_id, body.page_id)
+    # A cover goes on a database too (#650).
+    cover = isinstance(body, ImageIn) and body.shape == "cover"
+    kinds = ("page", "database") if cover else ("page",)
+    page = await _write_target(services, body.workspace_id, body.page_id, kinds)
     settings, keys, reason = await _write_state(services, user, body.workspace_id, feature, page)
     if reason is not None:
         code = "role_forbidden" if reason == "read_only" else f"ai_{reason}"
@@ -2084,7 +2097,12 @@ async def image_status(
 ) -> WriteStatusOut:
     """Whether the person can have images generated here (in this page, if given), and with
     which keys: only models that generate images are offered."""
-    page = await _write_target(services, workspace_id, page_id) if page_id else None
+    # A database has a cover too (#650).
+    page = (
+        await _write_target(services, workspace_id, page_id, ("page", "database"))
+        if page_id
+        else None
+    )
     settings, keys, reason = await _write_state(services, user, workspace_id, "image", page)
     return WriteStatusOut(
         available=reason is None,
@@ -2102,7 +2120,8 @@ async def image_status(
 async def image(body: ImageIn, services: ServicesDep, user: CurrentUser) -> StreamingResponse:
     """Generates an image as a proposal. Server-sent events: `meta` (key, model), comments
     while the provider draws, then `done` (the image block to insert, its file already
-    stored in the workspace) or `error` (reason). Nothing is written to the page."""
+    stored in the workspace; for the shape `cover`, the image itself in base64, stored by
+    nobody until the page uploads it) or `error` (reason). Nothing is written to the page."""
     slot = Slot()
     try:
         return _holding(await _image(body, services, user, slot), slot)
@@ -2115,10 +2134,12 @@ async def _image(
     body: ImageIn, services: Services, user: SessionUser, slot: Slot
 ) -> StreamingResponse:
     settings, key, model = await _proposal_key(services, user, body, "image", slot)
-    await _write_target(services, body.workspace_id, body.page_id)
+    cover = body.shape == "cover"
     prompt = body.prompt.strip()
     if not prompt:
         raise ApiError(422, "ai_instruction_required", "A description is required")
+    # The format of a cover is Trameo's to ask, never the person's to type.
+    asked = f"{prompt}\n\n{COVER_FORMAT}" if cover else prompt
 
     async def events() -> AsyncIterator[bytes]:
         started = time.monotonic()
@@ -2126,9 +2147,10 @@ async def _image(
         usage = Usage()
         yield _event("meta", {"key_id": str(key.id), "model": model.id, "pages": []})
         task = asyncio.ensure_future(
-            services.ai.generate(key, model.id, prompt, body.shape, settings)
+            services.ai.generate(key, model.id, asked, body.shape, settings)
         )
         block: Node | None = None
+        preview: dict[str, str] | None = None
         try:
             while not task.done():
                 await asyncio.wait({task}, timeout=KEEP_ALIVE)
@@ -2136,31 +2158,40 @@ async def _image(
                     yield b": drawing\n\n"
             generated = task.result()
             usage = generated.usage
-            file_id = uuid.uuid4()
+            if cover:
+                # Only shown until accepted: the page uploads it then, so nothing refused
+                # is left behind as a file.
+                preview = {
+                    "data": base64.b64encode(generated.data).decode(),
+                    "media_type": generated.media_type,
+                    "name": image_name(prompt, generated.media_type),
+                }
+            else:
+                file_id = uuid.uuid4()
 
-            async def chunks() -> AsyncIterator[bytes]:
-                yield generated.data
+                async def chunks() -> AsyncIterator[bytes]:
+                    yield generated.data
 
-            info, _ = await services.files.upload(
-                body.workspace_id,
-                file_id,
-                name=image_name(prompt, generated.media_type),
-                media_type=generated.media_type,
-                chunks=chunks(),
-                user_id=user.user.id,
-                # A generated image counts like an upload (#524).
-                quota=services.settings.storage_quota_bytes,
-            )
-            block = {
-                "type": "image",
-                "attrs": {
-                    "fileId": str(info.id),
-                    "name": info.name,
-                    "mime": info.media_type,
-                    "size": info.size,
-                    "alt": " ".join(prompt.split())[:500],
-                },
-            }
+                info, _ = await services.files.upload(
+                    body.workspace_id,
+                    file_id,
+                    name=image_name(prompt, generated.media_type),
+                    media_type=generated.media_type,
+                    chunks=chunks(),
+                    user_id=user.user.id,
+                    # A generated image counts like an upload (#524).
+                    quota=services.settings.storage_quota_bytes,
+                )
+                block = {
+                    "type": "image",
+                    "attrs": {
+                        "fileId": str(info.id),
+                        "name": info.name,
+                        "mime": info.media_type,
+                        "size": info.size,
+                        "alt": " ".join(prompt.split())[:500],
+                    },
+                }
         except ProviderError as exc:
             error = exc.reason
         except BlockedAddress:
@@ -2200,17 +2231,18 @@ async def _image(
                     time.monotonic() - started,
                     error or "ok",
                 )
-        if error is not None or block is None:
+        if error is not None or (block is None and preview is None):
             yield _event("error", {"reason": error or "bad_answer"})
             return
-        yield _event(
-            "done",
-            {
-                "input_tokens": usage.input_tokens,
-                "output_tokens": usage.output_tokens,
-                "blocks": [block],
-            },
-        )
+        done: dict[str, Any] = {
+            "input_tokens": usage.input_tokens,
+            "output_tokens": usage.output_tokens,
+        }
+        if preview is not None:
+            done["cover"] = preview
+        else:
+            done["blocks"] = [block]
+        yield _event("done", done)
 
     return StreamingResponse(
         events(),

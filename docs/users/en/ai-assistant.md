@@ -154,6 +154,8 @@ Only keys whose provider offers a model that generates images can be used: OpenA
 
 Generating an image needs the right to change pages in the workspace, and such a key. The image is a file of yours: it counts in your storage quota, when your server sets one.
 
+The assistant also draws page covers, for pages, databases and rows: see [Title, icon and cover](pages.md#title-icon-and-cover).
+
 ## Tools of other services
 
 When the administrator has declared MCP servers (a calendar, an issue tracker, home automation…) and an owner of the workspace has chosen them, the assistant can use their tools while answering: look up the next events, create a ticket… Each tool used shows above the answer, with its result: **ran**, **failed to run** or **not run**.

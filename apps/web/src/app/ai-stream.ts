@@ -32,6 +32,8 @@ export type ChatEvent =
       blocks?: unknown[];
       /** A page written as a database (#278): created on accepting, instead of blocks. */
       database?: Schemas["DatabaseSpec"] | null;
+      /** A generated cover (#650), in base64: stored only once accepted. */
+      cover?: { data: string; media_type: string; name: string };
     }
   | { kind: "error"; reason: string };
 

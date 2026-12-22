@@ -167,11 +167,13 @@ _OPENAI_SIZES: Final[dict[Shape, str]] = {
     "square": "1024x1024",
     "landscape": "1536x1024",
     "portrait": "1024x1536",
+    "cover": "1536x1024",
 }
 _DALL_E_3_SIZES: Final[dict[Shape, str]] = {
     "square": "1024x1024",
     "landscape": "1792x1024",
     "portrait": "1024x1792",
+    "cover": "1792x1024",
 }
 
 

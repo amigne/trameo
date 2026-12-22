@@ -18,6 +18,7 @@ from uuid import UUID, uuid4
 import httpx
 import pytest
 from fastapi import FastAPI
+from pycrdt import Doc
 from pydantic import ValidationError
 from sqlalchemy import text
 
@@ -61,6 +62,8 @@ from trameo.core.crypto import (
     parse_master_key,
 )
 from trameo.core.network import AddressPolicy, GuardedTransport, client_for, public
+from trameo.documents.tree import NewItem, add_items
+from trameo.workspaces.service import root_doc_id
 
 KEY = "sk-test-0123456789abcd"
 
@@ -542,6 +545,11 @@ async def test_openai_images() -> None:
     await generate_image(endpoint, "dall-e-3", "A tram", "portrait")
     assert seen[1]["size"] == "1024x1792"
     assert seen[1]["response_format"] == "b64_json"
+    # A cover (#650): the widest size of each model.
+    await generate_image(endpoint, "gpt-image-1", "A tram", "cover")
+    assert seen[2]["size"] == "1536x1024"
+    await generate_image(endpoint, "dall-e-3", "A tram", "cover")
+    assert seen[3]["size"] == "1792x1024"
 
 
 async def test_bad_images_are_refused() -> None:
@@ -677,6 +685,11 @@ async def test_gemini_images() -> None:
         await generate_image(endpoint, "gemini-2.5-flash-image", "refuse this", "portrait")
     assert refused.value.reason == "no_image"
     assert seen[2][1]["generationConfig"]["imageConfig"] == {"aspectRatio": "2:3"}
+    # A cover (#650): the widest ratio of each model.
+    await generate_image(endpoint, "imagen-4.0-generate-001", "A tram", "cover")
+    assert seen[3][1]["parameters"]["aspectRatio"] == "16:9"
+    await generate_image(endpoint, "gemini-2.5-flash-image", "A tram", "cover")
+    assert seen[4][1]["generationConfig"]["imageConfig"] == {"aspectRatio": "21:9"}
 
 
 @dataclass
@@ -1633,6 +1646,52 @@ async def test_generate_an_image_into_a_workspace_file(
     assert reader.json()["reason"] == "read_only"
     forbidden = await client.post("/api/v1/ai/image", headers=viewer.headers, json=body)
     assert forbidden.status_code == 403
+
+
+@pytest.mark.db
+async def test_generate_a_cover_shown_before_it_is_stored(
+    client: httpx.AsyncClient, fake: FakeProvider, alice: Account
+) -> None:
+    workspace, (projet, _, _) = await _team(client, alice)
+    fake.image_models = ["gpt-image-1"]
+    await _add(client, alice, label="Images")
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    base = uuid4()
+    root: Doc[Any] = Doc()
+    add_items(root, [NewItem(base, "database", "Tâches")], None)
+    await services.hub.apply_server_update(root_doc_id(UUID(workspace)), root.get_update())
+    await services.projector.flush()
+    status = await client.get(
+        "/api/v1/ai/image",
+        headers=alice.headers,
+        params={"workspace_id": workspace, "page_id": str(base)},
+    )
+    assert status.json()["available"] is True
+
+    for target in (projet, base):
+        events = await _image(
+            client,
+            alice,
+            workspace_id=workspace,
+            page_id=str(target),
+            prompt="Un tram jaune à Lisbonne",
+            shape="cover",
+        )
+        assert [name for name, _ in events] == ["meta", "done"]
+        done = events[-1][1]
+        assert "blocks" not in done
+        cover = done["cover"]
+        assert base64.b64decode(cover["data"]) == png()
+        assert (cover["media_type"], cover["name"]) == ("image/png", "Un tram jaune à Lisbonne.png")
+        # The format is Trameo's, added to the description; the widest size is asked.
+        asked = fake.images[-1]
+        assert asked["prompt"].startswith("Un tram jaune à Lisbonne\n\n")
+        assert "central horizontal band" in asked["prompt"]
+        assert asked["size"] == "1536x1024"
+    # Nothing was stored: the page uploads the image once accepted.
+    assert await services.files.images(UUID(workspace)) == []
+    usage = (await client.get("/api/v1/ai/usage", headers=alice.headers)).json()
+    assert [line["images"] for line in usage] == [2]
 
 
 @pytest.mark.db

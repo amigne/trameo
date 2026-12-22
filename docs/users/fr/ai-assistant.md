@@ -154,6 +154,8 @@ Seules les clés d'un fournisseur qui propose un modèle de génération d'image
 
 Générer une image demande le droit de modifier les pages de l'espace, et une telle clé. L'image est un de vos fichiers : elle compte dans votre quota de stockage, quand votre serveur en fixe un.
 
+L'assistant dessine aussi les couvertures des pages, des bases de données et de leurs lignes : voir [Titre, icône et couverture](pages.md#titre-icône-et-couverture).
+
 ## Outils d'autres services
 
 Quand l'administrateur a déclaré des serveurs MCP (un agenda, un suivi de tickets, la domotique…) et qu'un propriétaire de l'espace les a choisis, l'assistant peut utiliser leurs outils pour répondre : consulter les prochains événements, créer un ticket… Chaque outil utilisé s'affiche au-dessus de la réponse, avec son résultat : **exécuté**, **en échec** ou **non exécuté**.
