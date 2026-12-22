@@ -12,6 +12,7 @@ import hashlib
 import ipaddress
 import re
 import secrets
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Final
@@ -368,6 +369,21 @@ class OAuthService:
         if not gone.rowcount:
             return None
         return [bytes(d) for d in found]
+
+    async def revoke_grants(self, client_ids: Sequence[UUID]) -> list[bytes]:
+        """Removes the grants of these applications, keeping the applications; returns the
+        digests of the tokens removed, to close what they opened (#687)."""
+        if not client_ids:
+            return []
+        async with self._engine.begin() as conn:
+            removed = (
+                await conn.execute(
+                    delete(ApiToken)
+                    .where(ApiToken.oauth_client_id.in_(client_ids))
+                    .returning(ApiToken.token_hash)
+                )
+            ).scalars()
+            return [bytes(d) for d in removed]
 
     # Authorization.
 

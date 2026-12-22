@@ -276,6 +276,13 @@ async def set_oauth_settings(
 ) -> OAuthSettingsOut:
     hosts = tuple(dict.fromkeys(_host(h) for h in body.hosts if h.strip()))
     await services.instance.set_oauth(body.policy, hosts, admin.user.id)
+    # Applications no longer allowed lose their grants at once, so turning OAuth off (or
+    # narrowing the hosts) does not leave live tokens, nor grants that come back when it is
+    # turned on again (#687).
+    settings = await services.instance.get()
+    disallowed = [c.id for c in await services.oauth.clients() if not client_allowed(settings, c)]
+    for digest in await services.oauth.revoke_grants(disallowed):
+        services.revoke_session(digest)
     return await _admin_view(services)
 
 
