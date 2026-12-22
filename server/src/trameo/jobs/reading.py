@@ -11,6 +11,7 @@ from trameo.blocks import LoadSynced, Node, expand_synced
 from trameo.documents import SYNCED_KIND, DocumentService
 from trameo.documents.automation_ops import TEMPLATE_PARENT, expand_template, template_chain
 from trameo.documents.linked import load_linked
+from trameo.documents.page_lists import expand_page_lists, has_page_list
 from trameo.documents.properties import (
     database_columns,
     former_member,
@@ -28,7 +29,7 @@ from trameo.documents.row_template import (
     row_variables,
 )
 from trameo.documents.search_text import page_content
-from trameo.documents.tree import read_synced, read_tree
+from trameo.documents.tree import ai_levels, effective_parents, read_synced, read_tree, tree_of
 from trameo.files import AttachmentInfo, FileService
 from trameo.identity import IdentityService, UserInfo
 from trameo.workspaces import root_doc_id
@@ -127,11 +128,21 @@ async def member_names(
 
 
 async def render_row_template_of(
-    load_doc: LoadDoc, workspace_id: UUID, page_id: UUID, people: People
+    load_doc: LoadDoc,
+    workspace_id: UUID,
+    page_id: UUID,
+    people: People,
+    levels: tuple[str, ...] | None = None,
 ) -> RenderedRowTemplate | None:
     """The template content of a row page (#347), filled with its values; None when the
-    page is not a row of a database showing a template of the same workspace."""
+    page is not a row of a database showing a template of the same workspace. With
+    `levels` (a model reads it), computed on the pages whose AI access is one of them:
+    relations, rollups and titles leave the others out (#706)."""
     root = await load_doc(root_doc_id(workspace_id))
+    if levels is not None:
+        tree = read_tree(root)
+        found = ai_levels(tree, effective_parents(tree))
+        root = tree_of(root, {page for page, level in found.items() if level in levels})
     nodes = {node.id: node for node in read_tree(root)}
     row = nodes.get(page_id)
     database = nodes.get(row.parent_id) if row is not None and row.parent_id else None
@@ -192,12 +203,44 @@ async def render_row_template_of(
     return render_row_template(template_content, variables)
 
 
+def ai_loader(load_doc: LoadDoc, workspace_id: UUID, levels: tuple[str, ...]) -> LoadDoc:
+    """`load_doc` for what a model reads (#670): a page whose AI access (#112) is not one of
+    `levels` reads as an empty document, and so does an id the tree does not name. The
+    content of a synced block (ADR 0028) has no level of its own: it is part of each page
+    that shows it, whose level applies. Other documents (the root, comments) are left to
+    `load_doc`."""
+    allowed: dict[UUID, str] | None = None
+
+    async def load(doc_id: str) -> Doc[Any]:
+        nonlocal allowed
+        try:
+            item = UUID(doc_id)
+        except ValueError:
+            return await load_doc(doc_id)
+        if allowed is None:
+            root = await load_doc(root_doc_id(workspace_id))
+            nodes = read_tree(root)
+            allowed = ai_levels(nodes, effective_parents(nodes))
+            for synced in read_synced(root):
+                allowed.setdefault(synced.id, "all")
+        return await load_doc(doc_id) if allowed.get(item, "off") in levels else Doc()
+
+    return load
+
+
 def page_expander(
-    documents: DocumentService, load_doc: LoadDoc, workspace_id: UUID | None, people: People
+    documents: DocumentService,
+    load_doc: LoadDoc,
+    workspace_id: UUID | None,
+    people: People,
+    levels: tuple[str, ...] | None = None,
 ) -> ExpandPage:
     """Shows in a page's content what it shows from elsewhere: the template content of a
     row (#347), then the synced blocks (ADR 0028). For every read but the editor: exports,
-    search, assistant, API."""
+    search, assistant, API. With `levels` (a model reads it), only what comes from pages
+    whose AI access is one of them (#670)."""
+    if levels is not None and workspace_id is not None:
+        load_doc = ai_loader(load_doc, workspace_id, levels)
     load_synced = synced_loader(documents, load_doc, workspace_id)
     # Templates, databases and their sources are named by the root document (#480).
     load_owned = workspace_loader(documents, load_doc, workspace_id)
@@ -207,10 +250,15 @@ def page_expander(
             workspace = workspace_id
 
             async def render() -> RenderedRowTemplate | None:
-                return await render_row_template_of(load_owned, workspace, page_id, people)
+                return await render_row_template_of(load_owned, workspace, page_id, people, levels)
 
             content = await expand_template_content(content, render)
-        return await expand_synced(content, load_synced)
+        content = await expand_synced(content, load_synced)
+        if workspace_id is not None and has_page_list(content):
+            # Lists of pages (#93) as they are now, for the reads that do not compute them.
+            root = await load_doc(root_doc_id(workspace_id))
+            content = await expand_page_lists(content, page_id, root, load_owned, levels)
+        return content
 
     return expand
 

@@ -387,3 +387,108 @@ async def test_a_run_cannot_start_before_its_definition(
     )
     recorded = await app.state.services.automations.get_run(future.json()["id"])
     assert recorded.created_at <= datetime.now(UTC)
+
+
+async def test_device_runs_are_checked_and_counted(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    admin: Account,
+    make_account: MakeAccount,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A device's word never suspends an automation (#730), and its runs count toward the
+    limits from when they reach the server, however long ago they started (#731)."""
+    from dataclasses import replace
+
+    services = app.state.services.automations
+    ctx = await _setup(app, client, admin, make_account)
+    editor, url = ctx["editor"], ctx["url"]
+    definition = (await client.get(url, headers=editor.headers)).json()["definition"]
+    for _ in range(services.limits.failures_to_suspend + 1):
+        sent = await client.post(
+            f"{url}/device-runs",
+            headers=editor.headers,
+            json=_run(definition["updated_at"], finished=True, failed=True, cursor=[]),
+        )
+        assert sent.status_code == 201, sent.text
+    automation = await services.get(UUID(ctx["automation"]["id"]))
+    assert (automation.state, automation.consecutive_failures) == ("active", 0)
+
+    # Two days later, runs started when the definition was made: counted all the same.
+    later = datetime.now(UTC) + timedelta(days=2)
+    monkeypatch.setattr(services, "now", lambda: later)
+    monkeypatch.setattr(services, "limits", replace(services.limits, per_day=2, per_minute=10))
+    states = []
+    for _ in range(4):
+        sent = await client.post(
+            f"{url}/device-runs",
+            headers=editor.headers,
+            json=_run(definition["updated_at"], started_at=definition["updated_at"]),
+        )
+        states.append(sent.json()["state"])
+    assert states.count("queued") <= 2
+    assert "refused" in states
+
+
+async def test_an_online_automation_takes_no_device_run(
+    app: FastAPI, client: httpx.AsyncClient, admin: Account, make_account: MakeAccount
+) -> None:
+    """Its button gives no definition: no run comes from a device (#730)."""
+    made = await client.post("/api/v1/workspaces", headers=admin.headers, json={"name": "On"})
+    workspace_id = made.json()["id"]
+    editor = await make_account(workspace_id, "editor")
+    page_id = await attach_page(os.environ["TRAMEO_DATABASE_URL"], workspace_id)
+    created = await client.post(
+        f"/api/v1/workspaces/{workspace_id}/automations",
+        headers=admin.headers,
+        json={
+            "name": "Tell",
+            "trigger": {"type": "core.manual"},
+            "steps": [
+                {
+                    "id": "tell",
+                    "type": "action",
+                    "action": "core.notify",
+                    "config": {"to": ["trigger"], "title": "Hi"},
+                }
+            ],
+        },
+    )
+    await _write_button(app.state.services, page_id, created.json()["id"], "editors")
+    sent = await client.post(
+        f"/api/v1/pages/{page_id}/buttons/b1/device-runs",
+        headers=editor.headers,
+        json=_run(datetime.now(UTC).isoformat(), finished=True, failed=True, cursor=[]),
+    )
+    assert sent.status_code == 403
+    assert sent.json()["params"]["reason"] == "online_only"
+
+
+async def test_runs_of_an_old_definition_take_nothing(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    admin: Account,
+    make_account: MakeAccount,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Runs sent for a definition changed since are stopped: they keep no log and use none
+    of the automation's runs (#743)."""
+    from dataclasses import replace
+
+    services = app.state.services.automations
+    monkeypatch.setattr(services, "limits", replace(services.limits, per_minute=2))
+    ctx = await _setup(app, client, admin, make_account)
+    editor, url = ctx["editor"], ctx["url"]
+    old = (datetime.now(UTC) - timedelta(days=3)).isoformat()
+    for _ in range(4):
+        sent = await client.post(
+            f"{url}/device-runs",
+            headers=editor.headers,
+            json=_run(old, log=[{"step": "x", "result": "ok"}] * 50),
+        )
+        assert (sent.json()["state"], sent.json()["reason"]) == ("stopped", "changed")
+    run = await services.get_run(sent.json()["id"])
+    assert run.log == []
+    clicked = await client.post(f"{url}/run", headers=admin.headers, json={})
+    assert clicked.status_code in (200, 201, 202), clicked.text
+    assert clicked.json()["state"] == "queued"

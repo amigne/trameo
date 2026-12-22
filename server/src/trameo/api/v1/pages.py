@@ -38,7 +38,9 @@ from trameo.blocks import (
 )
 from trameo.core.attributes import clean_aliases
 from trameo.core.i18n import tr
+from trameo.core.token_scope import for_model
 from trameo.documents import CONTENT, SYNCED_KIND
+from trameo.documents.cover_gallery import gallery_export_path, gallery_path
 from trameo.documents.covers import page_cover
 from trameo.documents.linked import load_linked
 from trameo.documents.markdown_export import file_name, front_matter
@@ -54,6 +56,7 @@ from trameo.documents.properties import (
 )
 from trameo.documents.row_template import TEMPLATE_CONTENT
 from trameo.documents.rows import database_rows
+from trameo.documents.tree import tree_of
 from trameo.identity import SessionUser
 from trameo.jobs.reading import workspace_loader
 from trameo.links import LinkedPage
@@ -176,8 +179,14 @@ async def page_links(page_id: UUID, services: ServicesDep, user: CurrentUser) ->
     return PageLinksOut(incoming=out(found.incoming), outgoing=out(found.outgoing))
 
 
+def model_levels(request: Request) -> tuple[str, ...] | None:
+    """The AI levels a model may read when the MCP server reads for it (#671): what a
+    page shows from more restricted pages is left out (#670). None for anyone else."""
+    return ("all",) if for_model() else None
+
+
 async def _page_markdown(
-    services: Services, user: SessionUser, page_id: UUID
+    services: Services, user: SessionUser, page_id: UUID, levels: tuple[str, ...] | None = None
 ) -> tuple[Page, Node, str]:
     page, _ = await page_access(services, user, page_id)
     if page.kind != "page":
@@ -186,7 +195,7 @@ async def _page_markdown(
     loaded = await services.store.load(str(page_id))
     content: Node = fragment_to_json(loaded.doc.get(CONTENT, type=XmlFragment))
     # Synced blocks show their content at every place (ADR 0028), a row its template (#347).
-    content = await services.page_expander(page.workspace_id)(content, page.id)
+    content = await services.page_expander(page.workspace_id, levels)(content, page.id)
     # Current titles of the pages of the same workspace, for links between pages. Those of
     # another workspace are not revealed: the link keeps the title stored when inserted.
     pages = await services.documents.list_pages(page.workspace_id)
@@ -229,9 +238,9 @@ def _filename(page: Page, extension: str) -> str:
     },
 )
 async def export_markdown(
-    page_id: UUID, services: ServicesDep, user: CurrentUser
+    page_id: UUID, services: ServicesDep, user: CurrentUser, request: Request
 ) -> PlainTextResponse:
-    page, _, markdown = await _page_markdown(services, user, page_id)
+    page, _, markdown = await _page_markdown(services, user, page_id, model_levels(request))
     return PlainTextResponse(
         markdown,
         media_type="text/markdown; charset=utf-8",
@@ -300,7 +309,9 @@ def database_csv(
         404: {"description": "unknown item, or not a database"},
     },
 )
-async def export_csv(page_id: UUID, services: ServicesDep, user: CurrentUser) -> PlainTextResponse:
+async def export_csv(
+    page_id: UUID, services: ServicesDep, user: CurrentUser, request: Request
+) -> PlainTextResponse:
     page, _ = await page_access(services, user, page_id)
     if page.kind != "database":
         raise ApiError(404, "not_a_database", "This item is not a database")
@@ -314,8 +325,17 @@ async def export_csv(page_id: UUID, services: ServicesDep, user: CurrentUser) ->
 
     # The databases read are named by the root document: only the workspace's own (#480).
     load = workspace_loader(services.documents, load_any, page.workspace_id)
-    linked = await load_linked(root.doc, page_id, db.doc, load, people)
-    text = "\ufeff" + database_csv(root.doc, db.doc, page_id, people, linked)
+    tree = root.doc
+    if (levels := model_levels(request)) is not None:
+        # For a model, the rows, relations and rollups of the pages it may read (#697).
+        allowed = {
+            p.id
+            for p in await services.documents.list_pages(page.workspace_id)
+            if p.ai_access in levels
+        }
+        tree = tree_of(root.doc, allowed)
+    linked = await load_linked(tree, page_id, db.doc, load, people)
+    text = "\ufeff" + database_csv(tree, db.doc, page_id, people, linked)
     return PlainTextResponse(
         text,
         media_type="text/csv; charset=utf-8",
@@ -360,6 +380,9 @@ async def export_archive(page_id: UUID, services: ServicesDep, user: CurrentUser
         source = services.files.storage.path(info.sha256)
         for alias in aliases:
             entries[export_path(file_id, alias)] = source
+    gallery = gallery_path(cover.gallery) if cover is not None and cover.gallery else None
+    if cover is not None and cover.gallery is not None and gallery is not None:
+        entries[gallery_export_path(cover.gallery)] = gallery
     # A name valid everywhere: no separator, `..` or control character can take the entry
     # out of the archive's root (#208).
     path = await asyncio.to_thread(_write_zip, f"{file_name(_title(page))}.md", markdown, entries)

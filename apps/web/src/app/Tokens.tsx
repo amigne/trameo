@@ -29,6 +29,8 @@ type Token = {
   expires_at?: string | null;
   expired: boolean;
   last_used_at?: string | null;
+  // Given to an application through OAuth (#498): it renews it until `expires_at`.
+  application?: boolean;
 };
 
 function formatDate(iso: string): string {
@@ -69,9 +71,11 @@ function TokenSummary({ token, now }: { token: Token; now: number }) {
       : t("All workspaces"),
     token.expired
       ? t("expired on {{date}}", { date: formatDate(token.expires_at ?? token.created_at) })
-      : token.expires_at
-        ? t("expires on {{date}}", { date: formatDate(token.expires_at) })
-        : t("no expiry"),
+      : token.application && token.expires_at
+        ? t("renewed by the application until {{date}}", { date: formatDate(token.expires_at) })
+        : token.expires_at
+          ? t("expires on {{date}}", { date: formatDate(token.expires_at) })
+          : t("no expiry"),
     formatUse(token.last_used_at, now),
   ];
   return <p className="text-[12px] text-fg-muted">{parts.join(" · ")}</p>;
@@ -84,6 +88,11 @@ function TokenName({ token }: { token: Token }) {
       <span className="font-mono text-[11px] font-normal text-fg-muted">
         trm_…{token.last_chars}
       </span>
+      {token.application && (
+        <span className="rounded bg-bg-active px-1.5 py-0.5 text-[11px] font-normal text-fg-muted">
+          {t("Connected application")}
+        </span>
+      )}
       {token.expired && (
         <span className="rounded bg-danger-subtle px-1.5 py-0.5 text-[11px] font-normal text-danger">
           {t("Expired")}

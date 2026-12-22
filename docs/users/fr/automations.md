@@ -2,7 +2,9 @@
 
 Une automatisation travaille pour vous quand quelque chose se passe dans un espace : une page est créée dans un dossier, une propriété change, ou vous la démarrez vous-même. Elle exécute alors des étapes l'une après l'autre : créer une page à partir d'un modèle, insérer du contenu, définir des propriétés, cocher des tâches, ajouter des tags, déplacer une page, envoyer une notification.
 
-Seul le propriétaire d'un espace voit et modifie ses automatisations.
+Les propriétaires d'un espace voient et modifient toutes ses automatisations. Un propriétaire peut aussi permettre à un éditeur de **Gérer les automatisations** ([Espaces et partage](workspaces-and-sharing.md#membres-et-rôles)) : cet éditeur crée des automatisations, et exécute, modifie, met en pause et supprime celles dont il est l'auteur. Il voit les autres et leur journal, mais pas leurs réglages, et ne peut pas les modifier.
+
+![Permettre à un éditeur de gérer les automatisations](images/automation-managers.png)
 
 ## La liste
 
@@ -18,7 +20,7 @@ Chaque automatisation indique son déclencheur, son état et sa dernière exécu
 - **En devenir l'auteur** : l'automatisation agit alors avec vos droits quand personne n'est derrière une exécution.
 - **Dupliquer** et **Supprimer**.
 
-Une automatisation est **Suspendue** quand elle a échoué trop de fois de suite, quand elle a été démarrée trop souvent, ou quand son auteur ne peut plus gérer l'espace. La liste en donne la raison. **Reprendre** la relance ; pour un auteur parti, **En devenir l'auteur**.
+Une automatisation est **Suspendue** quand elle a échoué trop de fois de suite, quand elle a été démarrée trop souvent, ou quand son auteur ne peut plus la gérer (il est parti, a changé de rôle ou n'a plus **Gérer les automatisations**). La liste en donne la raison. **Reprendre** la relance ; pour un auteur parti, **En devenir l'auteur**.
 
 ## Construire une automatisation
 
@@ -68,7 +70,7 @@ L'action **Exécuter un agent IA** confie une tâche à l'IA et écrit sa répon
 
 ![Une étape qui exécute un agent IA](images/automation-ai-agent.png)
 
-La réponse est écrite telle quelle, sans relecture ; l'historique de la page la montre comme écrite par l'automatisation. L'agent utilise les clés d'IA et le quota de la personne pour qui l'automatisation agit, et ne lit que ce que cette personne peut lire. Les étapes suivantes reçoivent la page (`page_id`) et la réponse (`text`) ; le journal des exécutions montre les jetons utilisés. Un fournisseur occupé ou injoignable est réessayé quelques fois.
+La réponse est écrite telle quelle, sans relecture ; l'historique de la page la montre comme écrite par l'automatisation. L'agent utilise les clés d'IA et le quota de la personne pour qui l'automatisation agit, et ne lit que ce que cette personne peut lire. Quand une automatisation écrite par un membre qui gère des automatisations agit pour quelqu'un d'autre, l'agent utilise plutôt les clés et le quota de son auteur, et ne lit que ce que les deux peuvent lire. Les étapes suivantes reçoivent la page (`page_id`) et la réponse (`text`) ; le journal des exécutions montre les jetons utilisés. Un fournisseur occupé ou injoignable est réessayé quelques fois.
 
 ### Planifications et dates
 

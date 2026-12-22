@@ -4,6 +4,7 @@
  * (#474); past it, its owner is told every day until the note is deleted, moved (filed) or
  * given a later due date.
  */
+import { DateInput } from "@trameo/editor";
 import { Button, Popover, PopoverContent, PopoverTrigger } from "@trameo/ui";
 import {
   addDays,
@@ -189,29 +190,23 @@ function DueDateField({ root, note }: { root: Y.Doc; note: PageRecord }) {
   const day = today();
   const id = useId();
   const due = note.scratchpad ?? "";
-  const [value, setValue] = useState(due);
-  useEffect(() => setValue(due), [due]);
   return (
     <span className="flex items-center gap-1.5">
       <label htmlFor={id} className="text-[12px] text-fg-muted">
         {t("Due date")}
       </label>
-      <input
+      <DateInput
         id={id}
-        type="date"
+        withTime={false}
         min={addDays(day, 1)}
         max={latestReminder(day)}
-        value={value}
-        onChange={(event) => {
-          setValue(event.target.value);
-          setNoteDue(root, note.id, event.target.value, day);
-        }}
-        onBlur={() => setValue(due)}
+        value={due}
+        onCommit={(value) => setNoteDue(root, note.id, value, day)}
         title={t("Between tomorrow and 31 days from today")}
         className={
           due !== "" && due <= day
-            ? "h-7 rounded-md border border-danger bg-bg px-2 text-[13px] text-danger"
-            : "h-7 rounded-md border border-border bg-bg px-2 text-[13px]"
+            ? "h-7 w-40 rounded-md border border-danger bg-bg px-2 text-[13px] text-danger"
+            : "h-7 w-40 rounded-md border border-border bg-bg px-2 text-[13px]"
         }
       />
     </span>

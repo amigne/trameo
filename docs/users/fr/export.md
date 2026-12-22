@@ -24,7 +24,7 @@ Cliquez sur le nom de l'espace en haut de la barre latérale, puis sur **Exporte
 L'archive est un `.zip` de tout l'espace :
 
 - les dossiers et les pages en fichiers Markdown (une page qui a des sous-pages a aussi un dossier) ;
-- les fichiers joints à côté ;
+- les fichiers joints à côté, et les couvertures choisies dans la galerie ;
 - les liens entre pages conservés ;
 - le titre, les tags, l'icône, les dates et les propriétés dans l'en-tête de chaque fichier.
 

@@ -7,8 +7,9 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
 
+from trameo.backup.age import age_sealer_from
 from trameo.backup.alerts import AlertConfig, Notifier
-from trameo.backup.crypto import sealer_from
+from trameo.backup.crypto import Sealing, sealer_from
 from trameo.backup.layout import BackupInfo, Layout, read_json, write_json
 from trameo.backup.run import (
     BackupConfig,
@@ -182,12 +183,40 @@ class BackupService:
         write_json(path, value)
 
 
-def settings_from_env(*, keys: bool = True) -> BackupSettings:
+def sealings_from(s: Any, *, check: bool = False) -> tuple[Sealing | None, tuple[Sealing, ...]]:
+    """The key that seals new backups, and the former keys kept only to read older ones
+    (#590). `check` runs age to check it and the identity. Raises `CryptoError`."""
+    age = age_sealer_from(
+        s.backup_recipients,
+        s.backup_identity.get_secret_value() if s.backup_identity else None,
+        s.age,
+    )
+    former = sealer_from(
+        s.backup_key.get_secret_value() if s.backup_key else None,
+        s.backup_public_key,
+        s.backup_private_key.get_secret_value() if s.backup_private_key else None,
+    )
+    if age is None:
+        if former is not None and check:
+            logger.warning(
+                "TRAMEO_BACKUP_KEY and TRAMEO_BACKUP_PUBLIC_KEY are deprecated: backups are"
+                " sealed in the former format until TRAMEO_BACKUP_RECIPIENTS is set (age,"
+                " post-quantum; see the backup guide). They will be refused from 0.6.0."
+            )
+        return former, ()
+    if check:
+        age.check(s.age_keygen)
+    return age, (former,) if former is not None else ()
+
+
+def settings_from_env(*, keys: bool = True, check: bool = False) -> BackupSettings:
     """The settings of the instance; `keys=False` leaves out the encryption keys (the API
-    only reads the status). Raises `CryptoError` for keys that do not fit."""
+    only reads the status); `check` runs age to check them (worker start). Raises
+    `CryptoError` for keys that do not fit."""
     from trameo.core.config import get_settings
 
     s = get_settings()
+    sealer, readers = sealings_from(s, check=check) if keys else (None, ())
     return BackupSettings(
         backup=BackupConfig(
             dsn=s.database_url_sync,
@@ -195,13 +224,8 @@ def settings_from_env(*, keys: bool = True) -> BackupSettings:
             files_dir=s.files_dir,
             pg_dump=s.pg_dump,
             pg_restore=s.pg_restore,
-            sealer=sealer_from(
-                s.backup_key.get_secret_value() if s.backup_key else None,
-                s.backup_public_key,
-                s.backup_private_key.get_secret_value() if s.backup_private_key else None,
-            )
-            if keys
-            else None,
+            sealer=sealer,
+            readers=readers,
         ),
         alerts=AlertConfig(
             webhook_url=s.alert_webhook_url,

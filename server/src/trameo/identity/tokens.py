@@ -61,10 +61,14 @@ class TokenInfo:
     expires_at: datetime | None
     last_used_at: datetime | None
     last_used_ip: str | None
+    # Given to an application through OAuth (#498): renewed until `refresh_expires_at`.
+    oauth_client_id: UUID | None = None
+    refresh_expires_at: datetime | None = None
 
     @property
     def expired(self) -> bool:
-        return self.expires_at is not None and self.expires_at <= datetime.now(UTC)
+        end = self.refresh_expires_at if self.oauth_client_id is not None else self.expires_at
+        return end is not None and end <= datetime.now(UTC)
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,6 +108,8 @@ _COLUMNS = (
     ApiToken.expires_at,
     ApiToken.last_used_at,
     ApiToken.last_used_ip,
+    ApiToken.oauth_client_id,
+    ApiToken.refresh_expires_at,
 )
 
 
@@ -121,6 +127,8 @@ def _info(row: object) -> TokenInfo:
         expires_at=row.expires_at,  # type: ignore[attr-defined]
         last_used_at=row.last_used_at,  # type: ignore[attr-defined]
         last_used_ip=str(ip) if ip is not None else None,
+        oauth_client_id=row.oauth_client_id,  # type: ignore[attr-defined]
+        refresh_expires_at=row.refresh_expires_at,  # type: ignore[attr-defined]
     )
 
 
@@ -136,9 +144,12 @@ class TokenService:
         access: str,
         workspace_ids: Collection[UUID] | None,
         expires_at: datetime | None,
+        oauth: tuple[UUID, bytes, datetime] | None = None,
     ) -> tuple[str, TokenInfo]:
         """Creates a token; returns its secret, shown once, and what is kept of it. The
-        caller checks that `workspace_ids` are workspaces of the account."""
+        caller checks that `workspace_ids` are workspaces of the account. `oauth`: the
+        client, the digest of the refresh token and its end, for a token given to an
+        application (#498)."""
         name = normalize_token_name(name)
         if access not in TOKEN_ACCESS:
             raise InvalidTokenAccess("Unknown access: read or write")
@@ -170,6 +181,9 @@ class TokenService:
                         if workspace_ids is not None
                         else None,
                         expires_at=expires_at,
+                        oauth_client_id=oauth[0] if oauth else None,
+                        refresh_hash=oauth[1] if oauth else None,
+                        refresh_expires_at=oauth[2] if oauth else None,
                     )
                     .returning(*_COLUMNS)
                 )
@@ -185,6 +199,11 @@ class TokenService:
                 .order_by(ApiToken.created_at.desc())
             )
             return [_info(row) for row in rows]
+
+    async def of_user_token(self, token_id: UUID) -> TokenInfo | None:
+        async with self._engine.connect() as conn:
+            row = (await conn.execute(select(*_COLUMNS).where(ApiToken.id == token_id))).first()
+        return _info(row) if row is not None else None
 
     async def all(self) -> list[OwnedToken]:
         """Every token of the instance with its owner, most recently used first."""
@@ -227,6 +246,7 @@ class TokenService:
                         ApiToken.access,
                         ApiToken.workspace_ids,
                         ApiToken.last_used_at,
+                        ApiToken.oauth_client_id,
                     )
                     .join(ApiToken, ApiToken.user_id == User.id)
                     .where(
@@ -254,5 +274,6 @@ class TokenService:
             user_id=user.id,
             access=row.access,
             workspaces=frozenset(ids) if ids is not None else None,
+            connector=row.oauth_client_id is not None,
         )
         return SessionUser(user, digest, scope)

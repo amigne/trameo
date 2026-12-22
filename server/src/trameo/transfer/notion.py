@@ -1741,8 +1741,6 @@ class _Converter:
     def code(self, body: dict[str, Any]) -> list[Node]:
         language = body.get("language")
         lang = _LANGUAGES.get(language, language) if isinstance(language, str) else None
-        if lang == "mermaid":
-            self.r.warn(tr("Mermaid diagrams imported as code (block to come)"), once="mermaid")
         node: Node = {"type": "codeBlock", "attrs": {"language": lang}}
         text = _plain(body.get("rich_text"))
         if text:

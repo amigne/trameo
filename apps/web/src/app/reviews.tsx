@@ -2,6 +2,7 @@
  * Review dates of pages (#113): set from the page menu, a banner on a page whose review
  * is due with "Mark as reviewed", and the list of the workspace's pages to review.
  */
+import { DateInput } from "@trameo/editor";
 import { currentFormats, dateTimeFormat } from "@trameo/i18n";
 import { Button, Dialog } from "@trameo/ui";
 import {
@@ -83,12 +84,12 @@ export function ReviewDialog({
       >
         <label htmlFor={ids.at} className="flex flex-col gap-1">
           <span className="text-[12px] text-fg-muted">{t("Review on")}</span>
-          <input
+          <DateInput
             id={ids.at}
-            type="date"
+            withTime={false}
             required
             value={at}
-            onChange={(event) => setAt(event.target.value)}
+            onCommit={setAt}
             className="h-8 rounded-md border border-border bg-bg px-2"
           />
         </label>

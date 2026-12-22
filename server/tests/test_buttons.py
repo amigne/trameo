@@ -76,6 +76,8 @@ async def test_button(
     url = f"/api/v1/pages/{page_id}/buttons/b1"
 
     as_editor = (await client.get(url, headers=editor.headers)).json()
+    # A server-only automation: nothing of its steps reaches the device (#725).
+    assert as_editor["definition"] is None
     assert (as_editor["can_click"], as_editor["name"], as_editor["offline"]) == (
         True,
         "Ping",
@@ -190,3 +192,26 @@ async def test_a_button_does_not_start_an_automation_acting_as_its_author(
         f"/api/v1/workspaces/{workspace_id}/automations", headers=admin.headers
     )
     assert {a["name"]: a["button"] for a in listed.json()} == {"Nightly": False}
+
+
+def test_device_steps_leave_out_server_settings(app: FastAPI) -> None:
+    """A button gives the device what it runs, never the settings of the steps only the
+    server runs (#725)."""
+    from trameo.api.v1.buttons import _device_steps
+
+    services = app.state.services
+    local = {"id": "a", "type": "action", "action": "core.change_tags", "config": {"x": 1}}
+    hook = {
+        "id": "b",
+        "type": "action",
+        "action": "core.webhook",
+        "config": {"url": "https://hooks.example/T0K3N", "headers": "Authorization: Bearer s"},
+    }
+    branch = {"id": "c", "type": "if", "condition": {"k": 1}, "then": [hook], "else": [local]}
+    steps = _device_steps(services, [local, hook, branch])
+    assert steps[0]["config"] == {"x": 1}
+    assert steps[1]["config"] == {}
+    assert steps[2]["condition"] == {"k": 1}
+    assert steps[2]["then"][0]["config"] == {}
+    assert steps[2]["else"][0]["config"] == {"x": 1}
+    assert "T0K3N" not in str(steps)

@@ -15,6 +15,7 @@ import {
   Check,
   ChevronsUpDown,
   Download,
+  Eraser,
   FolderPlus,
   House,
   Import,
@@ -46,8 +47,8 @@ import { AboutDialog } from "./About.tsx";
 import { AccountDialog, AdminDialog } from "./AccountDialogs.tsx";
 import { BackupWarning } from "./Backups.tsx";
 import { AdminInBrowserDialog, takeSettingsLink } from "./browser-only.tsx";
+import { CleanupDialog } from "./cleanup.tsx";
 import { collectionPath, createCollectionAndOpen, useCollections } from "./collections.tsx";
-import { useErasing } from "./delete-items.ts";
 import { ExportDialog } from "./ExportDialog.tsx";
 import { ImportDialog } from "./ImportDialog.tsx";
 import { t } from "./i18n.ts";
@@ -139,8 +140,7 @@ export function Sidebar({
   const openJournal = useOpenJournal();
   const openScratchpad = useOpenScratchpad();
   const ThemeIcon = themeIcon[theme];
-  const erasing = useErasing();
-  const trashCount = tree.trash.filter((page) => !erasing.has(page.id)).length;
+  const trashCount = tree.trash.filter((page) => !page.erasing).length;
   const [width, resize, commitWidth, stepWidth] = useSidebarWidth();
   return (
     <nav
@@ -421,7 +421,15 @@ function Initial({ name, className }: { name: string; className?: string }) {
 function WorkspaceSwitcher() {
   const { info, workspaces, select, canWrite } = useWorkspace();
   const [dialog, setDialog] = useState<
-    "create" | "settings" | "import" | "export" | "archive" | "restore" | "reviews" | null
+    | "create"
+    | "settings"
+    | "import"
+    | "export"
+    | "archive"
+    | "restore"
+    | "reviews"
+    | "cleanup"
+    | null
   >(null);
   const [target, setTarget] = useState<SettingsTarget | undefined>(undefined);
   useEffect(
@@ -481,6 +489,11 @@ function WorkspaceSwitcher() {
             </MenuItem>
           )}
           {info && canWrite && (
+            <MenuItem icon={Eraser} onSelect={() => setDialog("cleanup")}>
+              {t("Clean up the workspace…")}
+            </MenuItem>
+          )}
+          {info && canWrite && (
             <MenuItem icon={Import} onSelect={() => setDialog("import")}>
               {t("Import notes…")}
             </MenuItem>
@@ -530,6 +543,9 @@ function WorkspaceSwitcher() {
           open={dialog === "import"}
           onOpenChange={(open) => setDialog(open ? "import" : null)}
         />
+      )}
+      {info && dialog === "cleanup" && (
+        <CleanupDialog open onOpenChange={(open) => setDialog(open ? "cleanup" : null)} />
       )}
       {info && dialog === "reviews" && (
         <ReviewsDialog open onOpenChange={(open) => setDialog(open ? "reviews" : null)} />

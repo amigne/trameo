@@ -16,6 +16,8 @@ Au premier lancement, la fenêtre **Se connecter à un serveur** demande l'**Adr
 
 Le téléphone apparaît dans votre compte, sous **Mon compte** → **Jetons d'API**, avec le modèle du téléphone, par exemple « Trameo for Android (Pixel 9) ». Touchez **Révoquer**, dans un navigateur, pour déconnecter un téléphone perdu.
 
+La connexion est gardée sur le téléphone, chiffrée avec une clé que le matériel sécurisé du téléphone détient et ne livre jamais. Si les données de l'application sont effacées, ou si les réglages de sécurité du téléphone changent cette clé, l'application vous demande de vous connecter à nouveau.
+
 ![Connecter l'application à un serveur](images/phone-connect.png)
 
 ## Sur un écran de téléphone

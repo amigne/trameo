@@ -81,6 +81,8 @@ Ask the assistant for a database, for example “a database to follow my reading
 
 The proposal shows the name of the database, its columns with their type, a few sample rows when they help, and the view it opens with (a table, or for example a board grouped by status).
 
+It can also propose [formula columns](databases.md#formula-columns) computed from the other columns, for example a “Total” equal to the price times the number of people: the sample rows show their results, or **Error** where a formula cannot give a value (hover over it to read why). Once created, they work like formulas entered by hand.
+
 ![A database proposed by the assistant, waiting to be created](images/ai-database.png)
 
 - **Create the database** creates it as a subpage of the page, and shows it in the page where the proposal was. Its rows are pages like those of any database: you can then change its columns, views and rows.
@@ -91,7 +93,8 @@ The proposal shows the name of the database, its columns with their type, a few 
 
 Limitations:
 
-- The assistant does not create formula columns, and does not fill in people or files.
+- The assistant does not fill in people or files.
+- A board or a calendar cannot be grouped by a formula column: the database then opens as a table.
 - It creates new databases only: it does not change an existing one.
 
 ## Editing text
@@ -151,6 +154,8 @@ Only keys whose provider offers a model that generates images can be used: OpenA
 
 Generating an image needs the right to change pages in the workspace, and such a key. The image is a file of yours: it counts in your storage quota, when your server sets one.
 
+The assistant also draws page covers, for pages, databases and rows: see [Title, icon and cover](pages.md#title-icon-and-cover).
+
 ## Tools of other services
 
 When the administrator has declared MCP servers (a calendar, an issue tracker, home automation…) and an owner of the workspace has chosen them, the assistant can use their tools while answering: look up the next events, create a ticket… Each tool used shows above the answer, with its result: **ran**, **failed to run** or **not run**.
@@ -186,28 +191,63 @@ A key is never shown again once added: only its last four characters are. Each k
 
 - **Default model**: the model used when you leave the choice on **Automatic**.
 - **Who may use it** (workspace and instance keys): the roles allowed to use it.
-- **Quota per person** (workspace and instance keys): the tokens each person may use with it, in **tokens per day**, **tokens per week** or **tokens per month**. Empty: no limit.
+- **Quota per person** (workspace and instance keys): what each person may use with it **per day**, **per week** or **per month**, in tokens, in money, or both; the first one reached blocks. Both empty: no limit. Requests to a model without a price count in tokens only; with a quota in money only, such models are not offered.
 - **List the models again**, when the provider offers new models.
 - **Replace the key**, for example when the provider gave you a new one.
-- **Usage**: the requests, tokens and images of the last 30 days, per person for a workspace or instance key. For the key of semantic search, **Indexing (semantic search)** counts the pages sent to be indexed.
+- **Usage**: the requests, tokens, images and their cost over the last 30 days, per person for a workspace or instance key. Requests to a model without a price have an unknown cost. For the key of semantic search, **Indexing (semantic search)** counts the pages sent to be indexed.
 - **Delete the key**.
 
 The usage of all the keys you used, whoever added them, is shown in **My account** › **AI assistant**.
 
 ### Quotas
 
-When a key has a quota, what is left for you appears next to it in the menu of keys and models, for example "12,000 tokens left today". The counter starts again at the beginning of each day, week (from Monday) or month.
+When a key has a quota, what is left for you appears next to it in the menu of keys and models, for example "12,000 tokens left today" or "CHF 1.20 left this month". The counter starts again at the beginning of each day, week (from Monday) or month.
 
-![The quota of a key, in tokens per person and per month](images/ai-quota.png)
+![The quota of a key, in tokens and in money per person and per month](images/ai-quota.png)
 
 - When your quota on a key is used up, the assistant uses the next key you may use.
 - If you chose that key yourself, the request is refused until the quota starts again; the menu says when.
 - A request started before the quota is used up is completed, even if it goes beyond it.
 - When little is left on a key, requests you send at the same time (from several tabs or devices) are not all accepted: wait for the first answer, then ask again.
 
+### AI guidelines
+
+An owner of the workspace can choose a page of the workspace as its **AI guidelines**, in **Members and settings** › **AI assistant**. Write it like any page, for AI: how the workspace is organised, where each kind of page goes, the format of pages, the templates and properties to use. The assistant follows it when it writes or suggests content, and so do the [AI tools connected through MCP](api.md#ai-tools-mcp). Choose **No guidelines** to stop using it.
+
+For example:
+
+```markdown
+## Structure
+
+- Meeting notes go under **Meetings**, one page per meeting, titled `YYYY-MM-DD Subject`.
+- Projects each have a page under **Projects**; their tasks go in the **Tasks** database.
+
+## Format
+
+- Start a meeting note from the **Meeting** template; fill **Date** and **Participants**.
+- Write decisions under the heading **Decisions**, actions as tasks (`- [ ]`).
+- Tag pages with the name of their project.
+```
+
+![The AI guidelines page of a workspace](images/ai-guidelines.png)
+
 ### Turning the assistant off in a workspace
 
 An owner of the workspace can tick **Turn AI off in this workspace, whatever the key (personal ones too)** in **Members and settings** › **AI assistant**. Nobody can then use the assistant in this workspace.
+
+### Keeping folders and pages away from AI
+
+Anyone who may edit a folder, a page or a database can choose which models may read it: open its **Folder actions**, **Page actions** or **Database actions** menu, then the AI submenu:
+
+- **All models**: the default.
+- **Local models only**: only a self-hosted model whose server is on the same machine as Trameo or on your local network may read it. The assistant only offers such keys there.
+- **Off**: no model reads it, and the assistant cannot be used in it.
+
+![Choosing which models may read a folder](images/ai-access.png)
+
+The choice applies to everything inside: its subpages, the rows of a database, the passages of semantic search. A subpage can be restricted further, never less: the choices its parents forbid are greyed out, with **Restricted by a parent folder**. A page moved or copied to another workspace keeps the access it had; a page merged with a more restricted one takes the restriction of that page.
+
+Pages AI may not read are left out of what is sent from other pages too (subpages, passages, templates, AI guidelines, lists of pages and open tasks, synced blocks), and out of what an [automation](automations.md) gives to AI.
 
 ## For the administrator
 
@@ -223,11 +263,14 @@ The settings of the instance are in **Administration** › **AI assistant**:
 - **Preferred model for images**: the model used for images when a key has it; empty, the first image model of the key.
 - The allowed models of each provider, separated by commas: leave empty to allow all of them.
 - **Semantic search**: choose an **Embedding model** among those of the instance keys to find pages by meaning in search and let the assistant answer from the whole workspace. The text of every page of the workspaces where AI is on is then sent to the provider of that key to be indexed, and kept up to date; the line below says how many pages are indexed and how many are waiting. Changing the model indexes every page again; **None: no semantic search** removes the index. **Semantic search is on** pauses it without removing the index. For a key added before, use **List the models again** for its embedding models to appear.
+- **Prices**: the **Currency** of costs and of quotas in money, and the price of each model, per million tokens of **Input** and **Output**, or per **Image**. Trameo comes with a list of the providers' public prices, in US dollars, dated: check it, change it with **Save the prices**, complete it with **Add a price**. A price applies to the versions of its model too (`gpt-x` covers `gpt-x-2026-01-01`). With another currency, only the prices you enter apply. **Restore the prices shipped with Trameo** goes back to the list. The cost of each request is counted when it is made: a later change of price does not change it.
 - **Keep the assistant conversations (months)**: 0 keeps them forever.
 - **Instance keys**: the keys you offer to the whole instance.
 - **MCP servers**: click **Add an MCP server**, give a **Name**, the **Address** of its MCP endpoint and, if it asks for one, a **Header** and its **Value** (for example `Authorization` and `Bearer` followed by a token). Trameo connects to it and lists its tools, each marked **Reads only** or **Asks for confirmation**. The value of the header is never shown again.
 
 ![The MCP servers of the instance](images/ai-mcp-servers.png)
+
+![The prices of the models](images/ai-prices.png)
 
 ## Limitations
 
@@ -243,7 +286,7 @@ The settings of the instance are in **Administration** › **AI assistant**:
 - Image models are recognised by their name: a self-hosted model whose name does not say it draws images is not offered for images.
 - Anthropic, Mistral and DeepSeek do not generate images.
 - An answer from a provider larger than 32 MiB (60 MiB for an image) is refused.
-- Quotas count tokens, not money. An image counts only the tokens its provider reports.
+- A request to a model without a price counts in tokens only. An image without a price counts only the tokens its provider reports.
 - Quota periods follow UTC time.
 - Personal keys have no quota.
 - A proposal is lost if you leave the page before accepting it, with all its versions.

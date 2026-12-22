@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Trameo public API",
-    "version": "0.3.6",
+    "version": "0.4.0",
     "description": "The public API of Trameo: workspaces, their tree, pages read and written as\nMarkdown, page properties, database rows, tags, files and search.\n\n**Authentication**: a personal access token, created in the account settings, sent as\n`Authorization: Bearer <token>`. A read-only token can only read. The token acts with the\nrights of its owner, within its workspaces.\n\n**Errors**: a JSON body `{\"detail\": \"...\", \"code\": \"...\"}`; `code` is stable, `detail` is a\nmessage for people. 401: missing or invalid token; 403: not allowed (role, read-only token);\n404: unknown or not visible; 422: invalid input; 429: too many requests, retry after the\n`Retry-After` header.\n\n**Lists** return all their items, except searches, limited by `limit`.\n\n**Writes** are changes to the page made by the token's owner, as in the editor: they show\nin the page history and can be undone there.\n\n**Versions**: within `/api/v1`, these operations keep their paths, parameters and fields;\nnew optional parameters and fields may appear. An operation that must change is first\nmarked deprecated and kept for at least two minor versions."
   },
   "servers": [
@@ -357,7 +357,7 @@
           "pages"
         ],
         "summary": "Write",
-        "description": "Adds Markdown at the end of a page, or replaces its content with it.",
+        "description": "Adds Markdown at the end of a page, or replaces its content with it; with a\n`heading`, the same within the section under that heading.",
         "operationId": "writePageContent",
         "parameters": [
           {
@@ -399,14 +399,7 @@
             "description": "unknown page, or an item without content (folder)"
           },
           "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
+            "description": "the heading is not in the page"
           }
         }
       }
@@ -460,6 +453,217 @@
           },
           "422": {
             "description": "unknown property, or a value that does not fit"
+          }
+        }
+      }
+    },
+    "/api/v1/pages/{page_id}/move": {
+      "post": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Move",
+        "description": "Files a page (or folder, database) last under a folder or page, or at the root.",
+        "operationId": "movePage",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageWrittenOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the role or the token does not allow writing"
+          },
+          "404": {
+            "description": "unknown page"
+          },
+          "422": {
+            "description": "unknown parent, or a parent under the page itself"
+          }
+        }
+      }
+    },
+    "/api/v1/pages/{page_id}/tags": {
+      "post": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Tags",
+        "description": "Adds tags to a page by name (a new name creates the tag) and removes others.",
+        "operationId": "changePageTags",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagsIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageWrittenOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the role or the token does not allow writing"
+          },
+          "404": {
+            "description": "unknown page"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/ai-guidelines": {
+      "get": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Get Guidelines",
+        "description": "The page that tells AI how the workspace is organised: where things go, the format\nof pages, the templates and properties to use. A page in the trash counts as none.",
+        "operationId": "getAiGuidelines",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuidelinesOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "unknown workspace"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/templates": {
+      "get": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "List Templates",
+        "description": "The page templates and the row templates of a workspace, trash excluded: pass their\nid to `createPage` (`template_id`).",
+        "operationId": "listTemplates",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TemplateOut"
+                  },
+                  "title": "Response Listtemplates"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "unknown workspace"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
         }
       }
@@ -1129,6 +1333,19 @@
             "title": "Mode",
             "description": "Added at the end, or in place of the content.",
             "default": "append"
+          },
+          "heading": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heading",
+            "description": "The text of a heading (case ignored): `append` adds at the end of its section, `replace` replaces the section's content and keeps the heading. The section ends at the next heading of the same level or above."
           }
         },
         "type": "object",
@@ -1178,6 +1395,40 @@
         ],
         "title": "DatabaseOut"
       },
+      "GuidelinesOut": {
+        "properties": {
+          "page_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Id",
+            "description": "The page holding the guidelines; null: the workspace has none. Read it with `exportPageMarkdown`."
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "type": "object",
+        "required": [
+          "page_id",
+          "title"
+        ],
+        "title": "GuidelinesOut"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1190,6 +1441,28 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "MoveIn": {
+        "properties": {
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id",
+            "description": "A folder or page of the same workspace; null: the root."
+          }
+        },
+        "type": "object",
+        "required": [
+          "parent_id"
+        ],
+        "title": "MoveIn"
       },
       "OptionOut": {
         "properties": {
@@ -1900,6 +2173,96 @@
         ],
         "title": "TagOut"
       },
+      "TagsIn": {
+        "properties": {
+          "add": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Add",
+            "description": "Tag names; a new name creates the tag."
+          },
+          "remove": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Remove",
+            "description": "Tag names."
+          }
+        },
+        "type": "object",
+        "title": "TagsIn"
+      },
+      "TemplateOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "page",
+              "row"
+            ],
+            "title": "Kind",
+            "description": "A page template, or a row template of a database (`database_id`)."
+          },
+          "database_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Database Id"
+          },
+          "default_for": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Default For",
+            "description": "The folders, pages or database whose new items start from it."
+          },
+          "parent_template_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Template Id",
+            "description": "The template it inherits from."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "kind",
+          "database_id",
+          "default_for",
+          "parent_template_id"
+        ],
+        "title": "TemplateOut"
+      },
       "UserOut": {
         "properties": {
           "id": {
@@ -2005,6 +2368,19 @@
               "viewer"
             ],
             "title": "Role"
+          },
+          "home_page_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home Page Id",
+            "description": "The page Home opens (#99); None: the first page."
           }
         },
         "type": "object",

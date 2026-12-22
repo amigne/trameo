@@ -18,6 +18,7 @@ from uuid import UUID, uuid4
 import httpx
 import pytest
 from fastapi import FastAPI
+from pycrdt import Doc
 from pydantic import ValidationError
 from sqlalchemy import text
 
@@ -61,6 +62,8 @@ from trameo.core.crypto import (
     parse_master_key,
 )
 from trameo.core.network import AddressPolicy, GuardedTransport, client_for, public
+from trameo.documents.tree import NewItem, add_items
+from trameo.workspaces.service import root_doc_id
 
 KEY = "sk-test-0123456789abcd"
 
@@ -542,6 +545,11 @@ async def test_openai_images() -> None:
     await generate_image(endpoint, "dall-e-3", "A tram", "portrait")
     assert seen[1]["size"] == "1024x1792"
     assert seen[1]["response_format"] == "b64_json"
+    # A cover (#650): the widest size of each model.
+    await generate_image(endpoint, "gpt-image-1", "A tram", "cover")
+    assert seen[2]["size"] == "1536x1024"
+    await generate_image(endpoint, "dall-e-3", "A tram", "cover")
+    assert seen[3]["size"] == "1792x1024"
 
 
 async def test_bad_images_are_refused() -> None:
@@ -677,6 +685,11 @@ async def test_gemini_images() -> None:
         await generate_image(endpoint, "gemini-2.5-flash-image", "refuse this", "portrait")
     assert refused.value.reason == "no_image"
     assert seen[2][1]["generationConfig"]["imageConfig"] == {"aspectRatio": "2:3"}
+    # A cover (#650): the widest ratio of each model.
+    await generate_image(endpoint, "imagen-4.0-generate-001", "A tram", "cover")
+    assert seen[3][1]["parameters"]["aspectRatio"] == "16:9"
+    await generate_image(endpoint, "gemini-2.5-flash-image", "A tram", "cover")
+    assert seen[4][1]["generationConfig"]["imageConfig"] == {"aspectRatio": "21:9"}
 
 
 @dataclass
@@ -1636,6 +1649,52 @@ async def test_generate_an_image_into_a_workspace_file(
 
 
 @pytest.mark.db
+async def test_generate_a_cover_shown_before_it_is_stored(
+    client: httpx.AsyncClient, fake: FakeProvider, alice: Account
+) -> None:
+    workspace, (projet, _, _) = await _team(client, alice)
+    fake.image_models = ["gpt-image-1"]
+    await _add(client, alice, label="Images")
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    base = uuid4()
+    root: Doc[Any] = Doc()
+    add_items(root, [NewItem(base, "database", "Tâches")], None)
+    await services.hub.apply_server_update(root_doc_id(UUID(workspace)), root.get_update())
+    await services.projector.flush()
+    status = await client.get(
+        "/api/v1/ai/image",
+        headers=alice.headers,
+        params={"workspace_id": workspace, "page_id": str(base)},
+    )
+    assert status.json()["available"] is True
+
+    for target in (projet, base):
+        events = await _image(
+            client,
+            alice,
+            workspace_id=workspace,
+            page_id=str(target),
+            prompt="Un tram jaune à Lisbonne",
+            shape="cover",
+        )
+        assert [name for name, _ in events] == ["meta", "done"]
+        done = events[-1][1]
+        assert "blocks" not in done
+        cover = done["cover"]
+        assert base64.b64decode(cover["data"]) == png()
+        assert (cover["media_type"], cover["name"]) == ("image/png", "Un tram jaune à Lisbonne.png")
+        # The format is Trameo's, added to the description; the widest size is asked.
+        asked = fake.images[-1]
+        assert asked["prompt"].startswith("Un tram jaune à Lisbonne\n\n")
+        assert "central horizontal band" in asked["prompt"]
+        assert asked["size"] == "1536x1024"
+    # Nothing was stored: the page uploads the image once accepted.
+    assert await services.files.images(UUID(workspace)) == []
+    usage = (await client.get("/api/v1/ai/usage", headers=alice.headers)).json()
+    assert [line["images"] for line in usage] == [2]
+
+
+@pytest.mark.db
 async def test_image_provider_errors_are_reported(
     client: httpx.AsyncClient, fake: FakeProvider, alice: Account
 ) -> None:
@@ -1697,7 +1756,7 @@ async def test_quota_per_person_and_period(
     path = f"/api/v1/ai/keys/{team['id']}"
     quota = {"quota": {"tokens": 50, "period": "day"}}
     patched = await client.patch(path, headers=alice.headers, json=quota)
-    assert patched.json()["quota"] == {"tokens": 50, "period": "day"}
+    assert patched.json()["quota"] == {"tokens": 50, "amount": None, "period": "day"}
     assert (await client.patch(path, headers=editor.headers, json=quota)).json()[
         "code"
     ] == "ai_key_not_found"
@@ -1970,6 +2029,43 @@ def test_a_database_view_needs_its_column() -> None:
             database_of(f"```trameo-database\n{broken}\n```")
 
 
+def test_a_database_proposes_formulas() -> None:
+    from trameo.ai.database import MAX_FORMULA, database_of
+    from trameo.api.v1.ai import _formula_columns
+
+    spec = {
+        "columns": [
+            {"name": "Quantité", "type": "number"},
+            {"name": "Prix", "type": "number"},
+            {"name": "Total", "type": "formula", "formula": 'prop("quantité") * prop("Prix")'},
+            {"name": "TTC", "type": "formula", "formula": 'round(prop("Total") * 1.081, 2)'},
+            {"name": "Inconnue", "type": "formula", "formula": 'prop("Remise") * 2'},
+            {"name": "Mal écrite", "type": "formula", "formula": 'prop("Prix" *'},
+            {"name": "Notion", "type": "formula", "formula": 'prop("Prix").map(x)'},
+            {"name": "A", "type": "formula", "formula": 'prop("B") + 1'},
+            {"name": "B", "type": "formula", "formula": 'prop("A") + 1'},
+            {"name": "Lit A", "type": "formula", "formula": 'prop("A")'},
+            {"name": "Vide", "type": "formula"},
+            {"name": "Longue", "type": "formula", "formula": "1 + " * MAX_FORMULA + "1"},
+        ],
+        "rows": [{"title": "Chaises", "values": {"Quantité": 4, "Prix": 25, "Total": 999}}],
+    }
+    found = database_of(_block(spec), _formula_columns)
+    assert found is not None
+    assert [(c.name, c.type, c.formula) for c in found.columns] == [
+        ("Quantité", "number", None),
+        ("Prix", "number", None),
+        ("Total", "formula", 'prop("quantité") * prop("Prix")'),
+        ("TTC", "formula", 'round(prop("Total") * 1.081, 2)'),
+    ]
+    # A formula has no values: they are computed.
+    assert found.rows[0].values == {"Quantité": 4, "Prix": 25}
+    # Without a way to read formulas, none is kept.
+    plain = database_of(_block(spec))
+    assert plain is not None
+    assert [c.type for c in plain.columns] == ["number", "number"]
+
+
 def test_the_prompts_describe_trameo_databases() -> None:
     from trameo.ai.prompts import Context, write_prompt
 
@@ -2019,6 +2115,7 @@ async def test_a_chat_answer_as_a_database(
         "type": "text",
         "options": [],
         "format": None,
+        "formula": None,
     }
     plain = await client.post(
         "/api/v1/ai/answer-blocks", headers=alice.headers, json={**body, "markdown": "Texte."}
@@ -2073,3 +2170,25 @@ async def test_global_keys_need_an_admin_session(
         f"/api/v1/ai/keys/{key_id}", headers=admin.headers, json={"label": "Renamed"}
     )
     assert renamed.status_code == 200, renamed.text
+
+
+async def test_chat_follows_the_workspace_guidelines(
+    client: httpx.AsyncClient, fake: FakeProvider, alice: Account
+) -> None:
+    """#499: the assistant gets the workspace's AI guidelines page."""
+    workspace, (projet, _, _) = await _team(client, alice)
+    await _add(client, alice, label="Mine")
+    rules = await client.post(
+        f"/api/v1/workspaces/{workspace}/pages",
+        headers=alice.headers,
+        json={"title": "Consignes", "markdown": "Les comptes rendus vont sous **Réunions**."},
+    )
+    await client.put(
+        f"/api/v1/workspaces/{workspace}/ai-guidelines",
+        headers=alice.headers,
+        json={"page_id": rules.json()["id"]},
+    )
+    await _chat(client, alice, workspace_id=workspace, page_id=str(projet), message="Où ?")
+    system = fake.chats[-1]["body"]["messages"][0]["content"]
+    assert "<guidelines>" in system
+    assert "Les comptes rendus vont sous **Réunions**." in system

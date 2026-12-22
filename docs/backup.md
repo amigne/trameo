@@ -33,8 +33,8 @@ In the `.env` file, next to `docker-compose.yml`:
 | `TRAMEO_BACKUP_CRON`             | `30 3 * * *`       | time of the daily backup (cron format, **UTC**)       |
 | `TRAMEO_BACKUP_KEEP`             | `14`               | number of proven backups kept                         |
 | `TRAMEO_BACKUP_MAX_AGE_HOURS`    | `36`               | age beyond which an alert goes out                    |
-| `TRAMEO_BACKUP_KEY`              | —                  | secret key encrypting the backups (section 5)         |
-| `TRAMEO_BACKUP_PUBLIC_KEY`       | —                  | public key encrypting the backups (section 5)         |
+| `TRAMEO_BACKUP_RECIPIENTS`       | —                  | age recipients encrypting the backups (section 5)     |
+| `TRAMEO_BACKUP_IDENTITY`         | —                  | age identity reading the backups back (section 5)     |
 | `TRAMEO_ALERT_WEBHOOK_URL`       | —                  | address receiving the alerts (JSON POST)              |
 | `TRAMEO_ALERT_EMAIL`             | —                  | address receiving the alerts by email                 |
 | `TRAMEO_SMTP_HOST`, `…_PORT`     | —, `587`           | mail server                                           |
@@ -128,29 +128,50 @@ docker volume inspect trameo_backups --format '{{ .Mountpoint }}'
 
 ## 5. Encrypting the backups
 
-Without a setting, backups are written in clear: whoever reads their copy reads all the content of the instance. With a key, the database and the attached files are encrypted (AES-256-GCM) before they are written into the `backups` volume. This key is separate from `TRAMEO_SECRETS_KEY`.
+Without a setting, backups are written in clear: whoever reads their copy reads all the content of the instance. With recipients, the database and the attached files are encrypted with [age](https://age-encryption.org) before they are written into the `backups` volume, with **post-quantum** keys. This key is separate from `TRAMEO_SECRETS_KEY`.
 
-Two ways, to choose from:
+An age key has two parts:
 
-- **a secret key** (`TRAMEO_BACKUP_KEY`): the server encrypts and can read its backups back. Proof and restore work as without encryption. The copy off the machine is protected, not the server itself.
-- **a public key** (`TRAMEO_BACKUP_PUBLIC_KEY`): the server encrypts but **cannot read** its backups back. The private key is kept elsewhere (password manager, safe) and given to the server only to restore. Someone who takes the server does not read the backups already made.
+- the **recipient** (`age1pq1…`, in `TRAMEO_BACKUP_RECIPIENTS`): it encrypts. Several recipients can be given, separated by commas: each of their identities opens the backups;
+- the **identity** (`AGE-SECRET-KEY-PQ-1…`, in `TRAMEO_BACKUP_IDENTITY`): it decrypts. Without it, the server encrypts but **cannot read** its backups back: someone who takes the server does not read the backups already made. Keep it elsewhere (password manager, safe) and give it to the server only to restore; or set it in `.env` so that the proof can restore older backups again, if the server may read its backups.
 
-Creating the keys:
+Creating a key:
 
 ```bash
 docker compose run --rm --no-deps worker trameo backup keys
 ```
 
-prints a public key (`TRAMEO_BACKUP_PUBLIC_KEY=…`) and its private key (`TRAMEO_BACKUP_PRIVATE_KEY=…`). With `--secret`, a secret key (`TRAMEO_BACKUP_KEY=…`). Put the secret key or the public key in `.env` (only one of them), then `docker compose up -d`. The worker refuses to start if a key is copied wrongly.
+prints a recipient (`TRAMEO_BACKUP_RECIPIENTS=…`) and its identity (`TRAMEO_BACKUP_IDENTITY=…`). Put the recipient in `.env`, then `docker compose up -d`. Only post-quantum recipients are accepted (`age1pq1…`, or `age1tagpq1…` for a hardware key). The worker refuses to start if a key is copied wrongly, or if the identity is not one of the recipients.
 
-> **Losing the key loses the backups encrypted with it.** Keep the secret key, or the private key, **away from the server and from the copy of the backups**, in at least two places. Nobody can read a backup back without it.
+> **Losing the identity loses the backups encrypted for it.** Keep it **away from the server and from the copy of the backups**, in at least two places. Nobody can read a backup back without it.
 
 What changes:
 
-- while it is made and proven, the database is written in clear in the folder of the backup; it is encrypted, then the clear copy is removed, as soon as the proof ends. Attached files are encrypted as they are copied;
-- the proof of a new backup always restores the database into a throwaway database, with either key. The "sealing" check says the database was encrypted;
-- `trameo backup verify` on an older backup decrypts and restores with the secret key. With the public key only, it checks the digest of the encrypted file and the presence of the attached files, but does not restore: give the private key for a full proof;
-- backups made before the key stay in clear until they are removed. Changing the key: new backups copy the attached files again with the new key; older ones need the older key to be read back.
+- while it is made and proven, the database is written in clear in the folder of the backup; it is encrypted (`db.dump.age`), then the clear copy is removed, as soon as the proof ends. Attached files are encrypted as they are copied;
+- the proof of a new backup always restores the database into a throwaway database, with or without the identity. The "sealing" check says the database was encrypted;
+- `trameo backup verify` on an older backup decrypts and restores it with the identity. Without it, it checks the digest of the encrypted file and the presence of the attached files, but does not restore: give the identity for a full proof;
+- backups made before the recipients stay in clear until they are removed. Changing the recipients: new backups copy the attached files again for the new recipients; older ones need their own identity to be read back.
+
+### Opening a backup without Trameo
+
+Each encrypted file is a standard age file: [age](https://age-encryption.org) 1.3 or later opens it on any machine. With the identity in `key.txt`:
+
+```bash
+age -d -i key.txt db.dump.age > db.dump
+```
+
+```bash
+pg_restore --no-owner --dbname=trameo db.dump
+```
+
+An attached file `blobs/sha256/ab/cd/<digest>.<key id>` opens the same way; its name without the key id is the SHA-256 digest of its content.
+
+### Keys of the former format
+
+Before 0.4.0, backups were encrypted with `TRAMEO_BACKUP_KEY` (secret key), or `TRAMEO_BACKUP_PUBLIC_KEY` and `TRAMEO_BACKUP_PRIVATE_KEY`. These keys are deprecated:
+
+- set `TRAMEO_BACKUP_RECIPIENTS`, and keep the former keys: new backups are encrypted with age, and the former keys only read back the older backups, until the retention removes them. Then remove them from `.env`;
+- alone, the former keys still encrypt new backups, with a warning in the worker's log, until 0.6.0. Backups in the former format can be read back until 1.0.0.
 
 ## 6. Restoring
 
@@ -174,13 +195,13 @@ A restore **replaces the whole database** of the instance with the backup's, and
    docker compose run --rm --no-deps worker trameo backup restore 2026-12-01T033000Z --yes
    ```
 
-   A backup encrypted with the public key needs the private key, given for this command only:
+   An encrypted backup needs the identity, given for this command only:
 
    ```bash
-   docker compose run --rm --no-deps -e TRAMEO_BACKUP_PRIVATE_KEY worker trameo backup restore 2026-12-01T033000Z --yes
+   docker compose run --rm --no-deps -e TRAMEO_BACKUP_IDENTITY worker trameo backup restore 2026-12-01T033000Z --yes
    ```
 
-   `-e TRAMEO_BACKUP_PRIVATE_KEY` takes the variable from the terminal (for example `read -rs TRAMEO_BACKUP_PRIVATE_KEY && export TRAMEO_BACKUP_PRIVATE_KEY` first): it is not written in `.env`.
+   `-e TRAMEO_BACKUP_IDENTITY` takes the variable from the terminal (for example `read -rs TRAMEO_BACKUP_IDENTITY && export TRAMEO_BACKUP_IDENTITY` first): it is not written in `.env`. A backup in the former format needs `TRAMEO_BACKUP_PRIVATE_KEY` the same way, or `TRAMEO_BACKUP_KEY` in `.env`.
 
 4. Start again. The API migrates the database if the backup comes from an older version of Trameo:
 
@@ -201,7 +222,7 @@ Nothing is merged automatically: the restored state wins. A tab left open, an ol
 
 ### On a new machine
 
-1. Install Trameo as usual (`.env` with the **same** `POSTGRES_PASSWORD` or a new one, it does not matter), without starting it. For encrypted backups, set the same `TRAMEO_BACKUP_KEY` again, or the same `TRAMEO_BACKUP_PUBLIC_KEY` and the private key for the restore.
+1. Install Trameo as usual (`.env` with the **same** `POSTGRES_PASSWORD` or a new one, it does not matter), without starting it. For encrypted backups, set the same `TRAMEO_BACKUP_RECIPIENTS` again, and give the identity to the restore (section 6, step 3).
 2. Copy the backups back into the `backups` volume (for example with `restic restore` or `rsync` into the path given by `docker volume inspect`).
 3. Start only the database, then restore and start everything:
 
@@ -232,6 +253,7 @@ The automatic proof restores each backup, but not on a new machine. At least onc
 | `… attached file(s) missing from the instance` | the `files` volume lost files: restore them from an earlier backup                                                                                       |
 | `attached files: … damaged` (proof)            | the backups disk damaged a file: it is removed, and the next backup copies it again from the instance (run **Back up now**); check the state of the disk |
 | `a backup is already running`                  | wait for the end; a lock older than 6 hours is ignored (worker stopped during a backup)                                                                  |
-| `sealed with the key … this instance …`        | the backup was encrypted with another key than the one set: set the former key again to read it back                                                     |
-| `… give the private key`                       | backup encrypted with the public key: give `TRAMEO_BACKUP_PRIVATE_KEY` to the restore command                                                            |
+| `sealed with the key … this instance …`        | the backup was encrypted for other recipients or with a former key: set them again to read it back                                                       |
+| `… is needed: TRAMEO_BACKUP_IDENTITY …`        | encrypted backup: give `TRAMEO_BACKUP_IDENTITY` (or `TRAMEO_BACKUP_PRIVATE_KEY` for the former format) to the restore command                            |
+| `TRAMEO_BACKUP_RECIPIENTS: only post-quantum…` | a classic age recipient (`age1…`): create a post-quantum key with `trameo backup keys`                                                                   |
 | **Backup late**                                | the worker is not running, or the backups fail: `docker compose ps`, then `docker compose logs worker`                                                   |

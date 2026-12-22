@@ -2,10 +2,19 @@ import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { commentsDocId } from "./comments.ts";
 import { createColumn, createDatabase, createRow } from "./database.ts";
-import { emptyCandidate, emptyContent, emptyDocument } from "./empty-items.ts";
-import { createFolder, createPage, setIcon, trashPage } from "./ops.ts";
+import {
+  clearErasure,
+  emptyCandidate,
+  emptyContent,
+  emptyDocument,
+  erasureOf,
+  markErasure,
+  pendingErasures,
+} from "./empty-items.ts";
+import { createFolder, createPage, restorePage, setIcon, trashPage } from "./ops.ts";
 import { setPropertyValue } from "./properties.ts";
 import { pagesOf } from "./schema.ts";
+import { readTree } from "./tree.ts";
 
 describe("empty items (#435)", () => {
   it("asks for the content and the comments of an untitled bare page", () => {
@@ -83,5 +92,53 @@ describe("empty items (#435)", () => {
     const id = createPage(root, {});
     root.transact(() => (pagesOf(root).get(id) as Y.Map<unknown>).set("future", 1));
     expect(emptyCandidate(root, id)).toBeNull();
+  });
+});
+
+describe("erases recorded on the item (#460)", () => {
+  function deleted(root: Y.Doc, at: number) {
+    const id = createPage(root, {});
+    trashPage(root, id, at - 15_000);
+    markErasure(root, id, at);
+    return id;
+  }
+
+  it("lists the marked items of the trash, hidden from it", () => {
+    const root = new Y.Doc();
+    const id = deleted(root, 1_000);
+    const kept = createPage(root, {});
+    trashPage(root, kept);
+    expect(pendingErasures(root)).toEqual([{ id, eraseAt: 1_000 }]);
+    expect(readTree(root).get(id)?.erasing).toBe(true);
+    expect(readTree(root).get(kept)?.erasing).toBe(false);
+    // The mark does not make the item look written.
+    expect(emptyCandidate(root, id)).not.toBeNull();
+  });
+
+  it("drops the mark when the item is restored or deleted anew", () => {
+    const root = new Y.Doc();
+    const restored = deleted(root, 1_000);
+    restorePage(root, restored);
+    expect(erasureOf(root, restored)).toBeNull();
+    const again = deleted(root, 1_000);
+    trashPage(root, again, 5_000);
+    expect(erasureOf(root, again)).toBeNull();
+    expect(pendingErasures(root)).toEqual([]);
+  });
+
+  it("drops the mark of an item found not empty", () => {
+    const root = new Y.Doc();
+    const id = deleted(root, 1_000);
+    clearErasure(root, id);
+    expect(pendingErasures(root)).toEqual([]);
+    expect(readTree(root).get(id)?.erasing).toBe(false);
+  });
+
+  it("is seen by another device", () => {
+    const here = new Y.Doc();
+    const there = new Y.Doc();
+    here.on("update", (update: Uint8Array) => Y.applyUpdate(there, update));
+    const id = deleted(here, 1_000);
+    expect(pendingErasures(there)).toEqual([{ id, eraseAt: 1_000 }]);
   });
 });

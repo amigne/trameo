@@ -1,5 +1,6 @@
 """Writing pages through the API (#213): create a page from Markdown, write a page's
-content, set its properties. Each write is a change to the page's documents, made for the
+content (whole, or a section under a heading, #499), set its properties, move it, change
+its tags (#499). Each write is a change to the page's documents, made for the
 account (its token's owner), as in the editor: it shows in the page history."""
 
 from __future__ import annotations
@@ -18,12 +19,17 @@ from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, ServicesDep
 from trameo.api.v1.pages import page_access
 from trameo.api.v1.workspaces import require
+from trameo.core.token_scope import for_model
 from trameo.documents.automation_ops import (
     OperationError,
+    change_tags,
     create_page,
     insert_blocks,
+    move_page,
     replace_content,
+    replace_section,
     set_values,
+    template_chain,
     write_content,
 )
 from trameo.documents.models import Page
@@ -84,6 +90,28 @@ class ContentIn(BaseModel):
     mode: Literal["append", "replace"] = Field(
         default="append", description="Added at the end, or in place of the content."
     )
+    heading: str | None = Field(
+        default=None,
+        max_length=500,
+        description=(
+            "The text of a heading (case ignored): `append` adds at the end of its section, "
+            "`replace` replaces the section's content and keeps the heading. The section "
+            "ends at the next heading of the same level or above."
+        ),
+    )
+
+
+class MoveIn(BaseModel):
+    parent_id: UUID | None = Field(
+        description="A folder or page of the same workspace; null: the root."
+    )
+
+
+class TagsIn(BaseModel):
+    add: list[str] = Field(
+        default_factory=list, max_length=50, description="Tag names; a new name creates the tag."
+    )
+    remove: list[str] = Field(default_factory=list, max_length=50, description="Tag names.")
 
 
 class PropertiesIn(BaseModel):
@@ -109,6 +137,9 @@ def _refused(exc: Exception) -> ApiError:
 
 async def _blocks(services: Services, workspace_id: UUID, markdown: str) -> list[dict[str, Any]]:
     pages = await services.documents.list_pages(workspace_id)
+    if for_model():
+        # A model links only to the pages it may read (#715).
+        pages = [p for p in pages if p.ai_access == "all"]
     outcome = convert(markdown, _Titles(pages), Options(origin="api"))
     return [dict(block) for block in outcome.doc.get("content", [])]
 
@@ -174,6 +205,16 @@ async def create(
                 raise _refused(OperationError("The parent or template is not in the workspace."))
     root_id = root_doc_id(workspace_id)
     root = await _copy(services, root_id)
+    if for_model() and body.template_id is not None:
+        # The template and those it inherits from (#432): a model reads them all (#712).
+        for template in template_chain(root, body.template_id):
+            found = await services.documents.get_page(template)
+            if found is None or found.ai_access != "all":
+                raise ApiError(
+                    status.HTTP_403_FORBIDDEN,
+                    "ai_access_restricted",
+                    "AI may not read a template this one inherits from",
+                )
     try:
         page_id, title, update = create_page(
             root,
@@ -214,23 +255,33 @@ async def create(
     responses={
         403: {"description": "the role or the token does not allow writing"},
         404: {"description": "unknown page, or an item without content (folder)"},
+        422: {"description": "the heading is not in the page"},
     },
 )
 async def write(
     page_id: UUID, body: ContentIn, services: ServicesDep, user: CurrentUser
 ) -> PageWrittenOut:
-    """Adds Markdown at the end of a page, or replaces its content with it."""
+    """Adds Markdown at the end of a page, or replaces its content with it; with a
+    `heading`, the same within the section under that heading."""
     page, _ = await page_access(services, user, page_id, "write")
     if page.kind != "page":
         raise ApiError(404, "not_a_page", "This item is not a page")
     blocks = await _blocks(services, page.workspace_id, body.markdown)
     doc = await _copy(services, str(page_id))
+    heading = (body.heading or "").strip()
     try:
-        update = (
-            replace_content(doc, blocks)
-            if body.mode == "replace"
-            else insert_blocks(doc, blocks, "end", "")
-        )
+        if heading:
+            update = (
+                replace_section(doc, heading, blocks)
+                if body.mode == "replace"
+                else insert_blocks(doc, blocks, "heading", heading)
+            )
+        else:
+            update = (
+                replace_content(doc, blocks)
+                if body.mode == "replace"
+                else insert_blocks(doc, blocks, "end", "")
+            )
     except OperationError as exc:
         raise _refused(exc) from exc
     if update is not None:
@@ -253,4 +304,61 @@ async def set_properties(
     """Sets property values of a page or a database row, by property name or id."""
     page, _ = await page_access(services, user, page_id, "write")
     await _set_properties(services, user, page.workspace_id, page_id, body.values)
+    return PageWrittenOut(id=page_id)
+
+
+@router.post(
+    "/pages/{page_id}/move",
+    operation_id="movePage",
+    responses={
+        403: {"description": "the role or the token does not allow writing"},
+        404: {"description": "unknown page"},
+        422: {"description": "unknown parent, or a parent under the page itself"},
+    },
+)
+async def move(
+    page_id: UUID, body: MoveIn, services: ServicesDep, user: CurrentUser
+) -> PageWrittenOut:
+    """Files a page (or folder, database) last under a folder or page, or at the root."""
+    page, _ = await page_access(services, user, page_id, "write")
+    if body.parent_id is not None:
+        parent = await services.documents.get_page(body.parent_id)
+        if parent is None or parent.workspace_id != page.workspace_id or parent.in_trash:
+            raise _refused(OperationError("The parent is not in the workspace."))
+        if parent.kind == "database":
+            raise _refused(OperationError("A database holds rows, not pages."))
+    root_id = root_doc_id(page.workspace_id)
+    root = await _copy(services, root_id)
+    try:
+        update = move_page(root, page_id, body.parent_id)
+    except OperationError as exc:
+        raise _refused(exc) from exc
+    if update is not None:
+        await services.hub.apply_server_update(root_id, update, user)
+        await services.projector.flush()
+    return PageWrittenOut(id=page_id)
+
+
+@router.post(
+    "/pages/{page_id}/tags",
+    operation_id="changePageTags",
+    responses={
+        403: {"description": "the role or the token does not allow writing"},
+        404: {"description": "unknown page"},
+    },
+)
+async def tags(
+    page_id: UUID, body: TagsIn, services: ServicesDep, user: CurrentUser
+) -> PageWrittenOut:
+    """Adds tags to a page by name (a new name creates the tag) and removes others."""
+    page, _ = await page_access(services, user, page_id, "write")
+    root_id = root_doc_id(page.workspace_id)
+    root = await _copy(services, root_id)
+    try:
+        update = change_tags(root, page_id, body.add, body.remove, user.user.id)
+    except OperationError as exc:
+        raise _refused(exc) from exc
+    if update is not None:
+        await services.hub.apply_server_update(root_id, update, user)
+        await services.projector.flush()
     return PageWrittenOut(id=page_id)

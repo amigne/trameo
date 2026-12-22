@@ -1,6 +1,6 @@
 # ADR 0047 — Encryption of backups at rest
 
-- **Status**: accepted
+- **Status**: accepted; its format is superseded by [ADR 0058](0058-backups-sealed-with-age.md) (age, post-quantum recipients), kept to read the backups it sealed
 - **Date**: 2026-12-13
 - Implements [amigne/trameo#295](https://github.com/amigne/trameo/issues/295). Extends the backups of [ADR 0012](0012-backups.md); separate from the master key of the stored secrets ([ADR 0032](0032-ai-providers.md)).
 

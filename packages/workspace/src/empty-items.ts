@@ -3,6 +3,10 @@
  * for good instead of filling the trash. What the root document tells is read here; the
  * documents of the item (content, comments, database) are read by the caller, loaded and
  * synced, through the other helpers. Anything unknown counts as not empty.
+ *
+ * The erase is recorded on the item (`eraseAt`, #460), so that it is completed even when the
+ * device that deleted it is closed or offline before the end of the Undo time: any device
+ * that may write completes it later, once it has read the item again.
  */
 import * as Y from "yjs";
 import { commentsDocId } from "./comments.ts";
@@ -18,11 +22,48 @@ const NEUTRAL_KEYS = new Set([
   "order",
   "title",
   "trashedAt",
+  "eraseAt",
   "createdAt",
   "createdBy",
   "editedAt",
   "editedBy",
 ]);
+
+/** How long Undo is offered before an empty item is erased. */
+export const ERASE_AFTER = 15_000;
+
+const ERASE_AT = "eraseAt";
+
+/** Marks an item (in the trash) to be erased from `at` (ms), unless it is restored. */
+export function markErasure(root: Y.Doc, id: string, at: number): void {
+  const entry = pagesOf(root).get(id);
+  if (entry instanceof Y.Map) entry.set(ERASE_AT, at);
+}
+
+/** When an item is to be erased, or null if it is not marked. */
+export function erasureOf(root: Y.Doc, id: string): number | null {
+  const entry = pagesOf(root).get(id);
+  if (!(entry instanceof Y.Map)) return null;
+  const at = entry.get(ERASE_AT);
+  return typeof at === "number" && Number.isFinite(at) ? at : null;
+}
+
+/** The item is not to be erased any more: found not empty, restored, or deleted anew. */
+export function clearErasure(root: Y.Doc, id: string): void {
+  const entry = pagesOf(root).get(id);
+  if (entry instanceof Y.Map && entry.has(ERASE_AT)) entry.delete(ERASE_AT);
+}
+
+/** Items of the trash marked to be erased, with their time. */
+export function pendingErasures(root: Y.Doc): { id: string; eraseAt: number }[] {
+  const pending: { id: string; eraseAt: number }[] = [];
+  pagesOf(root).forEach((entry, id) => {
+    if (!(entry instanceof Y.Map) || typeof entry.get("trashedAt") !== "number") return;
+    const at = erasureOf(root, id);
+    if (at !== null) pending.push({ id, eraseAt: at });
+  });
+  return pending;
+}
 
 /** What remains to be read before an item can be called empty. */
 export interface EmptyCheck {

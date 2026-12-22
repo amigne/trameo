@@ -98,7 +98,9 @@ async def call_hook(secret: str, request: Request, services: ServicesDep) -> Hoo
     elif check == "token":
         token = bearer_token(request)
         user = await services.tokens.resolve(token, known_ip(request)) if token else None
-        if user is None or (user.token is not None and user.token.read_only):
+        if user is None or (
+            user.token is not None and (user.token.read_only or user.token.connector)
+        ):
             raise _refused()
         # A token limited to some workspaces reaches only their automations (#361).
         scope = user.token.workspaces if user.token is not None else None

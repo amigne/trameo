@@ -1,0 +1,170 @@
+"""AI access per folder or page (#112): off, local models only, or every model; the most
+restrictive of a page and its ancestors applies, and nothing excluded is sent."""
+
+from typing import Any
+from uuid import UUID, uuid4
+
+import httpx
+import pytest
+from pycrdt import Doc, Map, Text
+
+from tests.conftest import Account
+from tests.test_ai import FakeProvider, _add, _chat, _team, fake  # noqa: F401
+from trameo.core.network import local_url
+from trameo.documents.tree import PAGES, ai_levels, effective_parents, read_tree
+from trameo.workspaces import root_doc_id
+
+
+def test_levels_are_inherited_and_only_tightened() -> None:
+    doc: Doc[Any] = Doc()
+    ids = {name: uuid4() for name in ("folder", "child", "grandchild", "open", "loose")}
+    with doc.transaction():
+        pages = doc.get(PAGES, type=Map)
+        pages[str(ids["folder"])] = Map({"title": Text("F"), "aiAccess": "local"})
+        pages[str(ids["child"])] = Map({"title": Text("C"), "parent": str(ids["folder"])})
+        pages[str(ids["grandchild"])] = Map(
+            {"title": Text("G"), "parent": str(ids["child"]), "aiAccess": "off"}
+        )
+        # A subpage cannot loosen what its folder restricts.
+        pages[str(ids["loose"])] = Map(
+            {"title": Text("L"), "parent": str(ids["folder"]), "aiAccess": "all"}
+        )
+        pages[str(ids["open"])] = Map({"title": Text("O"), "aiAccess": "bogus"})
+    nodes = read_tree(doc)
+    levels = ai_levels(nodes, effective_parents(nodes))
+    assert levels[ids["folder"]] == "local"
+    assert levels[ids["child"]] == "local"
+    assert levels[ids["grandchild"]] == "off"
+    assert levels[ids["loose"]] == "local"
+    assert levels[ids["open"]] == "all"
+
+
+async def test_local_url() -> None:
+    assert await local_url("http://127.0.0.1:11434/v1")
+    assert await local_url("http://localhost:11434")
+    assert await local_url("http://192.168.1.20/v1")
+    assert not await local_url("https://8.8.8.8/v1")
+    assert not await local_url(None)
+    assert not await local_url("https://does-not-resolve.invalid/v1")
+
+
+async def _restrict(client: httpx.AsyncClient, workspace: str, page: UUID, level: str) -> None:
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    doc_id = root_doc_id(UUID(workspace))
+    source = await services.load_doc(doc_id)
+    doc: Doc[Any] = Doc()
+    doc.apply_update(source.get_update())
+    before = doc.get_state()
+    with doc.transaction():
+        doc.get(PAGES, type=Map)[str(page)]["aiAccess"] = level
+    await services.hub.apply_server_update(doc_id, doc.get_update(before), None)
+    await services.projector.flush()
+
+
+async def _status(client: httpx.AsyncClient, user: Account, workspace: str, page: UUID) -> Any:
+    response = await client.get(
+        "/api/v1/ai/chat",
+        headers=user.headers,
+        params={"workspace_id": workspace, "page_id": str(page)},
+    )
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+pytestmark = pytest.mark.db
+
+
+async def test_off_and_excluded_subpages(
+    client: httpx.AsyncClient,
+    fake: FakeProvider,  # noqa: F811
+    alice: Account,
+) -> None:
+    workspace, (projet, tache, autre) = await _team(client, alice)
+    await _add(client, alice, label="Mine")
+
+    # A subpage turned off: never sent with its parent.
+    await _restrict(client, workspace, tache, "off")
+    status = await _status(client, alice, workspace, projet)
+    assert [p["title"] for p in status["pages"]] == ["Projet"]
+    await _chat(client, alice, workspace_id=workspace, page_id=str(projet), message="Budget ?")
+    system = fake.chats[-1]["body"]["messages"][0]["content"]
+    assert "42" in system
+    assert "Une tâche secrète" not in system
+
+    # In the page itself: no AI at all.
+    status = await _status(client, alice, workspace, tache)
+    assert status["available"] is False
+    assert status["reason"] == "page_disabled"
+    refused = await client.post(
+        "/api/v1/ai/chat",
+        headers=alice.headers,
+        json={"workspace_id": workspace, "page_id": str(tache), "message": "?"},
+    )
+    assert refused.status_code == 409
+    assert refused.json()["code"] == "ai_page_disabled"
+    write = await client.get(
+        "/api/v1/ai/write",
+        headers=alice.headers,
+        params={"workspace_id": workspace, "page_id": str(tache)},
+    )
+    assert write.json()["reason"] == "page_disabled"
+    edit = await client.get(
+        "/api/v1/ai/edit",
+        headers=alice.headers,
+        params={"workspace_id": workspace, "page_id": str(tache)},
+    )
+    assert edit.json()["reason"] == "page_disabled"
+    assert (await _status(client, alice, workspace, autre))["available"] is True
+
+
+async def test_local_models_only(
+    client: httpx.AsyncClient,
+    fake: FakeProvider,  # noqa: F811
+    alice: Account,
+    admin: Account,
+) -> None:
+    workspace, (projet, tache, _) = await _team(client, alice)
+    online = await _add(client, alice, label="Online")
+    assert online.status_code == 201, online.text
+    await _restrict(client, workspace, projet, "local")
+
+    # Inherited by the subpage; an online key is not offered.
+    status = await _status(client, alice, workspace, tache)
+    assert status["reason"] == "no_local_key"
+    local = await _add(
+        client,
+        admin,
+        level="global",
+        provider="custom",
+        base_url="http://127.0.0.1:11434/v1",
+        secret=None,
+        label="Local",
+    )
+    assert local.status_code == 201, local.text
+    status = await _status(client, alice, workspace, tache)
+    assert status["available"] is True
+    assert [k["label"] for k in status["keys"]] == ["Local"]
+    refused = await client.post(
+        "/api/v1/ai/chat",
+        headers=alice.headers,
+        json={
+            "workspace_id": workspace,
+            "page_id": str(projet),
+            "message": "?",
+            "key_id": online.json()["id"],
+        },
+    )
+    assert refused.status_code == 404
+    await _chat(client, alice, workspace_id=workspace, page_id=str(projet), message="Budget ?")
+    assert fake.chats[-1]["url"].startswith("http://127.0.0.1:11434/v1")
+    assert "42" in fake.chats[-1]["body"]["messages"][0]["content"]
+
+    # Elsewhere, an online key does not read the restricted pages.
+    await _chat(
+        client,
+        alice,
+        workspace_id=workspace,
+        message="Budget ?",
+        key_id=online.json()["id"],
+    )
+    assert "42" not in fake.chats[-1]["body"]["messages"][0]["content"]

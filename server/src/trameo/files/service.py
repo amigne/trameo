@@ -88,6 +88,10 @@ def clean_media_type(value: str | None) -> str:
     return media if _MEDIA_TYPE.match(media) else "application/octet-stream"
 
 
+# Images a page can show as its cover (#29): no SVG, which may carry scripts.
+RASTER_IMAGES = frozenset({"image/png", "image/jpeg", "image/gif", "image/webp", "image/avif"})
+
+
 def is_inline(media_type: str) -> bool:
     return media_type in INLINE_TYPES or media_type.startswith(INLINE_PREFIXES)
 
@@ -275,6 +279,37 @@ class FileService:
         async with self._engine.connect() as conn:
             rows = await conn.execute(select(Attachment).where(Attachment.id.in_(list(ids))))
             return {row.id: _info(row) for row in rows}
+
+    async def images(
+        self, workspace_id: UUID, query: str = "", offset: int = 0, limit: int = 40
+    ) -> list[AttachmentInfo]:
+        """The images of a workspace that its pages use (content, covers, icons, file
+        properties), most recent first, by name (#29). Raster images only."""
+        cited = (
+            select(AttachmentRef.attachment_id)
+            .where(
+                AttachmentRef.attachment_id == Attachment.id,
+                AttachmentRef.workspace_id == workspace_id,
+            )
+            .exists()
+        )
+        statement = select(Attachment).where(
+            Attachment.workspace_id == workspace_id,
+            Attachment.media_type.in_(sorted(RASTER_IMAGES)),
+            Attachment.released_at.is_(None),
+            cited,
+        )
+        words = query.strip()
+        if words:
+            escaped = words.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            statement = statement.where(Attachment.name.ilike(f"%{escaped}%", escape="\\"))
+        statement = (
+            statement.order_by(Attachment.created_at.desc(), Attachment.id.desc())
+            .offset(max(0, offset))
+            .limit(max(1, min(limit, 100)))
+        )
+        async with self._engine.connect() as conn:
+            return [_info(row) for row in await conn.execute(statement)]
 
     async def used_by(self, user_ids: Collection[UUID]) -> dict[UUID, int]:
         """Bytes of the attached files each account added (#290), those of every

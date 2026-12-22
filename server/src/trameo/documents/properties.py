@@ -1002,7 +1002,7 @@ def write_database(
 
 
 # Mirror of `VIEW_TYPES` in `packages/workspace/src/views.ts`.
-VIEW_TYPES = ("table", "list", "board", "gallery", "calendar", "record")
+VIEW_TYPES = ("table", "list", "board", "gallery", "calendar", "record", "chart")
 # Mirror of `FILTER_OPS` in `packages/workspace/src/views.ts`.
 FILTER_OPS = (
     "contains",

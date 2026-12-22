@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Trameo",
-    "version": "0.3.6"
+    "version": "0.4.0"
   },
   "paths": {
     "/healthz": {
@@ -1345,6 +1345,56 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspace_id}/home": {
+      "put": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Set Home",
+        "description": "Chooses the page Home opens in a workspace (#99), or clears it (owners).",
+        "operationId": "setWorkspaceHome",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HomeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "only the workspace's owners choose it"
+          },
+          "422": {
+            "description": "not a page, folder or database of the workspace"
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/members/{user_id}": {
       "patch": {
         "tags": [
@@ -1449,6 +1499,69 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/members/{user_id}/automations": {
+      "put": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Set Member Automations",
+        "description": "Grants or revokes \"Manage automations\" (#211, owners): an editor holding it creates\nand manages their own automations of the workspace. Revoked, their automations are\nsuspended until someone who manages them becomes their author.",
+        "operationId": "setMemberAutomations",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutomationsGrantIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "only the workspace's owners grant it"
+          },
+          "404": {
+            "description": "not a member"
+          },
+          "422": {
+            "description": "the member is not an editor"
           }
         }
       }
@@ -2085,13 +2198,260 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspace_id}/cleanup": {
+      "get": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Get Cleanup",
+        "description": "What may clutter the workspace (members who can write): suspected duplicates (same\ntitle), dead links, orphan pages; items dismissed are left out.",
+        "operationId": "getCleanup",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CleanupOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/cleanup/dismiss": {
+      "post": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Dismiss",
+        "description": "An item is not clutter: it is no longer listed, for every member.",
+        "operationId": "dismissCleanupItem",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Restore Dismissed",
+        "description": "Lists again every dismissed item.",
+        "operationId": "restoreCleanupItems",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pages/{page_id}/merge": {
+      "post": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Merge",
+        "description": "Merges `page_id` of the body into this page: its content is added at the end of this\none, the links to it lead here, its subpages come here, and it goes to the trash.",
+        "operationId": "mergePages",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "unknown page"
+          },
+          "409": {
+            "description": "a locked page"
+          },
+          "422": {
+            "description": "not two pages of the workspace outside the trash"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/tasks": {
+      "get": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "List Open Tasks",
+        "description": "Open tasks (neither checked nor cancelled) of the workspace's pages, those changed\nlast first; trash and templates are left out.",
+        "operationId": "listOpenTasks",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "page_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the pages under this one.",
+              "title": "Page Id"
+            },
+            "description": "Only the pages under this one."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 10,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenTasksOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/pages/{page_id}/content": {
       "post": {
         "tags": [
           "pages"
         ],
         "summary": "Write",
-        "description": "Adds Markdown at the end of a page, or replaces its content with it.",
+        "description": "Adds Markdown at the end of a page, or replaces its content with it; with a\n`heading`, the same within the section under that heading.",
         "operationId": "writePageContent",
         "parameters": [
           {
@@ -2133,14 +2493,7 @@
             "description": "unknown page, or an item without content (folder)"
           },
           "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
+            "description": "the heading is not in the page"
           }
         }
       }
@@ -2194,6 +2547,566 @@
           },
           "422": {
             "description": "unknown property, or a value that does not fit"
+          }
+        }
+      }
+    },
+    "/api/v1/pages/{page_id}/move": {
+      "post": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Move",
+        "description": "Files a page (or folder, database) last under a folder or page, or at the root.",
+        "operationId": "movePage",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageWrittenOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the role or the token does not allow writing"
+          },
+          "404": {
+            "description": "unknown page"
+          },
+          "422": {
+            "description": "unknown parent, or a parent under the page itself"
+          }
+        }
+      }
+    },
+    "/api/v1/pages/{page_id}/tags": {
+      "post": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Tags",
+        "description": "Adds tags to a page by name (a new name creates the tag) and removes others.",
+        "operationId": "changePageTags",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagsIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageWrittenOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the role or the token does not allow writing"
+          },
+          "404": {
+            "description": "unknown page"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/ai-guidelines": {
+      "get": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Get Guidelines",
+        "description": "The page that tells AI how the workspace is organised: where things go, the format\nof pages, the templates and properties to use. A page in the trash counts as none.",
+        "operationId": "getAiGuidelines",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuidelinesOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "unknown workspace"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Set Guidelines",
+        "description": "Chooses (or clears) the AI guidelines page of a workspace (owners).",
+        "operationId": "setAiGuidelines",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuidelinesIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuidelinesOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "only the workspace's owners choose it"
+          },
+          "422": {
+            "description": "not a page of the workspace"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/templates": {
+      "get": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "List Templates",
+        "description": "The page templates and the row templates of a workspace, trash excluded: pass their\nid to `createPage` (`template_id`).",
+        "operationId": "listTemplates",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TemplateOut"
+                  },
+                  "title": "Response Listtemplates"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "unknown workspace"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/oauth/authorization": {
+      "get": {
+        "tags": [
+          "oauth"
+        ],
+        "summary": "Get Authorization",
+        "description": "What an application asks, for the consent page.",
+        "operationId": "getOAuthAuthorization",
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Client Id"
+            }
+          },
+          {
+            "name": "redirect_uri",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Redirect Uri"
+            }
+          },
+          {
+            "name": "response_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Response Type"
+            }
+          },
+          {
+            "name": "code_challenge",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Code Challenge"
+            }
+          },
+          {
+            "name": "code_challenge_method",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Code Challenge Method"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Scope"
+            }
+          },
+          {
+            "name": "resource",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Resource"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "oauth"
+        ],
+        "summary": "Answer Authorization",
+        "description": "The person's answer: a code for the application, or a refusal.",
+        "operationId": "answerOAuthAuthorization",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthorizationIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnswerOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/oauth": {
+      "get": {
+        "tags": [
+          "oauth",
+          "admin"
+        ],
+        "summary": "Get Oauth Settings",
+        "operationId": "getOAuthSettings",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthSettingsOut"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "oauth",
+          "admin"
+        ],
+        "summary": "Set Oauth Settings",
+        "operationId": "setOAuthSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OAuthSettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthSettingsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/oauth/clients/{client_id}/approve": {
+      "post": {
+        "tags": [
+          "oauth",
+          "admin"
+        ],
+        "summary": "Approve Client",
+        "operationId": "approveOAuthClient",
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Client Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthSettingsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/oauth/clients/{client_id}": {
+      "delete": {
+        "tags": [
+          "oauth",
+          "admin"
+        ],
+        "summary": "Delete Client",
+        "description": "Forgets an application and revokes the tokens given to it.",
+        "operationId": "deleteOAuthClient",
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Client Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthSettingsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
         }
       }
@@ -3525,6 +4438,88 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspace_id}/images": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "List Images",
+        "description": "The images the pages of a workspace use (#29), most recent first, their name\ncontaining `q`: to reuse one as a cover without uploading it again.",
+        "operationId": "listWorkspaceImages",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "default": "",
+              "title": "Q"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 40,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WorkspaceImageOut"
+                  },
+                  "title": "Response Listworkspaceimages"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/covers/external": {
       "get": {
         "tags": [
@@ -3557,6 +4552,74 @@
           },
           "502": {
             "description": "image unavailable"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/covers/gallery": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "List Gallery",
+        "description": "The covers shipped with Trameo (#29): a page takes one as `{\"gallery\": name}`.",
+        "operationId": "listGalleryCovers",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/GalleryCoverOut"
+                  },
+                  "type": "array",
+                  "title": "Response Listgallerycovers"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/covers/gallery/{name}.jpg": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Gallery Cover",
+        "description": "The image of a cover shipped with Trameo; the same for everyone, so public and kept\nby the browser.",
+        "operationId": "getGalleryCover",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "image/jpeg": {}
+            }
+          },
+          "404": {
+            "description": "unknown cover"
           },
           "422": {
             "description": "Validation Error",
@@ -3870,6 +4933,109 @@
           },
           "404": {
             "description": "unknown import"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/imports/{import_id}/people": {
+      "post": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "Answer Import People",
+        "description": "Members chosen for the people of the source of a waiting import (#26), then the\nimport goes on. A person not answered, or answered null, is not kept.",
+        "operationId": "answerImportPeople",
+        "parameters": [
+          {
+            "name": "import_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Import Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeopleIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "unknown import, or started by another account"
+          },
+          "409": {
+            "description": "the import does not wait for answers"
+          },
+          "422": {
+            "description": "a person or a member that is not part of the import"
+          }
+        }
+      }
+    },
+    "/api/v1/imports/{import_id}/cancel": {
+      "post": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "Cancel Import",
+        "description": "Drops an import waiting for answers (#26): nothing is written.",
+        "operationId": "cancelImport",
+        "parameters": [
+          {
+            "name": "import_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Import Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "unknown import, or started by another account"
+          },
+          "409": {
+            "description": "the import does not wait for answers"
           },
           "422": {
             "description": "Validation Error",
@@ -5487,7 +6653,7 @@
           "ai"
         ],
         "summary": "Edit Status",
-        "description": "Whether the person can have pages edited here, and with which keys.",
+        "description": "Whether the person can have pages edited here (in this page, if given), and with\nwhich keys.",
         "operationId": "aiEditStatus",
         "parameters": [
           {
@@ -5498,6 +6664,23 @@
               "type": "string",
               "format": "uuid",
               "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "page_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Page Id"
             }
           }
         ],
@@ -5570,7 +6753,7 @@
           "ai"
         ],
         "summary": "Image Status",
-        "description": "Whether the person can have images generated here, and with which keys: only models\nthat generate images are offered.",
+        "description": "Whether the person can have images generated here (in this page, if given), and with\nwhich keys: only models that generate images are offered.",
         "operationId": "aiImageStatus",
         "parameters": [
           {
@@ -5581,6 +6764,23 @@
               "type": "string",
               "format": "uuid",
               "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "page_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Page Id"
             }
           }
         ],
@@ -5612,7 +6812,7 @@
           "ai"
         ],
         "summary": "Image",
-        "description": "Generates an image as a proposal. Server-sent events: `meta` (key, model), comments\nwhile the provider draws, then `done` (the image block to insert, its file already\nstored in the workspace) or `error` (reason). Nothing is written to the page.",
+        "description": "Generates an image as a proposal. Server-sent events: `meta` (key, model), comments\nwhile the provider draws, then `done` (the image block to insert, its file already\nstored in the workspace; for the shape `cover`, the image itself in base64, stored by\nnobody until the page uploads it) or `error` (reason). Nothing is written to the page.",
         "operationId": "aiImage",
         "requestBody": {
           "required": true,
@@ -7585,6 +8785,19 @@
         ],
         "title": "AnswerBlocksOut"
       },
+      "AnswerOut": {
+        "properties": {
+          "redirect_to": {
+            "type": "string",
+            "title": "Redirect To"
+          }
+        },
+        "type": "object",
+        "required": [
+          "redirect_to"
+        ],
+        "title": "AnswerOut"
+      },
       "AttachmentOut": {
         "properties": {
           "id": {
@@ -7651,6 +8864,125 @@
           "name"
         ],
         "title": "AuthorOut"
+      },
+      "AuthorizationIn": {
+        "properties": {
+          "client_id": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Client Id"
+          },
+          "redirect_uri": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Redirect Uri"
+          },
+          "response_type": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Response Type"
+          },
+          "code_challenge": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Code Challenge"
+          },
+          "code_challenge_method": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Code Challenge Method"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "resource": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource"
+          },
+          "allow": {
+            "type": "boolean",
+            "title": "Allow"
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "read",
+              "write"
+            ],
+            "title": "Access",
+            "default": "read"
+          },
+          "workspace_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": "array",
+                "maxItems": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "client_id",
+          "redirect_uri",
+          "response_type",
+          "code_challenge",
+          "code_challenge_method",
+          "allow"
+        ],
+        "title": "AuthorizationIn"
+      },
+      "AuthorizationOut": {
+        "properties": {
+          "client_name": {
+            "type": "string",
+            "title": "Client Name"
+          },
+          "redirect_host": {
+            "type": "string",
+            "title": "Redirect Host"
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "read",
+              "write"
+            ],
+            "title": "Access"
+          }
+        },
+        "type": "object",
+        "required": [
+          "client_name",
+          "redirect_host",
+          "access"
+        ],
+        "title": "AuthorizationOut"
       },
       "AutomationCatalogOut": {
         "properties": {
@@ -7822,6 +9154,12 @@
             "title": "Button",
             "description": "Whether a button may start it: its runs act with the clicker's rights.",
             "default": false
+          },
+          "can_manage": {
+            "type": "boolean",
+            "title": "Can Manage",
+            "description": "Whether the viewer may change, run, pause or delete it: false for an automation of another member when the viewer manages only their own (#211); its trigger then holds only its type, and its steps are left out.",
+            "default": true
           }
         },
         "type": "object",
@@ -7867,6 +9205,19 @@
           "name"
         ],
         "title": "AutomationRefOut"
+      },
+      "AutomationsGrantIn": {
+        "properties": {
+          "granted": {
+            "type": "boolean",
+            "title": "Granted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "granted"
+        ],
+        "title": "AutomationsGrantIn"
       },
       "BackupCheckOut": {
         "properties": {
@@ -8536,7 +9887,9 @@
                   "no_master_key",
                   "instance_disabled",
                   "workspace_disabled",
-                  "no_key"
+                  "page_disabled",
+                  "no_key",
+                  "no_local_key"
                 ]
               },
               {
@@ -8585,6 +9938,82 @@
           "pages"
         ],
         "title": "ChatStatusOut"
+      },
+      "CleanupOut": {
+        "properties": {
+          "duplicates": {
+            "items": {
+              "$ref": "#/components/schemas/DuplicatesOut"
+            },
+            "type": "array",
+            "title": "Duplicates"
+          },
+          "dead_links": {
+            "items": {
+              "$ref": "#/components/schemas/DeadLinkOut"
+            },
+            "type": "array",
+            "title": "Dead Links"
+          },
+          "orphans": {
+            "items": {
+              "$ref": "#/components/schemas/OrphanOut"
+            },
+            "type": "array",
+            "title": "Orphans"
+          }
+        },
+        "type": "object",
+        "required": [
+          "duplicates",
+          "dead_links",
+          "orphans"
+        ],
+        "title": "CleanupOut"
+      },
+      "CleanupPageOut": {
+        "properties": {
+          "page_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Page Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "page_id",
+          "title",
+          "icon",
+          "parent_id"
+        ],
+        "title": "CleanupPageOut"
       },
       "ClientModuleOut": {
         "properties": {
@@ -8737,6 +10166,7 @@
             "type": "string",
             "enum": [
               "text",
+              "formula",
               "number",
               "checkbox",
               "date",
@@ -8772,6 +10202,18 @@
             ],
             "title": "Format",
             "description": "number: a format other than plain."
+          },
+          "formula": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Formula",
+            "description": "formula: its expression, in the language of ADR 0040."
           }
         },
         "type": "object",
@@ -8999,6 +10441,19 @@
             "title": "Mode",
             "description": "Added at the end, or in place of the content.",
             "default": "append"
+          },
+          "heading": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heading",
+            "description": "The text of a heading (case ignored): `append` adds at the end of its section, `replace` replaces the section's content and keeps the heading. The section ends at the next heading of the same level or above."
           }
         },
         "type": "object",
@@ -9217,6 +10672,54 @@
         "title": "DatabaseSpec",
         "description": "A database the assistant proposes, checked."
       },
+      "DeadLinkOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "source": {
+            "$ref": "#/components/schemas/CleanupPageOut"
+          },
+          "target_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Target Id"
+          },
+          "target_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Title",
+            "description": "Title of the page in the trash; null for a page that no longer exists."
+          },
+          "excerpt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excerpt"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "source",
+          "target_id",
+          "target_title",
+          "excerpt"
+        ],
+        "title": "DeadLinkOut"
+      },
       "DeletedWorkspaceOut": {
         "properties": {
           "id": {
@@ -9418,6 +10921,41 @@
         ],
         "title": "DeviceRunIn",
         "description": "A run made on a device without a network (#246), sent at the reconnection."
+      },
+      "DismissIn": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "title": "DismissIn"
+      },
+      "DuplicatesOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/CleanupPageOut"
+            },
+            "type": "array",
+            "title": "Pages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "pages"
+        ],
+        "title": "DuplicatesOut"
       },
       "EditIn": {
         "properties": {
@@ -9809,6 +11347,53 @@
         ],
         "title": "FailingChannelOut"
       },
+      "GalleryCoverOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "color",
+              "gradient",
+              "photo"
+            ],
+            "title": "Kind"
+          },
+          "credit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credit"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "credit",
+          "source"
+        ],
+        "title": "GalleryCoverOut"
+      },
       "GraphEdgeOut": {
         "properties": {
           "source": {
@@ -9897,6 +11482,62 @@
         ],
         "title": "GraphNodeOut",
         "description": "An item of the tree: a page, a database, a folder… (`kind`)."
+      },
+      "GuidelinesIn": {
+        "properties": {
+          "page_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Id",
+            "description": "A page of the workspace; null: none."
+          }
+        },
+        "type": "object",
+        "required": [
+          "page_id"
+        ],
+        "title": "GuidelinesIn"
+      },
+      "GuidelinesOut": {
+        "properties": {
+          "page_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Id",
+            "description": "The page holding the guidelines; null: the workspace has none. Read it with `exportPageMarkdown`."
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "type": "object",
+        "required": [
+          "page_id",
+          "title"
+        ],
+        "title": "GuidelinesOut"
       },
       "HTTPValidationError": {
         "properties": {
@@ -9997,6 +11638,28 @@
         ],
         "title": "HoldsOut"
       },
+      "HomeIn": {
+        "properties": {
+          "page_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Id",
+            "description": "None: Home opens the first page again."
+          }
+        },
+        "type": "object",
+        "required": [
+          "page_id"
+        ],
+        "title": "HomeIn"
+      },
       "HookAccepted": {
         "properties": {
           "accepted": {
@@ -10070,7 +11733,8 @@
             "enum": [
               "square",
               "landscape",
-              "portrait"
+              "portrait",
+              "cover"
             ],
             "title": "Shape",
             "default": "square"
@@ -10120,6 +11784,18 @@
             "format": "uuid",
             "title": "Workspace Id"
           },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          },
           "source": {
             "type": "string",
             "title": "Source"
@@ -10133,9 +11809,11 @@
             "enum": [
               "pending",
               "running",
+              "waiting",
               "done",
               "failed",
-              "interrupted"
+              "interrupted",
+              "cancelled"
             ],
             "title": "Status"
           },
@@ -10217,6 +11895,7 @@
         "required": [
           "id",
           "workspace_id",
+          "user_id",
           "source",
           "archive_name",
           "status",
@@ -11473,6 +13152,12 @@
               "viewer"
             ],
             "title": "Role"
+          },
+          "manages_automations": {
+            "type": "boolean",
+            "title": "Manages Automations",
+            "description": "Granted \"Manage automations\" (#211): an editor who manages their own automations of the workspace. Owners manage them all without it.",
+            "default": false
           }
         },
         "type": "object",
@@ -11483,6 +13168,21 @@
           "role"
         ],
         "title": "MemberOut"
+      },
+      "MergeIn": {
+        "properties": {
+          "page_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Page Id",
+            "description": "The page merged into the kept one, then trashed."
+          }
+        },
+        "type": "object",
+        "required": [
+          "page_id"
+        ],
+        "title": "MergeIn"
       },
       "MessageOut": {
         "properties": {
@@ -11576,6 +13276,12 @@
           "people_custom_urls": {
             "type": "boolean",
             "title": "People Custom Urls"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "description": "Of costs and money quotas (#76).",
+            "default": "USD"
           }
         },
         "type": "object",
@@ -11762,6 +13468,28 @@
         ],
         "title": "ModulesOut"
       },
+      "MoveIn": {
+        "properties": {
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id",
+            "description": "A folder or page of the same workspace; null: the root."
+          }
+        },
+        "type": "object",
+        "required": [
+          "parent_id"
+        ],
+        "title": "MoveIn"
+      },
       "NewTokenOut": {
         "properties": {
           "id": {
@@ -11843,6 +13571,11 @@
               }
             ],
             "title": "Last Used Ip"
+          },
+          "application": {
+            "type": "boolean",
+            "title": "Application",
+            "default": false
           },
           "token": {
             "type": "string",
@@ -12433,6 +14166,201 @@
         ],
         "title": "NotionImportIn"
       },
+      "OAuthClientOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "redirect_uris": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Redirect Uris"
+          },
+          "hosts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Hosts"
+          },
+          "approved": {
+            "type": "boolean",
+            "title": "Approved"
+          },
+          "allowed": {
+            "type": "boolean",
+            "title": "Allowed"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "grants": {
+            "type": "integer",
+            "title": "Grants"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "redirect_uris",
+          "hosts",
+          "approved",
+          "allowed",
+          "created_at",
+          "last_used_at",
+          "grants"
+        ],
+        "title": "OAuthClientOut"
+      },
+      "OAuthSettingsIn": {
+        "properties": {
+          "policy": {
+            "type": "string",
+            "enum": [
+              "off",
+              "open",
+              "allowlist",
+              "approval"
+            ],
+            "title": "Policy"
+          },
+          "hosts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Hosts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "policy"
+        ],
+        "title": "OAuthSettingsIn"
+      },
+      "OAuthSettingsOut": {
+        "properties": {
+          "policy": {
+            "type": "string",
+            "enum": [
+              "off",
+              "open",
+              "allowlist",
+              "approval"
+            ],
+            "title": "Policy"
+          },
+          "hosts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Hosts"
+          },
+          "clients": {
+            "items": {
+              "$ref": "#/components/schemas/OAuthClientOut"
+            },
+            "type": "array",
+            "title": "Clients"
+          }
+        },
+        "type": "object",
+        "required": [
+          "policy",
+          "hosts",
+          "clients"
+        ],
+        "title": "OAuthSettingsOut"
+      },
+      "OpenTaskOut": {
+        "properties": {
+          "page_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Page Id"
+          },
+          "page_title": {
+            "type": "string",
+            "title": "Page Title"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "due": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due"
+          },
+          "assignee": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignee"
+          }
+        },
+        "type": "object",
+        "required": [
+          "page_id",
+          "page_title",
+          "text",
+          "due",
+          "assignee"
+        ],
+        "title": "OpenTaskOut"
+      },
+      "OpenTasksOut": {
+        "properties": {
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/OpenTaskOut"
+            },
+            "type": "array",
+            "title": "Tasks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tasks"
+        ],
+        "title": "OpenTasksOut"
+      },
       "OptionOut": {
         "properties": {
           "id": {
@@ -12483,6 +14411,23 @@
           "color"
         ],
         "title": "OptionSpec"
+      },
+      "OrphanOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "page": {
+            "$ref": "#/components/schemas/CleanupPageOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "page"
+        ],
+        "title": "OrphanOut"
       },
       "OwnDeletionIn": {
         "properties": {
@@ -12620,6 +14565,11 @@
               }
             ],
             "title": "Last Used Ip"
+          },
+          "application": {
+            "type": "boolean",
+            "title": "Application",
+            "default": false
           },
           "owner_id": {
             "type": "string",
@@ -12997,6 +14947,23 @@
         ],
         "title": "PdfSettingsOut"
       },
+      "PeopleIn": {
+        "properties": {
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/PersonAnswer"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "People"
+          }
+        },
+        "type": "object",
+        "required": [
+          "people"
+        ],
+        "title": "PeopleIn"
+      },
       "Person": {
         "properties": {
           "name": {
@@ -13014,6 +14981,34 @@
           "email"
         ],
         "title": "Person"
+      },
+      "PersonAnswer": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Key"
+          },
+          "member_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Member Id",
+            "description": "The member chosen; null: not kept."
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "member_id"
+        ],
+        "title": "PersonAnswer"
       },
       "PreferencesIn": {
         "properties": {
@@ -13286,6 +15281,140 @@
         "title": "PreferencesOut",
         "description": "Display preferences: they only change the rendering for this account."
       },
+      "PriceIn": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "anthropic",
+              "openai",
+              "gemini",
+              "mistral",
+              "deepseek",
+              "voyage",
+              "custom"
+            ],
+            "title": "Provider"
+          },
+          "model": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Model"
+          },
+          "input": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input",
+            "description": "Per million."
+          },
+          "output": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output",
+            "description": "Per million."
+          },
+          "image": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image",
+            "description": "Per image."
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "model"
+        ],
+        "title": "PriceIn"
+      },
+      "PriceOut": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "anthropic",
+              "openai",
+              "gemini",
+              "mistral",
+              "deepseek",
+              "voyage",
+              "custom"
+            ],
+            "title": "Provider"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "input": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input"
+          },
+          "output": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "model",
+          "input",
+          "output",
+          "image"
+        ],
+        "title": "PriceOut"
+      },
       "PrintContentOut": {
         "properties": {
           "title": {
@@ -13484,11 +15613,32 @@
       "QuotaIn": {
         "properties": {
           "tokens": {
-            "type": "integer",
-            "maximum": 1000000000000.0,
-            "minimum": 1.0,
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Tokens",
             "description": "Tokens per person."
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000000000.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount",
+            "description": "Money per person, in the instance's currency (#76)."
           },
           "period": {
             "type": "string",
@@ -13502,7 +15652,6 @@
         },
         "type": "object",
         "required": [
-          "tokens",
           "period"
         ],
         "title": "QuotaIn"
@@ -13510,8 +15659,26 @@
       "QuotaOut": {
         "properties": {
           "tokens": {
-            "type": "integer",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Tokens"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
           },
           "period": {
             "type": "string",
@@ -13533,7 +15700,14 @@
       "QuotaStateOut": {
         "properties": {
           "tokens": {
-            "type": "integer",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Tokens"
           },
           "period": {
@@ -13551,14 +15725,56 @@
             "description": "Tokens this person used in the current period."
           },
           "left": {
-            "type": "integer",
-            "title": "Left"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Left",
+            "description": "Tokens left; None without a quota in tokens."
           },
           "resets_at": {
             "type": "string",
             "format": "date-time",
             "title": "Resets At",
             "description": "Start of the next period (UTC)."
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount",
+            "description": "The quota in money (#76)."
+          },
+          "spent": {
+            "type": "number",
+            "title": "Spent",
+            "description": "Money this person spent in the period.",
+            "default": 0
+          },
+          "amount_left": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Left"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "default": "USD"
           }
         },
         "type": "object",
@@ -14292,6 +16508,27 @@
             "type": "boolean",
             "title": "Semantic Enabled",
             "default": true
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Za-z]{3}$",
+            "title": "Currency",
+            "default": "USD"
+          },
+          "prices": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PriceIn"
+                },
+                "type": "array",
+                "maxItems": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prices"
           }
         },
         "type": "object",
@@ -14400,6 +16637,42 @@
               }
             ],
             "description": "Where the index stands, when semantic search is on."
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "description": "Of prices, costs and money quotas (#76)."
+          },
+          "prices": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PriceOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prices",
+            "description": "The administrator's prices; None: the list shipped with Trameo."
+          },
+          "shipped_prices": {
+            "items": {
+              "$ref": "#/components/schemas/PriceOut"
+            },
+            "type": "array",
+            "title": "Shipped Prices"
+          },
+          "shipped_currency": {
+            "type": "string",
+            "title": "Shipped Currency"
+          },
+          "shipped_date": {
+            "type": "string",
+            "title": "Shipped Date",
+            "description": "When the shipped prices were checked."
           }
         },
         "type": "object",
@@ -14415,7 +16688,12 @@
           "retention_months",
           "embedding_key",
           "embedding_model",
-          "semantic_enabled"
+          "semantic_enabled",
+          "currency",
+          "prices",
+          "shipped_prices",
+          "shipped_currency",
+          "shipped_date"
         ],
         "title": "SettingsOut"
       },
@@ -14538,6 +16816,96 @@
           "pages"
         ],
         "title": "TagOut"
+      },
+      "TagsIn": {
+        "properties": {
+          "add": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Add",
+            "description": "Tag names; a new name creates the tag."
+          },
+          "remove": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Remove",
+            "description": "Tag names."
+          }
+        },
+        "type": "object",
+        "title": "TagsIn"
+      },
+      "TemplateOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "page",
+              "row"
+            ],
+            "title": "Kind",
+            "description": "A page template, or a row template of a database (`database_id`)."
+          },
+          "database_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Database Id"
+          },
+          "default_for": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Default For",
+            "description": "The folders, pages or database whose new items start from it."
+          },
+          "parent_template_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Template Id",
+            "description": "The template it inherits from."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "kind",
+          "database_id",
+          "default_for",
+          "parent_template_id"
+        ],
+        "title": "TemplateOut"
       },
       "TemporaryPassword": {
         "properties": {
@@ -14767,6 +17135,11 @@
               }
             ],
             "title": "Last Used Ip"
+          },
+          "application": {
+            "type": "boolean",
+            "title": "Application",
+            "default": false
           }
         },
         "type": "object",
@@ -14943,6 +17316,23 @@
             "title": "Indexing",
             "description": "Indexing for semantic search: requests of no person.",
             "default": false
+          },
+          "cost": {
+            "type": "number",
+            "title": "Cost",
+            "description": "What the priced requests cost (#76).",
+            "default": 0
+          },
+          "unpriced": {
+            "type": "integer",
+            "title": "Unpriced",
+            "description": "Requests whose cost is unknown.",
+            "default": 0
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "default": "USD"
           }
         },
         "type": "object",
@@ -15276,6 +17666,36 @@
         ],
         "title": "WorkspaceGraphOut"
       },
+      "WorkspaceImageOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "media_type": {
+            "type": "string",
+            "title": "Media Type"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "media_type",
+          "created_at"
+        ],
+        "title": "WorkspaceImageOut"
+      },
       "WorkspaceIn": {
         "properties": {
           "name": {
@@ -15379,6 +17799,19 @@
               "viewer"
             ],
             "title": "Role"
+          },
+          "home_page_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home Page Id",
+            "description": "The page Home opens (#99); None: the first page."
           }
         },
         "type": "object",
@@ -15531,7 +17964,9 @@
                   "no_master_key",
                   "instance_disabled",
                   "workspace_disabled",
+                  "page_disabled",
                   "no_key",
+                  "no_local_key",
                   "read_only"
                 ]
               },

@@ -7,16 +7,19 @@ guard (never the server's own network), redirects followed hop by hop, images on
 a size limit. The page's Content-Security-Policy then allows images from Trameo only.
 """
 
-from typing import Annotated, Final
+from typing import Annotated, Final, Literal
 from urllib.parse import urljoin
 
 import httpx
 from fastapi import APIRouter, Query, Request, Response, status
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
 
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, RateLimiter, attempt, client_ip
 from trameo.core.network import AddressPolicy, BlockedAddress, GuardedTransport
 from trameo.core.planned import MAX_COVER_URL, is_cover_url
+from trameo.documents.cover_gallery import GALLERY, gallery_path
 
 router = APIRouter(tags=["files"])
 
@@ -102,3 +105,37 @@ async def external_cover(
         except (httpx.HTTPError, BlockedAddress) as exc:
             raise _unavailable() from exc
     raise _unavailable()
+
+
+class GalleryCoverOut(BaseModel):
+    name: str
+    kind: Literal["color", "gradient", "photo"]
+    credit: str | None
+    source: str | None
+
+
+@router.get("/covers/gallery", operation_id="listGalleryCovers")
+async def list_gallery(user: CurrentUser) -> list[GalleryCoverOut]:
+    """The covers shipped with Trameo (#29): a page takes one as `{"gallery": name}`."""
+    return [
+        GalleryCoverOut(name=c.name, kind=c.kind, credit=c.credit, source=c.source) for c in GALLERY
+    ]
+
+
+@router.get(
+    "/covers/gallery/{name}.jpg",
+    operation_id="getGalleryCover",
+    response_class=FileResponse,
+    responses={200: {"content": {"image/jpeg": {}}}, 404: {"description": "unknown cover"}},
+)
+async def gallery_cover(name: str) -> FileResponse:
+    """The image of a cover shipped with Trameo; the same for everyone, so public and kept
+    by the browser."""
+    path = gallery_path(name)
+    if path is None:
+        raise ApiError(status.HTTP_404_NOT_FOUND, "cover_not_found", "Unknown cover")
+    return FileResponse(
+        path,
+        media_type="image/jpeg",
+        headers={"Cache-Control": "public, max-age=604800", "X-Content-Type-Options": "nosniff"},
+    )

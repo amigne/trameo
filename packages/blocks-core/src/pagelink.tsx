@@ -3,7 +3,7 @@
  * `[[Page#heading` targets one of a page's headings. The link shows the page's current title and opens it on click.
  */
 import { type Editor, mergeAttributes, Node, type Range } from "@tiptap/core";
-import { PluginKey } from "@tiptap/pm/state";
+import { type EditorState, PluginKey } from "@tiptap/pm/state";
 import { type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
 import Suggestion, { type SuggestionProps } from "@tiptap/suggestion";
 import {
@@ -244,6 +244,22 @@ const PageMenu = forwardRef<MenuHandle, MenuProps>(function PageMenu(
 
 const pageLinkKey = new PluginKey("trameoPageLink");
 
+/**
+ * How `[[` is recognised. Any character may come right before it, as in `(see [[` or
+ * `foo[[` (#533): `[[` hardly appears in ordinary text. The `@` mention keeps the default
+ * rule, so that an e-mail address does not open its menu.
+ */
+export const pageLinkTrigger = { char: "[[", allowSpaces: true, allowedPrefixes: null } as const;
+
+/** `[[` opens the page search outside code only: neither in a code block nor in inline code. */
+export function pageLinkAllowed(state: EditorState, range: Range): boolean {
+  const $from = state.doc.resolve(range.from);
+  if ($from.parent.type.spec.code === true) return false;
+  const code = state.schema.marks.code;
+  // Typed inside inline code, the `[[` carries the mark.
+  return !code || !state.doc.rangeHasMark(range.from, range.to, code);
+}
+
 function fold(text: string): string {
   return text
     .normalize("NFD")
@@ -345,14 +361,10 @@ const PageLink = Node.create({
       Suggestion<Item, Item>({
         editor: this.editor,
         pluginKey: pageLinkKey,
-        char: "[[",
-        allowSpaces: true,
+        ...pageLinkTrigger,
         placement: "bottom-start",
         offset: { mainAxis: 6 },
-        allow: ({ state, range }) => {
-          const parent = state.doc.resolve(range.from).parent;
-          return parent.type.spec.code !== true;
-        },
+        allow: ({ state, range }) => pageLinkAllowed(state, range),
         items: ({ query, editor }) => suggestions(editor, query),
         command: ({ editor, range, props }) => {
           if (props.kind === "empty") return;

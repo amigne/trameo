@@ -167,3 +167,28 @@ async def get_file(
         "inline" if inline else "attachment", info.name
     )
     return FileResponse(path, media_type=info.media_type, headers=headers)
+
+
+class WorkspaceImageOut(BaseModel):
+    id: UUID
+    name: str
+    media_type: str
+    created_at: datetime
+
+
+@router.get("/workspaces/{workspace_id}/images", operation_id="listWorkspaceImages")
+async def list_images(
+    workspace_id: UUID,
+    services: ServicesDep,
+    user: CurrentUser,
+    q: Annotated[str, Query(max_length=200)] = "",
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 40,
+) -> list[WorkspaceImageOut]:
+    """The images the pages of a workspace use (#29), most recent first, their name
+    containing `q`: to reuse one as a cover without uploading it again."""
+    await require(services, user, workspace_id, "read")
+    return [
+        WorkspaceImageOut(id=i.id, name=i.name, media_type=i.media_type, created_at=i.created_at)
+        for i in await services.files.images(workspace_id, q, offset, limit)
+    ]

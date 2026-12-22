@@ -54,8 +54,9 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/js
 
 ## Ce que couvre l'API
 
-- Les espaces, et l'arborescence d'un espace : pages, dossiers, bases de données, avec leurs tags.
-- Les pages lues en Markdown ; les pages créées à partir de Markdown, éventuellement d'un [modèle](templates.md) ; du Markdown ajouté à la fin d'une page ou à la place de son contenu. Les liens `[[Titre]]` mènent aux pages de l'espace portant ce titre.
+- Les espaces, et l'arborescence d'un espace : pages, dossiers, bases de données, avec leurs tags ; les [modèles](templates.md) d'un espace, et ses [consignes pour l'IA](ai-assistant.md#consignes-pour-lia).
+- Les pages lues en Markdown ; les pages créées à partir de Markdown, éventuellement d'un modèle ; du Markdown ajouté à la fin d'une page ou à la place de son contenu, ou dans la section sous l'un de ses titres. Les liens `[[Titre]]` mènent aux pages de l'espace portant ce titre.
+- Le déplacement d'une page sous un dossier ou une page, ou à la racine ; l'ajout et le retrait de ses tags par leur nom.
 - Les valeurs de propriétés des pages et des lignes de bases de données, par nom ou identifiant de propriété.
 - Les [bases de données](databases.md) : en lire une, ajouter, modifier et retirer des lignes, exporter en CSV.
 - Les tags, les fichiers (envoi et lecture) et la [recherche](search.md), par mots ou par sens.
@@ -71,7 +72,14 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/js
 Les outils d'IA compatibles avec le Model Context Protocol (assistants de bureau, agents de programmation…) peuvent chercher, lire et écrire dans vos espaces. Donnez-leur l'adresse `https://<votre serveur>/api/mcp` et un [jeton d'API](getting-started.md#jetons-dapi) :
 
 - avec un jeton **Lecture seule**, l'outil liste les espaces et leurs pages, cherche (par mots ou par sens), lit les pages et les bases de données ;
-- avec un jeton **Lecture et écriture**, il peut aussi créer des pages, écrire dans une page et définir des propriétés.
+- avec un jeton **Lecture et écriture**, il peut aussi créer des pages, écrire dans une page ou dans une section sous un titre, définir des propriétés, déplacer des pages, définir leurs tags et ajouter des lignes de bases de données.
+
+L'outil lit aussi les [consignes pour l'IA](ai-assistant.md#consignes-pour-lia) de vos espaces, et la liste de leurs modèles, pour ranger et mettre en forme les pages comme ils l'attendent.
+
+Un outil peut aussi proposer vos pages, vos bases de données et vos [consignes pour l'IA](ai-assistant.md#consignes-pour-lia) comme ressources à joindre à une conversation, ainsi que deux prompts prêts à l'emploi :
+
+- « Summarise what Trameo knows about… » (résumer ce que Trameo sait d'un sujet) : cherche un sujet dans vos espaces et résume ce qu'en disent leurs pages, sans rien modifier ;
+- « Document this project in Trameo » (documenter un projet dans Trameo, jeton Lecture et écriture) : écrit ce que l'on sait d'un projet dans Trameo, en suivant les consignes et les modèles de l'espace.
 
 Par exemple, avec Claude Code :
 
@@ -94,6 +102,16 @@ Les autres outils prennent la même adresse et le même en-tête dans leurs rég
 ```
 
 L'outil agit avec vos droits, dans les espaces que le jeton atteint ; ses modifications apparaissent dans l'historique des pages comme les vôtres.
+
+L'outil est un modèle d'IA : il ne lit que les pages que **Tous les modèles** peuvent lire, et rien d'un espace où l'IA est désactivée (voir [Tenir des dossiers et des pages à l'écart de l'IA](ai-assistant.md#tenir-des-dossiers-et-des-pages-à-lécart-de-lia)).
+
+### Ajouter Trameo comme connecteur
+
+Les assistants qui ajoutent un connecteur par son adresse (Claude, ChatGPT…) n'ont pas besoin de jeton : une fois que l'administrateur a autorisé les [applications connectées](administration.md#applications-connectées), ajoutez un connecteur personnalisé avec l'adresse `https://<votre serveur>/api/mcp`. L'assistant ouvre Trameo : connectez-vous si besoin, choisissez l'accès et les espaces, puis cliquez sur **Autoriser**. L'accès donné à un connecteur ne fonctionne que par cette adresse, pas avec le reste de l'API.
+
+![La page de consentement d'un connecteur](images/oauth-consent.png)
+
+La connexion figure dans **Mon compte** › **Jetons d'API** comme **Application connectée** : l'assistant la renouvelle de lui-même, jusqu'à ce que vous la révoquiez ou la laissiez inutilisée 30 jours.
 
 ## Limites
 

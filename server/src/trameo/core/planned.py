@@ -97,16 +97,20 @@ class PlannedView:
 
 @dataclass(frozen=True, slots=True)
 class Cover:
-    """Page cover (#15): a workspace file or an external https image."""
+    """Page cover (#15): a workspace file, an external https image, or a cover shipped
+    with Trameo (`gallery`, #29)."""
 
     file_id: UUID | None
     name: str | None
     url: str | None
     position: float = DEFAULT_COVER_POSITION
+    gallery: str | None = None
 
     def as_json(self) -> dict[str, Any]:
         if self.file_id is not None:
             return {"fileId": str(self.file_id), "name": self.name or "", "position": self.position}
+        if self.gallery is not None:
+            return {"gallery": self.gallery, "position": self.position}
         return {"url": self.url, "position": self.position}
 
 

@@ -546,6 +546,14 @@ async function shoot(page, lang, t, data) {
   await page.getByRole("menuitem", { name: t("Members and settings") }).click();
   const settings = page.getByRole("dialog", { name: t("Workspace settings") });
   await settings.getByRole("tab", { name: t("General") }).click();
+  // The home page of the workspace (#99), chosen then cleared.
+  const home = settings.getByLabel(t("Home page"));
+  await home.selectOption(trip);
+  await until("home page chosen", async () => (await home.inputValue()) === trip);
+  await page.evaluate(() => document.activeElement?.blur());
+  await save("workspace-home");
+  await home.selectOption("");
+  await until("home page cleared", async () => (await home.inputValue()) === "");
   await settings.getByRole("button", { name: t("Delete the workspace…") }).click();
   await settings.getByLabel(t("Type the name of the workspace to confirm")).fill(workspaceName);
   await settings
@@ -554,6 +562,21 @@ async function shoot(page, lang, t, data) {
   await page.evaluate(() => document.activeElement?.blur());
   await save("delete-workspace");
   await settings.getByRole("button", { name: t("Cancel") }).click();
+  await page.keyboard.press("Escape");
+
+  // The gallery of covers (#29), on a page without a cover (nothing picked).
+  await page.goto(`${BASE}/p/${city}`);
+  await page.getByLabel(t("Page title")).hover();
+  await page.getByRole("button", { name: t("Add a cover") }).click();
+  const covers = page.getByRole("dialog", { name: t("Page cover") });
+  await covers.getByRole("button", { name: t("The Great Wave") }).waitFor();
+  await until("gallery images", () =>
+    covers.evaluate((element) =>
+      [...element.querySelectorAll("img")].every((img) => img.complete && img.naturalWidth > 0),
+    ),
+  );
+  await page.evaluate(() => document.activeElement?.blur());
+  await save("cover-gallery");
   await page.keyboard.press("Escape");
 
   // A workspace deleted by its owner, for the administration screenshot.
@@ -734,6 +757,31 @@ async function shoot(page, lang, t, data) {
   } finally {
     await guest.close();
   }
+
+  // Cleaning up the workspace (#114): a second "Budget" at the root, a duplicate and an
+  // orphan. No later screenshot shows this workspace.
+  await ok(
+    await data.api.post(`/api/v1/workspaces/${data.workspace.id}/pages`, {
+      data: { title: "Budget", markdown: lang === "fr" ? "Billets : 120 €" : "Tickets: €120" },
+    }),
+    "duplicate",
+  );
+  await page.goto(`${BASE}/p/${trip}`);
+  await page.locator(".ProseMirror").first().waitFor();
+  await page
+    .getByRole("button", {
+      name: t("Workspace: {{name}}. Switch workspace", { name: data.workspace.name }),
+    })
+    .click();
+  await page.getByRole("menuitem", { name: t("Clean up the workspace…") }).click();
+  const cleanup = page.getByRole("dialog", { name: t("Clean up the workspace") });
+  await cleanup
+    .getByRole("button", { name: t("Merge into the page kept") })
+    .first()
+    .waitFor();
+  await page.evaluate(() => document.activeElement?.blur());
+  await save("cleanup");
+  await page.keyboard.press("Escape");
 
   // The tutorial's steps, in a workspace as the tutorial leaves it: made again, since the
   // other scenes changed this one.
@@ -1130,6 +1178,28 @@ async function reviewScene(lang, t, data, out, page) {
   await settle(page);
   await dialog.screenshot({ path: join(out, "review-date.png") });
   console.log(`  ${lang}/images/review-date.png`);
+  // A date field with its calendar (#476), in the language of the guide.
+  await dialog.getByRole("button", { name: t("Choose in a calendar") }).click();
+  const calendar = page.getByRole("dialog", { name: t("Calendar") });
+  await calendar.waitFor();
+  await settle(page);
+  const frame = await dialog.boundingBox();
+  const shown = await calendar.boundingBox();
+  if (!frame || !shown) throw new Error("calendar not shown");
+  const left = Math.min(frame.x, shown.x);
+  const top = Math.min(frame.y, shown.y);
+  await page.screenshot({
+    path: join(out, "date-calendar.png"),
+    clip: {
+      x: left,
+      y: top,
+      width: Math.max(frame.x + frame.width, shown.x + shown.width) - left,
+      height: Math.max(frame.y + frame.height, shown.y + shown.height) + 8 - top,
+    },
+  });
+  console.log(`  ${lang}/images/date-calendar.png`);
+  await page.keyboard.press("Escape");
+  await calendar.waitFor({ state: "detached" });
   await dialog.getByRole("button", { name: t("Save") }).click();
   const banner = page.getByRole("status").filter({ hasText: t("Mark as reviewed") });
   await banner.waitFor();
@@ -1422,6 +1492,50 @@ async function assistantScene(lang, t, data, out, page) {
   await drawn.waitFor({ state: "detached" });
   await page.locator(".ProseMirror figure.trameo-image img").first().waitFor();
 
+  // A cover drawn by the assistant (#650), on a page of its own: shown, then accepted.
+  const notebook = await ok(
+    await data.api.post(`/api/v1/workspaces/${data.workspace.id}/pages`, {
+      data: {
+        title: lang === "fr" ? "Carnet de voyage" : "Travel notebook",
+        markdown: lang === "fr" ? "Nos souvenirs de Lisbonne." : "Our memories of Lisbon.",
+      },
+    }),
+    "notebook",
+  );
+  await page.goto(`${BASE}/p/${notebook.id}`);
+  await page.getByLabel(t("Page title")).hover();
+  await page.getByRole("button", { name: t("Add a cover") }).click();
+  const chooser = page.getByRole("dialog", { name: t("Page cover") });
+  await chooser.getByRole("tab", { name: t("Generate with AI") }).click();
+  await chooser
+    .getByLabel(t("Description of the image"))
+    .fill(
+      lang === "fr"
+        ? "Les toits de Lisbonne au coucher du soleil, le Tage au loin"
+        : "The roofs of Lisbon at sunset, the Tagus in the distance",
+    );
+  await chooser.getByRole("button", { name: t("Generate"), exact: true }).click();
+  const useCover = chooser.getByRole("button", { name: t("Use as cover") });
+  await useCover.waitFor();
+  await chooser.locator("img").evaluate(
+    (img) =>
+      new Promise((resolve) => {
+        if (img.complete) resolve(null);
+        else img.addEventListener("load", () => resolve(null), { once: true });
+      }),
+  );
+  await page.evaluate(() => document.activeElement?.blur());
+  await saveShot(page, out, lang, "cover-ai");
+  await useCover.click();
+  await chooser.waitFor({ state: "detached" });
+  await until("generated cover", () =>
+    page
+      .locator(".group\\/cover img")
+      .first()
+      .evaluate((img) => img.complete && img.naturalWidth > 0)
+      .catch(() => false),
+  );
+
   await page.getByRole("button", { name: t("Account: {{name}}", { name: "Ana" }) }).click();
   await page.getByRole("menuitem", { name: t("My account") }).click();
   const account = page.getByRole("dialog", { name: t("My account") });
@@ -1440,7 +1554,7 @@ async function assistantScene(lang, t, data, out, page) {
   const [qwen] = await ok(await data.api.get("/api/v1/ai/keys?level=global"), "AI keys");
   await ok(
     await data.api.patch(`/api/v1/ai/keys/${qwen.id}`, {
-      data: { quota: { tokens: 200000, period: "month" } },
+      data: { quota: { tokens: 200000, amount: 5, period: "month" } },
     }),
     "AI quota",
   );
@@ -1457,6 +1571,16 @@ async function assistantScene(lang, t, data, out, page) {
   await settle(page);
   await row.screenshot({ path: join(out, "ai-quota.png") });
   console.log(`  ${lang}/images/ai-quota.png`);
+
+  // The prices of the models (#76): the list shipped with Trameo.
+  const prices = admin.locator("section", {
+    has: page.getByRole("button", { name: t("Add a price") }),
+  });
+  await prices.evaluate((item) => item.scrollIntoView({ block: "start" }));
+  await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+  await settle(page);
+  await prices.screenshot({ path: join(out, "ai-prices.png") });
+  console.log(`  ${lang}/images/ai-prices.png`);
 
   // PDF made by the server (#2): the rendering service runs in the screenshots' stack.
   await admin.getByRole("tab", { name: t("PDF export") }).click();
@@ -1509,6 +1633,111 @@ async function mcpToolsScene(lang, t, data, out, page) {
 
   const choices = `/api/v1/ai/workspaces/${data.workspace.id}/mcp-servers`;
   await ok(await data.api.put(choices, { data: { servers: [server] } }), "MCP choice");
+
+  // The AI guidelines of the workspace (#499): a page, chosen in its AI settings.
+  const fr = lang === "fr";
+  const rules = await ok(
+    await data.api.post(`/api/v1/workspaces/${data.workspace.id}/pages`, {
+      data: {
+        title: fr ? "Consignes pour l'IA" : "AI guidelines",
+        markdown: fr
+          ? "## Structure\n\n- Les comptes rendus de réunion vont sous **Réunions**.\n\n## Format\n\n- Écrire les décisions sous le titre **Décisions**."
+          : "## Structure\n\n- Meeting notes go under **Meetings**.\n\n## Format\n\n- Write decisions under the heading **Decisions**.",
+      },
+    }),
+    "guidelines page",
+  );
+  await ok(
+    await data.api.put(`/api/v1/workspaces/${data.workspace.id}/ai-guidelines`, {
+      data: { page_id: rules.id },
+    }),
+    "guidelines",
+  );
+  await page.goto(`${BASE}/`);
+  await page
+    .getByRole("button", {
+      name: t("Workspace: {{name}}. Switch workspace", { name: data.workspace.name }),
+    })
+    .click();
+  await page.getByRole("menuitem", { name: t("Members and settings") }).click();
+  const workspaceSettings = page.getByRole("dialog", { name: t("Workspace settings") });
+  await workspaceSettings.getByRole("tab", { name: t("AI assistant") }).click();
+  const guidelines = workspaceSettings.getByLabel(t("AI guidelines page"));
+  await guidelines.scrollIntoViewIfNeeded();
+  await page.waitForFunction(
+    (id) => document.querySelector("#ai-guidelines-title + p + select")?.value === id,
+    rules.id,
+  );
+  await page.evaluate(() => document.activeElement?.blur());
+  await settle(page);
+  await workspaceSettings.screenshot({ path: join(out, "ai-guidelines.png") });
+  console.log(`  ${lang}/images/ai-guidelines.png`);
+  await page.keyboard.press("Escape");
+
+  // A connector asks for access through OAuth (#498): the consent page.
+  await ok(
+    await data.api.put("/api/v1/admin/oauth", { data: { policy: "open", hosts: [] } }),
+    "OAuth policy",
+  );
+  const connector = await ok(
+    await data.api.post("/api/oauth/register", {
+      data: {
+        client_name: fr ? "Assistant IA" : "AI assistant",
+        redirect_uris: ["https://assistant.example/oauth/callback"],
+        token_endpoint_auth_method: "none",
+      },
+    }),
+    "OAuth client",
+  );
+  const consent = new URLSearchParams({
+    client_id: connector.client_id,
+    redirect_uri: "https://assistant.example/oauth/callback",
+    response_type: "code",
+    code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    code_challenge_method: "S256",
+    scope: "read write",
+    state: "docs",
+  });
+  await page.goto(`${BASE}/oauth/authorize?${consent}`);
+  await page.getByRole("button", { name: t("Allow") }).waitFor();
+  await page.evaluate(() => document.activeElement?.blur());
+  await settle(page);
+  await saveShot(page, out, lang, "oauth-consent");
+  await ok(
+    await data.api.put("/api/v1/admin/oauth", { data: { policy: "off", hosts: [] } }),
+    "OAuth policy",
+  );
+  // Which models may read a folder (#112): its actions menu, with the AI submenu open.
+  await page.goto(`${BASE}/p/${await data.byTitle(data.content.folder)}`);
+  await page.getByLabel(t("Folder title")).waitFor();
+  await page.getByRole("button", { name: t("Folder actions") }).click();
+  const aiAccess = page.getByRole("menuitem", {
+    name: t("AI: {{level}}", { level: t("All models") }),
+  });
+  // From the keyboard: a pointer crossing the menu would close the submenu.
+  await aiAccess.focus();
+  await page.keyboard.press("ArrowRight");
+  await page.getByRole("menuitemradio", { name: t("Local models only") }).waitFor();
+  await settle(page);
+  if ((await page.getByRole("menuitemradio").count()) === 0) throw new Error("AI submenu closed");
+  const boxes = [];
+  for (const menu of await page.getByRole("menu").all()) {
+    const box = await menu.boundingBox();
+    if (box) boxes.push(box);
+  }
+  if (boxes.length === 0) throw new Error("folder menu not shown");
+  const left = Math.min(...boxes.map((b) => b.x)) - 16;
+  const top = Math.min(...boxes.map((b) => b.y)) - 56;
+  const right = Math.max(...boxes.map((b) => b.x + b.width)) + 16;
+  const bottom = Math.max(...boxes.map((b) => b.y + b.height)) + 16;
+  await page.screenshot({
+    path: join(out, "ai-access.png"),
+    clip: { x: Math.max(0, left), y: Math.max(0, top), width: right - left, height: bottom - top },
+  });
+  console.log(`  ${lang}/images/ai-access.png`);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+
   const tripTitle = lang === "fr" ? "Voyage à Lisbonne" : "Trip to Lisbon";
   await page.goto(`${BASE}/p/${await data.byTitle(tripTitle)}`);
   await page.locator(".ProseMirror").first().waitFor();
@@ -1982,6 +2211,19 @@ async function automationsScene(lang, t, data, out, page) {
   await settle(page);
   await settings.screenshot({ path: join(out, "automations.png") });
   console.log(`  ${lang}/images/automations.png`);
+
+  // Bruno, an editor, allowed to manage his own automations (#211), then no longer.
+  await settings.getByRole("tab", { name: t("Members") }).click();
+  const manage = settings.getByRole("checkbox", { name: t("Manage automations") });
+  await manage.click();
+  await until("automations granted", () => manage.isChecked());
+  await page.evaluate(() => document.activeElement?.blur());
+  await settle(page);
+  await settings.screenshot({ path: join(out, "automation-managers.png") });
+  console.log(`  ${lang}/images/automation-managers.png`);
+  await manage.click();
+  await until("automations revoked", async () => !(await manage.isChecked()));
+  await settings.getByRole("tab", { name: t("Automations") }).click();
 
   const name = fr ? "Préparer un voyage" : "Prepare a trip";
   await settings.getByRole("button", { name, exact: true }).click();
@@ -2461,6 +2703,38 @@ async function tutorialScene(lang, t, data, out, page) {
   await page.keyboard.press("Escape");
   await importing.waitFor({ state: "hidden" });
 
+  // Import: the people of an AFFiNE export to map to members (#26), then cancelled.
+  const waitingImport = await ok(
+    await data.api.post(
+      `/api/v1/workspaces/${data.workspace.id}/imports?source=affine&name=tasks.zip`,
+      {
+        headers: { "content-type": "application/zip" },
+        data: affineWithPeople(fr ? "Tâches" : "Tasks", fr ? "Responsable" : "Owner"),
+      },
+    ),
+    "people import",
+  );
+  for (let i = 0; ; i++) {
+    const state = await ok(
+      await data.api.get(`/api/v1/imports/${waitingImport.id}`),
+      "people import status",
+    );
+    if (state.status === "waiting") break;
+    if (i > 120) throw new Error(`people import: ${state.status}`);
+    await page.waitForTimeout(250);
+  }
+  await switcher.click();
+  await page.getByRole("menuitem", { name: t("Import notes…") }).click();
+  const firstPerson = importing.getByLabel(t("Member for {{name}}", { name: "AFFiNE affine-ana" }));
+  await firstPerson.waitFor();
+  await firstPerson.selectOption({ label: "Ana" });
+  await page.evaluate(() => document.activeElement?.blur());
+  await shot("import-people");
+  await importing.getByRole("button", { name: t("Cancel the import") }).click();
+  await importing.getByText("Notion", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await importing.waitFor({ state: "hidden" });
+
   // Export: the export items of the page actions, then the export of the workspace.
   await openPage(trip);
   await page.getByRole("button", { name: t("Page actions") }).click();
@@ -2510,6 +2784,21 @@ async function tutorialScene(lang, t, data, out, page) {
     await page.evaluate(() => document.activeElement?.blur());
     await shot(name);
   }
+
+  // Databases: a chart of the rows (#103), grouped by the first column that groups.
+  await page.getByRole("button", { name: t("Add a view") }).click();
+  await page.getByRole("menuitem", { name: t("Chart") }).click();
+  const chart = page.locator("figure").filter({ has: page.locator("svg rect, svg path") });
+  await chart.first().waitFor();
+  // The sum of the costs, set in the settings of the chart.
+  await page.getByLabel(t("Measure"), { exact: true }).selectOption("sum");
+  await page.getByLabel(t("Of"), { exact: true }).waitFor();
+  await settle(page);
+  const charted = await chart.first().locator("table tbody tr").count();
+  if (charted === 0) throw new Error("the chart shows no group");
+  await page.mouse.move(5, 5);
+  await page.evaluate(() => document.activeElement?.blur());
+  await shot("database-chart");
 
   // Databases: the row templates, next to New row (in the table).
   await page.getByText(t("Table"), { exact: true }).first().click();
@@ -2802,6 +3091,55 @@ async function tutorialScene(lang, t, data, out, page) {
     }),
     "blocks page",
   );
+  // A Mermaid diagram (#502): its source and the diagram drawn above it.
+  const mermaidPage = await ok(
+    await data.api.post(`/api/v1/workspaces/${data.workspace.id}/pages`, {
+      data: {
+        title: fr ? "Itinéraire" : "Itinerary",
+        markdown: [
+          "```mermaid",
+          "flowchart LR",
+          fr
+            ? "  A[Lisbonne] -->|train| B[Porto]\n  B -->|bus| C[Braga]\n  A -->|avion| D[Funchal]"
+            : "  A[Lisbon] -->|train| B[Porto]\n  B -->|bus| C[Braga]\n  A -->|plane| D[Funchal]",
+          "```",
+        ].join("\n"),
+      },
+    }),
+    "Mermaid page",
+  );
+  await openPage(mermaidPage.id);
+  {
+    const diagram = page.locator(".trameo-mermaid-image").first();
+    await diagram.waitFor();
+    await page
+      .locator(".trameo-code")
+      .first()
+      .click({ position: { x: 40, y: 8 } });
+    await page.locator(".trameo-code-body").first().click();
+    await settle(page);
+    const box = await page.locator(".trameo-code").first().boundingBox();
+    const shown = { ...box };
+    for (const bar of await page.locator("[role='toolbar']:visible").all()) {
+      const b = await bar.boundingBox();
+      if (!b) continue;
+      const top = Math.min(shown.y, b.y);
+      const bottom = Math.max(shown.y + shown.height, b.y + b.height);
+      shown.y = top;
+      shown.height = bottom - top;
+    }
+    await page.screenshot({
+      path: join(out, "block-mermaid.png"),
+      clip: {
+        x: Math.max(0, shown.x - 24),
+        y: Math.max(0, shown.y - 12),
+        width: shown.width + 48,
+        height: shown.height + 24,
+      },
+    });
+    console.log(`  ${lang}/images/block-mermaid.png`);
+  }
+
   await openPage(blocksPage.id);
   const blocks = page.locator(".ProseMirror").first();
   // A band of the page around a block and the toolbars beside it, the pointer left where
@@ -2920,11 +3258,194 @@ async function tutorialScene(lang, t, data, out, page) {
   await bandShot("block-date", slot(4), dateEditor);
   await page.keyboard.press("Escape");
 
+  // A long table of contents (#637): a framed box that scrolls, expanded on demand, the
+  // heading being read highlighted.
+  const part = fr ? "Partie" : "Part";
+  const step = fr ? "Étape" : "Step";
+  const filler = fr
+    ? "Quelques lignes pour que la page défile entre les titres."
+    : "A few lines so that the page scrolls between the headings.";
+  const sections = Array.from({ length: 6 }, (_, i) =>
+    [
+      `## ${part} ${i + 1}`,
+      filler,
+      ...[1, 2, 3].map((j) => `### ${step} ${i + 1}.${j}\n\n${filler}\n\n${filler}`),
+    ].join("\n\n"),
+  );
+  const guide = await ok(
+    await data.api.post(`/api/v1/workspaces/${data.workspace.id}/pages`, {
+      data: {
+        title: fr ? "Guide de l'équipe" : "Team handbook",
+        markdown: [filler, ...sections].join("\n\n"),
+      },
+    }),
+    "long page",
+  );
+  await openPage(guide.id);
+  const handbook = page.locator(".ProseMirror").first();
+  await handbook.getByText(filler).first().click();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.type("/toc");
+  await settle(page);
+  await page.keyboard.press("Enter");
+  await settle(page);
+  const toc = handbook.locator(".trameo-toc").first();
+  const headings = toc.getByRole("region", { name: t("Headings") });
+  const toggle = toc.getByRole("button", { name: t("Show all") });
+  await toggle.waitFor();
+  const sizes = await headings.evaluate((el) => [el.scrollHeight, el.clientHeight]);
+  if (!(sizes[0] > sizes[1])) throw new Error("the long table of contents does not scroll");
+  // Scrolling the list leaves the page where it is.
+  const scrolledBefore = await page.evaluate(() =>
+    [...document.querySelectorAll("*")].map((el) => el.scrollTop).reduce((a, b) => a + b, 0),
+  );
+  await headings.hover();
+  await page.mouse.wheel(0, 120);
+  await settle(page);
+  const listMoved = await headings.evaluate((el) => el.scrollTop);
+  const scrolledAfter = await page.evaluate(() =>
+    [...document.querySelectorAll("*")].map((el) => el.scrollTop).reduce((a, b) => a + b, 0),
+  );
+  if (listMoved <= 0 || scrolledAfter - scrolledBefore !== listMoved) {
+    throw new Error("scrolling the table of contents moved the page");
+  }
+  // Reading further down: the entry of the current heading is highlighted and in view.
+  await handbook.getByRole("heading", { name: `${part} 4` }).scrollIntoViewIfNeeded();
+  await handbook.getByRole("heading", { name: `${part} 4` }).evaluate((el) => {
+    let box = el.parentElement;
+    while (box && box.scrollHeight <= box.clientHeight) box = box.parentElement;
+    if (box) box.scrollTop += el.getBoundingClientRect().top - 120;
+  });
+  await settle(page);
+  const currentEntry = toc.locator('a[aria-current="location"]');
+  await currentEntry.waitFor();
+  const currentText = (await currentEntry.textContent()) ?? "";
+  if (!currentText.startsWith(`${part} 4`) && !currentText.startsWith(`${step} 3.3`)) {
+    throw new Error(`the current heading is not highlighted: ${currentText}`);
+  }
+  const inView = await currentEntry.evaluate((a) => {
+    const box = a.closest("section").getBoundingClientRect();
+    const r = a.getBoundingClientRect();
+    return r.top >= box.top - 1 && r.bottom <= box.bottom + 1;
+  });
+  if (!inView) throw new Error("the current entry is outside the box");
+  // Back at the top for the shot.
+  await toc.evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await page.mouse.move(5, 5);
+  await settle(page);
+  await bandShot("block-toc-long", toc);
+  await toggle.click();
+  const less = toc.getByRole("button", { name: t("Show less") });
+  if ((await less.getAttribute("aria-expanded")) !== "true") {
+    throw new Error("the expanded table of contents does not say so");
+  }
+  const open = await headings.evaluate((el) => el.scrollHeight <= el.clientHeight + 1);
+  if (!open) throw new Error("the expanded table of contents still scrolls");
+  await less.click();
+  await toggle.waitFor();
+
   // A table, with the cursor in a cell.
   await openPage(await data.byTitle("Budget"));
   await page.locator(".ProseMirror td").first().click();
   await settle(page);
   await saveShotStill(page, out, lang, "block-table");
+
+  // A Chart block (#103) in a dashboard page: the database chosen, a chart of its own.
+  const dashboard = await ok(
+    await data.api.post(`/api/v1/workspaces/${data.workspace.id}/pages`, {
+      data: { title: fr ? "Tableau de bord" : "Dashboard", markdown: "" },
+    }),
+    "dashboard",
+  );
+  await openPage(dashboard.id);
+  await page.locator(".ProseMirror").first().click();
+  await page.keyboard.type("/chart");
+  await settle(page);
+  await page.keyboard.press("Enter");
+  await page.getByLabel(t("Search a database")).fill(content.database);
+  await page
+    .getByRole("list", { name: t("Databases of the workspace") })
+    .getByText(content.database, { exact: true })
+    .click();
+  await page
+    .locator(".ProseMirror figure")
+    .filter({ has: page.locator("svg rect, svg path") })
+    .first()
+    .waitFor();
+
+  // Lists of pages (#93): the child pages of the trip, then the open tasks.
+  const listsPage = await ok(
+    await data.api.post(`/api/v1/workspaces/${data.workspace.id}/pages`, {
+      data: { title: fr ? "Suivi du voyage" : "Trip overview", markdown: "" },
+    }),
+    "lists page",
+  );
+  await openPage(listsPage.id);
+  await page.locator(".ProseMirror").first().click();
+  await page.keyboard.type("/subpages");
+  await settle(page);
+  await page.keyboard.press("Enter");
+  const childList = page.locator(".trameo-page-list").first();
+  await childList.getByText(t("No page.")).waitFor();
+  await childList.getByRole("button", { name: t("Settings of the list") }).click();
+  const tripName = fr ? "Voyage à Lisbonne" : "Trip to Lisbon";
+  await page.getByLabel(t("Search a page or a folder")).fill(tripName);
+  await page
+    .locator("[data-radix-popper-content-wrapper]")
+    .getByRole("button", { name: new RegExp(`^${tripName}`) })
+    .first()
+    .click();
+  await page.keyboard.press("Escape");
+  await childList.getByRole("link", { name: "Budget" }).waitFor();
+  const listTitle = await childList.locator("header").textContent();
+  if (!listTitle?.includes(tripName)) throw new Error(`the list is not titled: ${listTitle}`);
+  await page.locator(".ProseMirror > p").last().click();
+  await page.keyboard.type("/open-tasks");
+  await settle(page);
+  await page.keyboard.press("Enter");
+  const taskList = page.locator(".trameo-page-list").nth(1);
+  const hotel = fr ? "Trouver un hôtel près de la Baixa" : "Find a hotel near Baixa";
+  await taskList.getByText(hotel).waitFor({ timeout: 30_000 });
+  if (await taskList.getByText(fr ? "Réserver les vols" : "Book the flights").count()) {
+    throw new Error("a checked task is listed");
+  }
+  await page.mouse.move(5, 5);
+  await bandShot("block-page-lists", childList, taskList);
+}
+
+/** An AFFiNE snapshot export whose database names two AFFiNE accounts (#26). */
+function affineWithPeople(title, column) {
+  let next = 0;
+  const text = (value) => ({ "$blocksuite:internal:text$": true, delta: [{ insert: value }] });
+  const block = (flavour, children = [], props = {}) => ({
+    type: "block",
+    id: `blk${next++}`,
+    flavour,
+    version: 1,
+    props,
+    children,
+  });
+  const rows = ["Plan", "Budget", "Tickets"].map((name) =>
+    block("affine:paragraph", [], { type: "text", text: text(name) }),
+  );
+  const database = block("affine:database", rows, {
+    title: text(title),
+    columns: [{ id: "c1", name: column, type: "member", data: {} }],
+    cells: {
+      [rows[0].id]: { c1: { value: ["affine-ana"] } },
+      [rows[1].id]: { c1: { value: ["affine-ana", "affine-tom"] } },
+      [rows[2].id]: { c1: { value: ["affine-ana"] } },
+    },
+    views: [{ id: "v", name: "Table", mode: "table", columns: [] }],
+  });
+  const doc = {
+    type: "page",
+    meta: { id: "D", title, createDate: 1, tags: [] },
+    blocks: block("affine:page", [block("affine:note", [database])], { title: text(title) }),
+  };
+  return zip({ [`${title}-D.snapshot.json`]: JSON.stringify(doc) });
 }
 
 /** A screenshot with the pointer left where it is (a toolbar that shows on hover stays). */
@@ -3348,7 +3869,9 @@ async function selectOptionsScene(lang, t, data, out, page) {
   await page.getByRole("tab", { name: t("Table"), selected: true }).waitFor();
   const status = rows[1].status;
   await page
-    .getByRole("button", { name: `${columns.status} : ${status}` })
+    .getByRole("button", {
+      name: t("{{name}}: {{value}}", { name: columns.status, value: status }),
+    })
     .first()
     .click();
   await page.getByRole("menuitemcheckbox", { name: status }).first().waitFor();
@@ -3393,7 +3916,9 @@ async function relationScene(lang, t, data, out, page) {
   await page.getByLabel(t("Property name")).fill(name);
   await page.getByRole("radio", { name: t("Relation"), exact: true }).click();
   await page.getByRole("button", { name: t("Create"), exact: true }).click();
-  await region.getByRole("button", { name: `${name} : ${t("empty")}` }).click();
+  await region
+    .getByRole("button", { name: t("{{name}}: {{value}}", { name, value: t("empty") }) })
+    .click();
   await page.getByLabel(t("Search a page"), { exact: true }).fill(tripTitle.slice(0, 6));
   await page.getByRole("menuitemcheckbox", { name: tripTitle }).click();
   await page.getByRole("menuitemcheckbox", { name: tripTitle, checked: true }).waitFor();

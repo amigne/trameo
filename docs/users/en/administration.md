@@ -45,6 +45,17 @@ The **API tokens** tab lists every access token of the server, with its owner's 
 
 Disabling an account revokes its tokens: once re-enabled, the person creates new ones. A deleted account's tokens are deleted with it.
 
+## Connected applications
+
+AI assistants that add Trameo as a connector (Claude, ChatGPT…) connect through OAuth. In **Connected applications**, choose which **Applications allowed to connect**:
+
+- **Off: no application can connect** (the default);
+- **Any application**;
+- **Applications that redirect to the hosts below**: list them, one per line, for example `claude.ai`, `chatgpt.com`, or `localhost` for applications on the person's own computer; an application that opens its own address scheme (`com.example.app:/…`) is listed by that scheme followed by a colon (`com.example.app:`); `*.example.org` allows its subdomains;
+- **Each application, once approved by an administrator**: a new application shows **Waiting for approval** until you click **Approve**.
+
+The list of **Registered applications** shows each one with the addresses it redirects to and its number of connections. Deleting an application disconnects it from every account. Choosing **Off: no application can connect** again stops new connections at once, and connected applications within the hour.
+
 ## Deleted workspaces
 
 The **Deleted workspaces** tab lists the shared workspaces their owners deleted, and the personal workspaces of the people who deleted their own account, with who deleted them, when, and the date they will be erased for good, 30 days after their deletion.

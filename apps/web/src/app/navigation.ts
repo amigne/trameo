@@ -11,7 +11,8 @@ type Route =
   | { kind: "graph"; centre: string | null }
   | { kind: "tag"; id: string }
   | { kind: "collection"; id: string }
-  | { kind: "invitation"; token: string };
+  | { kind: "invitation"; token: string }
+  | { kind: "oauth" };
 
 const PAGE_PATH = /^\/p\/([0-9a-f-]{36})\/?$/;
 const TAG_PATH = /^\/tag\/([0-9a-f-]{36})\/?$/;
@@ -51,6 +52,7 @@ export function parse(path: string): Route {
   if (invitation?.[1]) return { kind: "invitation", token: invitation[1] };
   const graph = GRAPH_PATH.exec(pathname);
   if (graph) return { kind: "graph", centre: graph[1] ?? null };
+  if (pathname === "/oauth/authorize") return { kind: "oauth" };
   if (pathname === TRASH_PATH) return { kind: "trash" };
   if (pathname === "/scratchpad") return { kind: "scratchpad" };
   if (pathname === PROPERTIES_PATH) return { kind: "properties" };

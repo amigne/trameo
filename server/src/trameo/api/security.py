@@ -24,7 +24,7 @@ from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
 from trameo.api.print_tickets import is_print_ticket
 from trameo.core.i18n import SOURCE_LANGUAGE, best_language, language_of, set_language
-from trameo.core.token_scope import set_token_scope
+from trameo.core.token_scope import for_model, set_token_scope
 from trameo.identity import SessionUser
 from trameo.identity.service import SESSION_LIFETIME
 
@@ -130,6 +130,11 @@ async def _token_user(request: Request, token: str) -> SessionUser:
         )
     if user.token.read_only and request.method in UNSAFE_METHODS:
         raise ApiError(status.HTTP_403_FORBIDDEN, "token_read_only", "This token is read-only")
+    # A connected application reaches Trameo through the MCP server only (#696).
+    if user.token.connector and not for_model():
+        raise ApiError(
+            status.HTTP_403_FORBIDDEN, "token_for_mcp", "This token is for the MCP server only"
+        )
     return user
 
 

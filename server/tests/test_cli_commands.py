@@ -10,7 +10,6 @@ from pydantic import SecretStr
 import trameo.backup as backup_module
 from trameo import cli
 from trameo.backup import BackupBusy, BackupError, BackupInfo
-from trameo.backup.crypto import sealer_from
 from trameo.core.config import Settings
 from trameo.core.crypto import generate_master_key
 
@@ -78,15 +77,21 @@ def service(monkeypatch: pytest.MonkeyPatch) -> FakeService:
     return fake
 
 
-def test_backup_keys(capsys: pytest.CaptureFixture[str], service: FakeService) -> None:
+def test_backup_keys(
+    capsys: pytest.CaptureFixture[str], service: FakeService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A post-quantum age identity and its recipient (#590); age itself in test_backup_age.
+    import trameo.backup.age as age_module
+
+    monkeypatch.setattr(
+        age_module, "new_identity", lambda keygen: ("AGE-SECRET-KEY-PQ-1ABC", "age1pq1abc")
+    )
     cli.main(["backup", "keys"])
-    out = capsys.readouterr().out
-    assert "TRAMEO_BACKUP_PUBLIC_KEY=" in out
-    assert "TRAMEO_BACKUP_PRIVATE_KEY=" in out
-    cli.main(["backup", "keys", "--secret"])
-    line = capsys.readouterr().out.strip()
-    assert line.startswith("TRAMEO_BACKUP_KEY=")
-    assert sealer_from(line.removeprefix("TRAMEO_BACKUP_KEY="), None) is not None
+    out = capsys.readouterr().out.splitlines()
+    assert out == [
+        "TRAMEO_BACKUP_RECIPIENTS=age1pq1abc",
+        "TRAMEO_BACKUP_IDENTITY=AGE-SECRET-KEY-PQ-1ABC",
+    ]
 
 
 def test_backup_run_list_and_verify(

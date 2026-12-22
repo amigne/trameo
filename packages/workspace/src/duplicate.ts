@@ -31,6 +31,7 @@ const NOT_COPIED = new Set([
   "order",
   "title",
   "trashedAt",
+  "eraseAt",
   "createdAt",
   "createdBy",
   "editedAt",

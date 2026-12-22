@@ -44,6 +44,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { hiddenModules, registry } from "../modules.ts";
 import { AliasesBar } from "./AliasesBar.tsx";
 import { AssistantPanel } from "./ai.tsx";
+import { AiAccessChoice } from "./ai-access.tsx";
 import { createProposedDatabase } from "./ai-database.tsx";
 import { useAssistantEdits } from "./ai-edit.tsx";
 import { insertBlocks, ProposalView, useWriter, WriteDialog, WriteStarter } from "./ai-write.tsx";
@@ -590,6 +591,7 @@ function PageContent({
                     >
                       {record.locked ? t("Unlock the page") : t("Lock the page")}
                     </MenuItem>
+                    <AiAccessChoice doc={root} tree={tree} id={pageId} />
                     {!isTemplate && !isNote && (
                       <MenuItem icon={CalendarClock} onSelect={() => setReviewing(true)}>
                         {record.review

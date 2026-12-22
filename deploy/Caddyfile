@@ -28,6 +28,11 @@
 	handle /sync* {
 		reverse_proxy api:8000
 	}
+	# OAuth discovery for MCP connectors (#498): served by the API, at the root of the site
+	# where clients look for it (RFC 8414, RFC 9728).
+	handle /.well-known/oauth-* {
+		reverse_proxy api:8000
+	}
 
 	# Application web (SPA)
 	handle {

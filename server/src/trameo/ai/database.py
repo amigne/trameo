@@ -7,7 +7,8 @@ the property rules of ADR 0014; the person's application creates the database fr
 they accept. Values are given by column name, options by name: ids are made on creation.
 
 The limits mirror `server/src/trameo/documents/properties.py` and `properties.ts`, which
-this module may not import (business modules are independent).
+this module may not import (business modules are independent). Formula columns (#284) are
+checked by a function the caller gives, that reads the language of ADR 0040.
 """
 
 import json
@@ -20,10 +21,10 @@ from pydantic import BaseModel, Field
 
 FENCE = "trameo-database"
 
-# Types the assistant may give a column. A formula needs the expression language of
-# ADR 0040, left to the person.
+# Types the assistant may give a column.
 COLUMN_TYPES = (
     "text",
+    "formula",
     "number",
     "checkbox",
     "date",
@@ -39,7 +40,22 @@ COLUMN_TYPES = (
     "editedBy",
 )
 # Types whose values the assistant cannot give: accounts, files, and computed ones.
-NO_VALUES = ("person", "relation", "files", "createdTime", "editedTime", "createdBy", "editedBy")
+NO_VALUES = (
+    "person",
+    "relation",
+    "files",
+    "formula",
+    "createdTime",
+    "editedTime",
+    "createdBy",
+    "editedBy",
+)
+# Longest formula, as in `formula.py` and `formula.ts`.
+MAX_FORMULA = 2000
+
+FormulaCheck = Callable[[str], list[str]]
+"""Reads a formula: the names of the columns it reads (`prop("…")`); raises `ValueError`
+when it cannot be read."""
 NUMBER_FORMATS = (
     "plain",
     "thousands",
@@ -98,6 +114,7 @@ class ColumnSpec(BaseModel):
     name: str
     type: Literal[
         "text",
+        "formula",
         "number",
         "checkbox",
         "date",
@@ -114,6 +131,9 @@ class ColumnSpec(BaseModel):
     ]
     options: list[OptionSpec] = Field(default_factory=list, description="select, multiSelect.")
     format: str | None = Field(default=None, description="number: a format other than plain.")
+    formula: str | None = Field(
+        default=None, description="formula: its expression, in the language of ADR 0040."
+    )
 
 
 class RowSpec(BaseModel):
@@ -148,9 +168,10 @@ def find_block(text: str) -> str | None:
     return found.group(1) if found else None
 
 
-def database_of(text: str) -> DatabaseSpec | None:
+def database_of(text: str, check_formula: FormulaCheck | None = None) -> DatabaseSpec | None:
     """The database an answer proposes; None when it proposes none. Raises `BadDatabase`
-    when its block cannot be read or holds no column."""
+    when its block cannot be read or holds no column. Without `check_formula`, formula
+    columns are left out."""
     block = find_block(text)
     if block is None:
         return None
@@ -158,7 +179,7 @@ def database_of(text: str) -> DatabaseSpec | None:
         raw = json.loads(block)
     except ValueError as exc:
         raise BadDatabase("not JSON") from exc
-    return normalize(raw)
+    return normalize(raw, check_formula)
 
 
 def _text(raw: object, limit: int) -> str:
@@ -211,11 +232,18 @@ def _column(raw: object) -> ColumnSpec | None:
     fmt = raw.get("format") if kind == "number" else None
     if isinstance(fmt, str) and fmt.upper() in NUMBER_FORMATS:
         fmt = fmt.upper()
+    formula = None
+    if kind == "formula":
+        given = raw.get("formula", raw.get("expression"))
+        formula = given.strip() if isinstance(given, str) else ""
+        if not formula or len(formula) > MAX_FORMULA:
+            return None
     return ColumnSpec(
         name=name,
         type=kind,  # type: ignore[arg-type]
         options=options,
         format=fmt if fmt in NUMBER_FORMATS[1:] else None,
+        formula=formula,
     )
 
 
@@ -310,9 +338,48 @@ _VALUES: Final[dict[str, Callable[[ColumnSpec, object], Any]]] = {
 }
 
 
-def normalize(raw: object) -> DatabaseSpec:
+def _formulas(columns: list[ColumnSpec], check: FormulaCheck | None) -> list[ColumnSpec]:
+    """The columns without the formulas that cannot be used: unreadable, reading a column
+    the proposal does not have, or reading themselves through other formulas."""
+    names = {c.name.casefold() for c in columns}
+    reads: dict[str, set[str]] = {}
+    for column in columns:
+        if column.type != "formula" or column.formula is None:
+            continue
+        if check is None:
+            continue
+        try:
+            read = {name.casefold() for name in check(column.formula)}
+        except ValueError:
+            continue
+        if read <= names:
+            reads[column.name.casefold()] = read
+
+    # A formula is kept when every formula it reads is kept and it is on no cycle.
+    state: dict[str, bool] = {}
+
+    def kept(name: str, path: frozenset[str]) -> bool:
+        if name in state:
+            return state[name]
+        if name in path:
+            return False
+        ok = name in reads and all(
+            kept(other, path | {name}) for other in reads[name] if _is_formula(columns, other)
+        )
+        state[name] = ok
+        return ok
+
+    return [c for c in columns if c.type != "formula" or kept(c.name.casefold(), frozenset())]
+
+
+def _is_formula(columns: list[ColumnSpec], name: str) -> bool:
+    return any(c.name.casefold() == name and c.type == "formula" for c in columns)
+
+
+def normalize(raw: object, check_formula: FormulaCheck | None = None) -> DatabaseSpec:
     """A clean database from what the model wrote: unknown columns, types and values are
-    left out. Raises `BadDatabase` when no column is left."""
+    left out, and formulas that cannot be used. Raises `BadDatabase` when no column is
+    left."""
     if not isinstance(raw, dict):
         raise BadDatabase("not an object")
     columns: list[ColumnSpec] = []
@@ -326,6 +393,7 @@ def normalize(raw: object) -> DatabaseSpec:
         columns.append(column)
         if len(columns) == MAX_COLUMNS:
             break
+    columns = _formulas(columns, check_formula)
     if not columns:
         raise BadDatabase("no column")
     by_name = {c.name.casefold(): c for c in columns}

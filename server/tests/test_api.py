@@ -12,9 +12,26 @@ from tests.conftest import Account
 pytestmark = pytest.mark.db
 
 # The last revision; the tests below rewind a database past what it adds.
-HEAD = "0009_page_in_trash"
+HEAD = "0016_cleanup_dismissals"
+# What 0010_ai_guidelines to 0016_cleanup_dismissals add, undone: as 0009_page_in_trash left
+# it.
+AFTER_0009 = (
+    "DROP TABLE cleanup_dismissals",
+    "DROP TABLE automation_managers",
+    "ALTER TABLE workspaces DROP COLUMN home_page_id",
+    "ALTER TABLE ai_usage DROP COLUMN cost",
+    "ALTER TABLE ai_keys DROP COLUMN quota_amount",
+    "ALTER TABLE pages DROP COLUMN ai_access",
+    "ALTER TABLE api_tokens DROP COLUMN oauth_client_id",
+    "ALTER TABLE api_tokens DROP COLUMN refresh_hash",
+    "ALTER TABLE api_tokens DROP COLUMN previous_refresh_hash",
+    "ALTER TABLE api_tokens DROP COLUMN refresh_expires_at",
+    "DROP TABLE oauth_codes",
+    "DROP TABLE oauth_clients",
+    "ALTER TABLE ai_workspace_settings DROP COLUMN guidelines_page_id",
+)
 # What 0009_page_in_trash adds, undone: as 0008_scratchpad_and_links left it.
-AFTER_0008 = ("ALTER TABLE pages DROP COLUMN in_trash",)
+AFTER_0008 = (*AFTER_0009, "ALTER TABLE pages DROP COLUMN in_trash")
 # What 0008_scratchpad_and_links adds, undone: as 0007_notifications_automations left it.
 AFTER_0007 = (
     *AFTER_0008,
@@ -139,6 +156,7 @@ RELEASED = {
     "0006_tokens_and_settings": AFTER_0006,  # 0.1.2, 0.1.3
     "0007_notifications_automations": AFTER_0007,  # 0.2.0, 0.2.1
     "0008_scratchpad_and_links": AFTER_0008,  # 0.3.0, 0.3.1
+    "0009_page_in_trash": AFTER_0009,  # 0.3.5
 }
 
 

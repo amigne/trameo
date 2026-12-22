@@ -146,6 +146,7 @@ describe("edit stamps", () => {
       widths: {},
       group: null,
       date: null,
+      chart: null,
     };
     const titles = (v: typeof view) =>
       applyView(rows, () => new Map(), columns, v).map((r) => r.title);

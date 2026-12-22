@@ -16,6 +16,8 @@
  *     width      string          display width: `wide` or `full`;
  *                                absent (or unknown) = `narrow`, the default width
  *     trashedAt  number | null   when it was moved to the trash (ms)
+ *     eraseAt    number          empty item in the trash, erased for good from then (ms;
+ *                                absent: kept), unless restored (#460, `empty-items.ts`)
  *     createdAt  number          creation date (ms)
  *     createdBy  string          account that created the item (absent: unknown)
  *     editedAt   number          last change of the item, its content or its row values (ms;
@@ -70,6 +72,13 @@ export const TEMPLATE = "template";
 export const DEFAULT_TEMPLATE = "defaultTemplate";
 /** The parent of a template (#32): inherited properties and `{{PARENT}}` content. */
 export const TEMPLATE_PARENT = "templateParent";
+/** Who may read an item with AI (#112): "off", "local" (local models only), absent: every
+ * model. Inherited: the most restrictive of the item and its ancestors applies. */
+export const AI_ACCESS = "aiAccess";
+
+/** The AI setting of an item, from the most open to the most restrictive (#112). */
+export type AiAccess = "all" | "local" | "off";
+export const AI_ACCESS_LEVELS: readonly AiAccess[] = ["all", "local", "off"];
 
 /** Ids: lowercase UUIDs (same rule as the server). */
 export const PAGE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -139,6 +148,8 @@ export interface PageRecord {
   readonly description: string;
   readonly width: PageWidth;
   readonly trashedAt: number | null;
+  /** An empty item about to be erased for good (#460): the trash does not show it. */
+  readonly erasing: boolean;
   readonly createdAt: number;
   /** Account that created the item, or null (unknown: older items, imports without one). */
   readonly createdBy: string | null;
@@ -172,6 +183,8 @@ export interface PageRecord {
   readonly templateParent: string | null;
   /** Reminder day of a scratchpad note (#413), null for any other page. */
   readonly scratchpad: string | null;
+  /** Its own AI setting (#112); "all" when it sets none (inherits). */
+  readonly aiAccess: AiAccess;
 }
 
 export interface TagRecord {

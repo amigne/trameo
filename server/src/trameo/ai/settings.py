@@ -5,6 +5,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Any, Final, Literal, get_args
 
+from trameo.ai.prices import MAX_PRICES, SHIPPED, SHIPPED_CURRENCY, Price, read_price
 from trameo.ai.providers import PROVIDERS
 
 Level = Literal["personal", "workspace", "global"]
@@ -42,6 +43,18 @@ class AiSettings:
     """The embedding model of that key."""
     semantic_enabled: bool = True
     """False: the index is kept but neither updated nor searched."""
+    currency: str = SHIPPED_CURRENCY
+    """The currency of prices, costs and money quotas (#76), an ISO 4217 code."""
+    prices: tuple[Price, ...] | None = None
+    """The administrator's prices; None: the list shipped with Trameo."""
+
+    @property
+    def price_list(self) -> tuple[Price, ...]:
+        """The prices in force: the administrator's, else the shipped list when the
+        currency is that of the list."""
+        if self.prices is not None:
+            return self.prices
+        return SHIPPED if self.currency == SHIPPED_CURRENCY else ()
 
     @property
     def embedding(self) -> tuple[str, str] | None:
@@ -77,6 +90,8 @@ class AiSettings:
             "embedding_key": self.embedding_key,
             "embedding_model": self.embedding_model,
             "semantic_enabled": self.semantic_enabled,
+            "currency": self.currency,
+            "prices": None if self.prices is None else [p.as_json() for p in self.prices],
         }
 
     def model_allowed(self, provider: str, model: str) -> bool:
@@ -126,6 +141,23 @@ def _months(value: object) -> int | None:
     return None
 
 
+def _currency(value: object) -> str | None:
+    if isinstance(value, str) and len(value) == 3 and value.isascii() and value.isalpha():
+        return value.upper()
+    return None
+
+
+def _prices(value: object) -> tuple[Price, ...] | None:
+    if not isinstance(value, list):
+        return None
+    found: dict[tuple[str, str], Price] = {}
+    for item in value[:MAX_PRICES]:
+        price = read_price(item)
+        if price is not None:
+            found[(price.provider, price.model)] = price
+    return tuple(found.values())
+
+
 # How each setting is read from its JSON value; None keeps the default (#571).
 _READERS: Final[dict[str, Callable[[object], Any]]] = {
     "enabled": _flag,
@@ -137,4 +169,6 @@ _READERS: Final[dict[str, Callable[[object], Any]]] = {
     "default_models": _default_models,
     "semantic_enabled": _flag,
     "retention_months": _months,
+    "currency": _currency,
+    "prices": _prices,
 }

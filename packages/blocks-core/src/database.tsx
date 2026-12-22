@@ -15,7 +15,7 @@ import {
   pageDocOf,
   useEditable,
 } from "@trameo/editor";
-import { Table2 } from "lucide-react";
+import { ChartColumn, Table2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { textOf } from "./attrs.ts";
 import { msg, t } from "./i18n.ts";
@@ -233,6 +233,31 @@ export const databaseView: BlockDefinition = {
           .focus()
           .deleteRange(range)
           .insertContent({ type: "databaseView", attrs: { databaseId: null } })
+          .run(),
+    },
+    {
+      // A chart of a database (#103): a view of a database whose own view is a chart.
+      id: "chart",
+      command: "chart",
+      title: msg("Chart"),
+      description: msg("Bars, lines, a pie or a key figure from a database"),
+      keywords: [msg("chart"), msg("graph"), msg("dashboard"), msg("pie"), msg("bars")],
+      icon: ChartColumn,
+      group: msg("Other blocks"),
+      isAvailable: (editor) => databaseHostOf(editor) !== null && editor.isEditable,
+      run: (editor, range) =>
+        editor
+          .chain()
+          .focus()
+          .deleteRange(range)
+          .insertContent({
+            type: "databaseView",
+            attrs: {
+              databaseId: null,
+              ownViews: true,
+              views: { [crypto.randomUUID()]: { type: "chart", name: t("Chart"), order: "a0" } },
+            },
+          })
           .run(),
     },
   ],

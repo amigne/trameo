@@ -16,12 +16,14 @@
 """
 
 import asyncio
+import base64
 import json
 import logging
 import time
 import uuid
 from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -29,7 +31,7 @@ import anyio
 from fastapi import APIRouter, Query, status
 from fastapi.responses import StreamingResponse
 from pycrdt import XmlFragment
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from trameo.access import ROLES, Role, allows
 from trameo.ai import (
@@ -67,6 +69,7 @@ from trameo.ai import (
     write_prompt,
 )
 from trameo.ai.database import BadDatabase, DatabaseSpec, database_of
+from trameo.ai.prices import SHIPPED, SHIPPED_CURRENCY, SHIPPED_DATE
 from trameo.ai.prompts import PAGES_SHARE, PASSAGES_SHARE
 from trameo.ai.providers import ToolCall, Usage, estimate_tokens
 from trameo.api import ai_context
@@ -93,6 +96,7 @@ from trameo.core.attributes import clean_aliases
 from trameo.core.i18n import current_language, language_of, tr
 from trameo.core.notify import Event
 from trameo.documents import CONTENT
+from trameo.documents.formula import FormulaError, formula_properties, parse_formula
 from trameo.documents.models import Page
 from trameo.documents.properties import root_entry
 from trameo.files import QuotaExceeded, TooLarge
@@ -132,6 +136,7 @@ class MetaOut(BaseModel):
     providers: list[ProviderOut]
     owners_custom_urls: bool
     people_custom_urls: bool
+    currency: str = Field(default="USD", description="Of costs and money quotas (#76).")
 
 
 class ModelOut(BaseModel):
@@ -144,21 +149,56 @@ class ModelOut(BaseModel):
 
 
 class QuotaIn(BaseModel):
-    tokens: int = Field(ge=1, le=1_000_000_000_000, description="Tokens per person.")
+    tokens: int | None = Field(
+        default=None, ge=1, le=1_000_000_000_000, description="Tokens per person."
+    )
+    amount: float | None = Field(
+        default=None,
+        gt=0,
+        le=1_000_000_000,
+        description="Money per person, in the instance's currency (#76).",
+    )
     period: Period
+
+    @model_validator(mode="after")
+    def _something(self) -> QuotaIn:
+        if self.tokens is None and self.amount is None:
+            raise ValueError("Give tokens, an amount, or both")
+        return self
 
 
 class QuotaOut(BaseModel):
-    tokens: int
+    tokens: int | None
+    amount: float | None = None
     period: Period
 
 
 class QuotaStateOut(BaseModel):
-    tokens: int
+    tokens: int | None
     period: Period
     used: int = Field(description="Tokens this person used in the current period.")
-    left: int
+    left: int | None = Field(description="Tokens left; None without a quota in tokens.")
     resets_at: datetime = Field(description="Start of the next period (UTC).")
+    amount: float | None = Field(default=None, description="The quota in money (#76).")
+    spent: float = Field(default=0, description="Money this person spent in the period.")
+    amount_left: float | None = None
+    currency: str = "USD"
+
+
+class PriceIn(BaseModel):
+    provider: Provider
+    model: str = Field(min_length=1, max_length=200)
+    input: float | None = Field(default=None, ge=0, le=1_000_000, description="Per million.")
+    output: float | None = Field(default=None, ge=0, le=1_000_000, description="Per million.")
+    image: float | None = Field(default=None, ge=0, le=1_000_000, description="Per image.")
+
+
+class PriceOut(BaseModel):
+    provider: Provider
+    model: str
+    input: float | None
+    output: float | None
+    image: float | None
 
 
 class KeyOut(BaseModel):
@@ -227,6 +267,9 @@ class UsageOut(BaseModel):
     indexing: bool = Field(
         default=False, description="Indexing for semantic search: requests of no person."
     )
+    cost: float = Field(default=0, description="What the priced requests cost (#76).")
+    unpriced: int = Field(default=0, description="Requests whose cost is unknown.")
+    currency: str = "USD"
 
 
 class IndexStatusOut(BaseModel):
@@ -251,6 +294,13 @@ class SettingsOut(BaseModel):
     index: IndexStatusOut | None = Field(
         default=None, description="Where the index stands, when semantic search is on."
     )
+    currency: str = Field(description="Of prices, costs and money quotas (#76).")
+    prices: list[PriceOut] | None = Field(
+        description="The administrator's prices; None: the list shipped with Trameo."
+    )
+    shipped_prices: list[PriceOut]
+    shipped_currency: str
+    shipped_date: str = Field(description="When the shipped prices were checked.")
 
 
 class SettingsIn(BaseModel):
@@ -265,6 +315,8 @@ class SettingsIn(BaseModel):
     embedding_key: UUID | None = None
     embedding_model: str | None = Field(default=None, max_length=200)
     semantic_enabled: bool = True
+    currency: str = Field(default="USD", pattern="^[A-Za-z]{3}$")
+    prices: list[PriceIn] | None = Field(default=None, max_length=500)
 
 
 class WorkspaceSettingsOut(BaseModel):
@@ -295,9 +347,17 @@ class ContextPageOut(BaseModel):
 
 class ChatStatusOut(BaseModel):
     available: bool
-    reason: Literal["no_master_key", "instance_disabled", "workspace_disabled", "no_key"] | None = (
-        None
-    )
+    reason: (
+        Literal[
+            "no_master_key",
+            "instance_disabled",
+            "workspace_disabled",
+            "page_disabled",
+            "no_key",
+            "no_local_key",
+        ]
+        | None
+    ) = None
     keys: list[ChatKeyOut]
     pages: list[ContextPageOut] = Field(description="The pages a question would send.")
     semantic: bool = Field(
@@ -395,6 +455,13 @@ class EditIn(BaseModel):
 
 MAX_IMAGE_PROMPT = 4000
 
+# Added to the description of a cover (#650): the banner is as wide as the page and low.
+COVER_FORMAT = (
+    "Format: a wide banner for the top of a page, at least 1500 pixels wide. Keep the "
+    "subject in the central horizontal band: the top and bottom are cropped. No text, "
+    "letters, captions or logos in the image."
+)
+
 
 class ImageIn(BaseModel):
     workspace_id: UUID
@@ -408,7 +475,15 @@ class ImageIn(BaseModel):
 class WriteStatusOut(BaseModel):
     available: bool
     reason: (
-        Literal["no_master_key", "instance_disabled", "workspace_disabled", "no_key", "read_only"]
+        Literal[
+            "no_master_key",
+            "instance_disabled",
+            "workspace_disabled",
+            "page_disabled",
+            "no_key",
+            "no_local_key",
+            "read_only",
+        ]
         | None
     ) = None
     keys: list[ChatKeyOut]
@@ -457,15 +532,20 @@ def _model_out(model: ModelInfo) -> ModelOut:
     )
 
 
-def _quota_out(state: QuotaState | None) -> QuotaStateOut | None:
+def _quota_out(state: QuotaState | None, currency: str) -> QuotaStateOut | None:
     if state is None:
         return None
+    left = state.amount_left
     return QuotaStateOut(
         tokens=state.tokens,
         period=state.period,
         used=state.used,
         left=state.left,
         resets_at=state.resets_at,
+        amount=float(state.amount) if state.amount is not None else None,
+        spent=float(state.spent),
+        amount_left=float(left) if left is not None else None,
+        currency=currency,
     )
 
 
@@ -487,7 +567,7 @@ async def _keys_out(
             level=k.level,
             models=[_model_out(m) for m in k.models_for(settings, feature)],
             model=(chosen.id if (chosen := k.pick_model(settings, None, feature)) else None),
-            quota=_quota_out(states.get(k.id)),
+            quota=_quota_out(states.get(k.id), settings.currency),
             exhausted=(state := states.get(k.id)) is not None and state.exhausted,
         )
         for k in keys
@@ -499,6 +579,8 @@ async def _keys_out(
 # left. A request is accepted while it is the person's only one on the key, or while the
 # tokens left cover this much for each request already in flight.
 RESERVED_TOKENS = 8_000
+# The same for a quota in money: this share of the quota per request in flight.
+RESERVED_SHARE = Decimal("0.05")
 # A request in flight is forgotten after this long, should its end never be seen.
 IN_FLIGHT_TTL = 30 * 60.0
 
@@ -587,7 +669,16 @@ async def _choose_key(
 def _exhausted(state: QuotaState | None, busy: int | None = 0) -> bool:
     if state is None:
         return False
-    return state.exhausted or (bool(busy) and state.left <= (busy or 0) * RESERVED_TOKENS)
+    if state.exhausted:
+        return True
+    if not busy:
+        return False
+    left, amount_left = state.left, state.amount_left
+    return (left is not None and left <= busy * RESERVED_TOKENS) or (
+        state.amount is not None
+        and amount_left is not None
+        and amount_left <= busy * state.amount * RESERVED_SHARE
+    )
 
 
 def _quota_exceeded(state: QuotaState) -> ApiError:
@@ -622,7 +713,15 @@ def _key_out(
         roles=[r for r in key.roles if r in ROLES],
         models=[_model_out(m) for m in key.models],
         default_model=key.default_model,
-        quota=QuotaOut(tokens=key.quota.tokens, period=key.quota.period) if key.quota else None,
+        quota=(
+            QuotaOut(
+                tokens=key.quota.tokens,
+                amount=float(key.quota.amount) if key.quota.amount is not None else None,
+                period=key.quota.period,
+            )
+            if key.quota
+            else None
+        ),
         created_at=key.created_at,
         added_by=key.owner_id,
         added_by_name=added_by_name,
@@ -721,6 +820,7 @@ async def _names(services: Services, ids: list[UUID | None]) -> dict[UUID, str]:
 
 async def _usage_out(services: Services, lines: list[Any]) -> list[UsageOut]:
     names = await _names(services, [line.user_id for line in lines])
+    currency = (await services.ai.settings()).currency
     return [
         UsageOut(
             user_id=line.user_id,
@@ -730,6 +830,9 @@ async def _usage_out(services: Services, lines: list[Any]) -> list[UsageOut]:
             output_tokens=line.output_tokens,
             images=line.images,
             indexing=line.indexing,
+            cost=float(line.cost),
+            unpriced=line.unpriced,
+            currency=currency,
         )
         for line in sorted(lines, key=lambda line: -(line.input_tokens + line.output_tokens))
     ]
@@ -759,6 +862,7 @@ async def ai_meta(services: ServicesDep, user: CurrentUser) -> MetaOut:
         ],
         owners_custom_urls=settings.owners_custom_urls,
         people_custom_urls=settings.people_custom_urls,
+        currency=settings.currency,
     )
 
 
@@ -768,10 +872,19 @@ async def _settings_out(services: Services, settings: AiSettings) -> SettingsOut
     if chosen is not None:
         key, model = chosen
         status = await services.semantic.status(
-            model_tag(key.id, model.id), await services.ai.disabled_workspaces()
+            model_tag(key.id, model.id),
+            await services.ai.disabled_workspaces(),
+            await ai_context.key_is_local(key),
         )
         index = IndexStatusOut(indexed=status.indexed, pending=status.pending, chunks=status.chunks)
-    return SettingsOut(available=services.ai.available, index=index, **settings.as_json())
+    return SettingsOut(
+        available=services.ai.available,
+        index=index,
+        shipped_prices=[PriceOut(**p.as_json()) for p in SHIPPED],
+        shipped_currency=SHIPPED_CURRENCY,
+        shipped_date=SHIPPED_DATE,
+        **settings.as_json(),
+    )
 
 
 @router.get("/admin/ai/settings", operation_id="getAiSettings")
@@ -963,7 +1076,15 @@ async def update_key(
             clear_default="default_model" in changes and default_model is None,
             secret=secret,
             models=models,
-            quota=Quota(body.quota.tokens, body.quota.period) if body.quota else None,
+            quota=(
+                Quota(
+                    body.quota.tokens,
+                    body.quota.period,
+                    Decimal(str(body.quota.amount)) if body.quota.amount is not None else None,
+                )
+                if body.quota
+                else None
+            ),
             clear_quota="quota" in changes and body.quota is None,
         )
     except AiUnavailable as exc:
@@ -1043,7 +1164,11 @@ async def _context_pages(services: Services, page: Page | None) -> list[Page]:
     return found
 
 
-async def _markdown(services: Services, page: Page, pages: list[Page]) -> list[ContextPage]:
+async def _markdown(
+    services: Services, page: Page, pages: list[Page], local: bool
+) -> list[ContextPage]:
+    """The pages sent to a model, as Markdown, with what they show from elsewhere limited
+    to the pages it may read (#112, #670)."""
     root = await services.load_doc(root_doc_id(page.workspace_id))
     every = await services.documents.list_pages(page.workspace_id)
     titles = {str(p.id): p.title.strip() or tr("Untitled") for p in every}
@@ -1054,7 +1179,7 @@ async def _markdown(services: Services, page: Page, pages: list[Page]) -> list[C
         entry = root_entry(root, UUID(other))
         return clean_aliases(entry.get("aliases")) if entry is not None else []
 
-    expand = services.page_expander(page.workspace_id)
+    expand = services.page_expander(page.workspace_id, ai_context.levels_for(local))
     out: list[ContextPage] = []
     for item in pages:
         title = item.title.strip() or tr("Untitled")
@@ -1078,8 +1203,15 @@ async def _chat_page(services: Services, workspace_id: UUID, page_id: UUID | Non
 
 
 async def _chat_state(
-    services: Services, user: SessionUser, workspace_id: UUID, feature: Feature = "chat"
+    services: Services,
+    user: SessionUser,
+    workspace_id: UUID,
+    feature: Feature = "chat",
+    page: Page | None = None,
 ) -> tuple[AiSettings, Role, list[KeyInfo], str | None]:
+    """The settings, role and keys for AI in a workspace, at a page if given, or why AI is
+    unavailable there. A page whose folder restricts AI (#112) refuses it, or offers the
+    local keys only."""
     _, role = await require(services, user, workspace_id, "read")
     settings = await services.ai.settings()
     if not services.ai.available:
@@ -1088,6 +1220,9 @@ async def _chat_state(
         return settings, role, [], "instance_disabled"
     if await services.ai.workspace_disabled(workspace_id):
         return settings, role, [], "workspace_disabled"
+    level = page.ai_access if page is not None else "all"
+    if level == "off":
+        return settings, role, [], "page_disabled"
     keys = await services.ai.usable_keys(
         user.user.id,
         workspace_id,
@@ -1096,7 +1231,24 @@ async def _chat_state(
         feature,
         workspace_authors=await _workspace_owners(services, workspace_id),
     )
-    return settings, role, keys, None if keys else "no_key"
+    if not keys:
+        return settings, role, [], "no_key"
+    if level == "local":
+        keys = [k for k in keys if await ai_context.key_is_local(k)]
+        if not keys:
+            return settings, role, [], "no_local_key"
+    return settings, role, keys, None
+
+
+async def _all_local(keys: list[KeyInfo]) -> bool:
+    """Whether every key offered is local: the pages listed before a key is chosen are
+    those every key may read."""
+    return bool(keys) and all([await ai_context.key_is_local(k) for k in keys])
+
+
+def _readable(pages: list[Page], local: bool) -> list[Page]:
+    """The pages a model may read (#112)."""
+    return [p for p in pages if ai_context.allowed(p, local)]
 
 
 @router.get("/ai/chat", operation_id="aiChatStatus")
@@ -1108,11 +1260,14 @@ async def chat_status(
 ) -> ChatStatusOut:
     """Whether the person can ask the chatbot here, with which keys, and which pages a
     question would send."""
-    settings, _, keys, reason = await _chat_state(services, user, workspace_id)
     page = await _chat_page(services, workspace_id, page_id)
-    pages = await _context_pages(services, page) if reason is None else []
+    settings, _, keys, reason = await _chat_state(services, user, workspace_id, page=page)
+    local = await _all_local(keys)
+    pages = _readable(await _context_pages(services, page), local) if reason is None else []
     template = (
-        await ai_context.location_template(services, workspace_id, ai_context.chat_location(page))
+        await ai_context.location_template(
+            services, workspace_id, ai_context.chat_location(page), local
+        )
         if reason is None
         else None
     )
@@ -1217,14 +1372,15 @@ async def chat(body: ChatIn, services: ServicesDep, user: CurrentUser) -> Stream
 async def _chat(
     body: ChatIn, services: Services, user: SessionUser, slot: Slot
 ) -> StreamingResponse:
-    settings, _, keys, reason = await _chat_state(services, user, body.workspace_id)
+    page = await _chat_page(services, body.workspace_id, body.page_id)
+    settings, _, keys, reason = await _chat_state(services, user, body.workspace_id, page=page)
     if reason is not None:
         raise ApiError(status.HTTP_409_CONFLICT, f"ai_{reason}", "AI is unavailable here")
     key = await _choose_key(services, user, keys, body.key_id, slot)
     model = key.pick_model(settings, body.model)
     if model is None:
         raise ApiError(422, "ai_unknown_model", "Unknown model", {"model": body.model or ""})
-    page = await _chat_page(services, body.workspace_id, body.page_id)
+    local = await ai_context.key_is_local(key)
     conversation = None
     history: list[Message] = []
     if body.conversation_id is not None:
@@ -1235,11 +1391,11 @@ async def _chat(
             Message("assistant" if m.role == "assistant" else "user", m.content)
             for m in await services.ai.messages(conversation.id)
         ]
-    pages = await _context_pages(services, page)
+    pages = _readable(await _context_pages(services, page), local)
     query = await ai_context.question(services, user, body.workspace_id, body.message, settings)
     share = PAGES_SHARE - PASSAGES_SHARE if query is not None else PAGES_SHARE
     context = fit_pages(
-        await _markdown(services, page, pages) if page else [], model.context, share
+        await _markdown(services, page, pages, local) if page else [], model.context, share
     )
     passages: list[ContextPassage] | None = None
     if query is not None:
@@ -1249,14 +1405,20 @@ async def _chat(
             body.workspace_id,
             [p.id for p in pages],
             int(model.context * PASSAGES_SHARE) * 4,
+            local,
         )
     template = await ai_context.location_template(
-        services, body.workspace_id, ai_context.chat_location(page)
+        services, body.workspace_id, ai_context.chat_location(page), local
     )
     workspace = await services.workspaces.get(body.workspace_id)
     language = language_of(user.user.preferences.locale) or current_language()
     system = system_prompt(
-        language, context, workspace.name if workspace else "", passages, template
+        language,
+        context,
+        workspace.name if workspace else "",
+        passages,
+        template,
+        await ai_context.guidelines(services, body.workspace_id, local),
     )
     messages = fit_history(history, body.message, model.context)
     if conversation is None:
@@ -1516,9 +1678,11 @@ async def chat_confirm(
 # --- Writing a page -----------------------------------------------------------------------
 
 
-async def _write_target(services: Services, workspace_id: UUID, page_id: UUID) -> Page:
+async def _write_target(
+    services: Services, workspace_id: UUID, page_id: UUID, kinds: tuple[str, ...] = ("page",)
+) -> Page:
     page = await services.documents.get_page(page_id)
-    if page is None or page.workspace_id != workspace_id or page.kind != "page":
+    if page is None or page.workspace_id != workspace_id or page.kind not in kinds:
         raise ApiError(404, "page_not_found", "Page not found")
     return page
 
@@ -1590,7 +1754,7 @@ async def answer_to_blocks(
         )
     await _write_target(services, body.workspace_id, body.page_id)
     try:
-        database = database_of(body.markdown)
+        database = database_of(body.markdown, _formula_columns)
     except BadDatabase:
         raise ApiError(422, "ai_bad_database", "The proposed database cannot be read") from None
     if database is not None:
@@ -1599,10 +1763,24 @@ async def answer_to_blocks(
     return AnswerBlocksOut(blocks=[dict(block) for block in answer_blocks(body.markdown, every)])
 
 
+def _formula_columns(source: str) -> list[str]:
+    """The columns a proposed formula reads (#284); `ValueError` when it cannot be read."""
+    try:
+        return formula_properties(parse_formula(source))
+    except FormulaError as exc:
+        raise ValueError(exc.code) from exc
+    except RecursionError as exc:
+        raise ValueError("syntax") from exc
+
+
 async def _write_state(
-    services: Services, user: SessionUser, workspace_id: UUID, feature: Feature = "write"
+    services: Services,
+    user: SessionUser,
+    workspace_id: UUID,
+    feature: Feature = "write",
+    page: Page | None = None,
 ) -> tuple[AiSettings, list[KeyInfo], str | None]:
-    settings, role, keys, reason = await _chat_state(services, user, workspace_id, feature)
+    settings, role, keys, reason = await _chat_state(services, user, workspace_id, feature, page)
     # The role first: a reader would not write even with a key.
     if reason in (None, "no_key") and not allows(role, "write"):
         return settings, [], "read_only"
@@ -1618,11 +1796,12 @@ async def write_status(
 ) -> WriteStatusOut:
     """Whether the person can have this page written here, with which keys, and which pages
     the context would send."""
-    settings, keys, reason = await _write_state(services, user, workspace_id)
     page = await _write_target(services, workspace_id, page_id)
-    pages = await _write_context(services, page) if reason is None else []
+    settings, keys, reason = await _write_state(services, user, workspace_id, page=page)
+    local = await _all_local(keys)
+    pages = _readable(await _write_context(services, page), local) if reason is None else []
     template = (
-        await ai_context.location_template(services, workspace_id, page.parent_id)
+        await ai_context.location_template(services, workspace_id, page.parent_id, local)
         if reason is None
         else None
     )
@@ -1658,9 +1837,14 @@ async def _write(
 ) -> StreamingResponse:
     settings, key, model = await _proposal_key(services, user, body, "write", slot)
     page = await _write_target(services, body.workspace_id, body.page_id)
-    pages = await _write_context(services, page) if body.context else []
-    context = fit_pages(await _markdown(services, page, pages) if pages else [], model.context)
-    template = await ai_context.location_template(services, body.workspace_id, page.parent_id)
+    local = await ai_context.key_is_local(key)
+    pages = _readable(await _write_context(services, page), local) if body.context else []
+    context = fit_pages(
+        await _markdown(services, page, pages, local) if pages else [], model.context
+    )
+    template = await ai_context.location_template(
+        services, body.workspace_id, page.parent_id, local
+    )
     workspace = await services.workspaces.get(body.workspace_id)
     language = language_of(user.user.preferences.locale) or current_language()
     now = datetime.now(UTC)
@@ -1671,7 +1855,13 @@ async def _write(
         author=(user.user.name or "").strip(),
     )
     system = write_prompt(
-        language, context, workspace.name if workspace else "", page.title, template, values
+        language,
+        context,
+        workspace.name if workspace else "",
+        page.title,
+        template,
+        values,
+        await ai_context.guidelines(services, body.workspace_id, local),
     )
     return await _blocks_stream(
         services,
@@ -1713,7 +1903,11 @@ async def _proposal_key(
     slot: Slot,
 ) -> tuple[AiSettings, KeyInfo, ModelInfo]:
     """The settings, key and model of a proposal, once the person may change pages here."""
-    settings, keys, reason = await _write_state(services, user, body.workspace_id, feature)
+    # A cover goes on a database too (#650).
+    cover = isinstance(body, ImageIn) and body.shape == "cover"
+    kinds = ("page", "database") if cover else ("page",)
+    page = await _write_target(services, body.workspace_id, body.page_id, kinds)
+    settings, keys, reason = await _write_state(services, user, body.workspace_id, feature, page)
     if reason is not None:
         code = "role_forbidden" if reason == "read_only" else f"ai_{reason}"
         raise ApiError(
@@ -1791,7 +1985,7 @@ async def _blocks_stream(
             return
         # A page written as a database (#278): created by the application on accepting.
         try:
-            database = database_of(text) if feature == "write" else None
+            database = database_of(text, _formula_columns) if feature == "write" else None
         except BadDatabase:
             yield _event("error", {"reason": "bad_database"})
             return
@@ -1830,9 +2024,12 @@ async def edit_status(
     services: ServicesDep,
     user: CurrentUser,
     workspace_id: Annotated[UUID, Query()],
+    page_id: UUID | None = None,
 ) -> WriteStatusOut:
-    """Whether the person can have pages edited here, and with which keys."""
-    settings, keys, reason = await _write_state(services, user, workspace_id, "edit")
+    """Whether the person can have pages edited here (in this page, if given), and with
+    which keys."""
+    page = await _write_target(services, workspace_id, page_id) if page_id else None
+    settings, keys, reason = await _write_state(services, user, workspace_id, "edit", page)
     return WriteStatusOut(
         available=reason is None,
         reason=reason,  # type: ignore[arg-type]
@@ -1902,10 +2099,17 @@ async def image_status(
     services: ServicesDep,
     user: CurrentUser,
     workspace_id: Annotated[UUID, Query()],
+    page_id: UUID | None = None,
 ) -> WriteStatusOut:
-    """Whether the person can have images generated here, and with which keys: only models
-    that generate images are offered."""
-    settings, keys, reason = await _write_state(services, user, workspace_id, "image")
+    """Whether the person can have images generated here (in this page, if given), and with
+    which keys: only models that generate images are offered."""
+    # A database has a cover too (#650).
+    page = (
+        await _write_target(services, workspace_id, page_id, ("page", "database"))
+        if page_id
+        else None
+    )
+    settings, keys, reason = await _write_state(services, user, workspace_id, "image", page)
     return WriteStatusOut(
         available=reason is None,
         reason=reason,  # type: ignore[arg-type]
@@ -1922,7 +2126,8 @@ async def image_status(
 async def image(body: ImageIn, services: ServicesDep, user: CurrentUser) -> StreamingResponse:
     """Generates an image as a proposal. Server-sent events: `meta` (key, model), comments
     while the provider draws, then `done` (the image block to insert, its file already
-    stored in the workspace) or `error` (reason). Nothing is written to the page."""
+    stored in the workspace; for the shape `cover`, the image itself in base64, stored by
+    nobody until the page uploads it) or `error` (reason). Nothing is written to the page."""
     slot = Slot()
     try:
         return _holding(await _image(body, services, user, slot), slot)
@@ -1935,10 +2140,12 @@ async def _image(
     body: ImageIn, services: Services, user: SessionUser, slot: Slot
 ) -> StreamingResponse:
     settings, key, model = await _proposal_key(services, user, body, "image", slot)
-    await _write_target(services, body.workspace_id, body.page_id)
+    cover = body.shape == "cover"
     prompt = body.prompt.strip()
     if not prompt:
         raise ApiError(422, "ai_instruction_required", "A description is required")
+    # The format of a cover is Trameo's to ask, never the person's to type.
+    asked = f"{prompt}\n\n{COVER_FORMAT}" if cover else prompt
 
     async def events() -> AsyncIterator[bytes]:
         started = time.monotonic()
@@ -1946,9 +2153,10 @@ async def _image(
         usage = Usage()
         yield _event("meta", {"key_id": str(key.id), "model": model.id, "pages": []})
         task = asyncio.ensure_future(
-            services.ai.generate(key, model.id, prompt, body.shape, settings)
+            services.ai.generate(key, model.id, asked, body.shape, settings)
         )
         block: Node | None = None
+        preview: dict[str, str] | None = None
         try:
             while not task.done():
                 await asyncio.wait({task}, timeout=KEEP_ALIVE)
@@ -1956,31 +2164,40 @@ async def _image(
                     yield b": drawing\n\n"
             generated = task.result()
             usage = generated.usage
-            file_id = uuid.uuid4()
+            if cover:
+                # Only shown until accepted: the page uploads it then, so nothing refused
+                # is left behind as a file.
+                preview = {
+                    "data": base64.b64encode(generated.data).decode(),
+                    "media_type": generated.media_type,
+                    "name": image_name(prompt, generated.media_type),
+                }
+            else:
+                file_id = uuid.uuid4()
 
-            async def chunks() -> AsyncIterator[bytes]:
-                yield generated.data
+                async def chunks() -> AsyncIterator[bytes]:
+                    yield generated.data
 
-            info, _ = await services.files.upload(
-                body.workspace_id,
-                file_id,
-                name=image_name(prompt, generated.media_type),
-                media_type=generated.media_type,
-                chunks=chunks(),
-                user_id=user.user.id,
-                # A generated image counts like an upload (#524).
-                quota=services.settings.storage_quota_bytes,
-            )
-            block = {
-                "type": "image",
-                "attrs": {
-                    "fileId": str(info.id),
-                    "name": info.name,
-                    "mime": info.media_type,
-                    "size": info.size,
-                    "alt": " ".join(prompt.split())[:500],
-                },
-            }
+                info, _ = await services.files.upload(
+                    body.workspace_id,
+                    file_id,
+                    name=image_name(prompt, generated.media_type),
+                    media_type=generated.media_type,
+                    chunks=chunks(),
+                    user_id=user.user.id,
+                    # A generated image counts like an upload (#524).
+                    quota=services.settings.storage_quota_bytes,
+                )
+                block = {
+                    "type": "image",
+                    "attrs": {
+                        "fileId": str(info.id),
+                        "name": info.name,
+                        "mime": info.media_type,
+                        "size": info.size,
+                        "alt": " ".join(prompt.split())[:500],
+                    },
+                }
         except ProviderError as exc:
             error = exc.reason
         except BlockedAddress:
@@ -2020,17 +2237,18 @@ async def _image(
                     time.monotonic() - started,
                     error or "ok",
                 )
-        if error is not None or block is None:
+        if error is not None or (block is None and preview is None):
             yield _event("error", {"reason": error or "bad_answer"})
             return
-        yield _event(
-            "done",
-            {
-                "input_tokens": usage.input_tokens,
-                "output_tokens": usage.output_tokens,
-                "blocks": [block],
-            },
-        )
+        done: dict[str, Any] = {
+            "input_tokens": usage.input_tokens,
+            "output_tokens": usage.output_tokens,
+        }
+        if preview is not None:
+            done["cover"] = preview
+        else:
+            done["blocks"] = [block]
+        yield _event("done", done)
 
     return StreamingResponse(
         events(),

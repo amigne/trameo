@@ -54,8 +54,9 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/js
 
 ## What the API covers
 
-- Workspaces, and the tree of a workspace: pages, folders, databases, with their tags.
-- Pages read as Markdown; pages created from Markdown, optionally from a [template](templates.md); Markdown added at the end of a page or in place of its content. `[[Title]]` links to the pages of the workspace with that title.
+- Workspaces, and the tree of a workspace: pages, folders, databases, with their tags; the [templates](templates.md) of a workspace, and its [AI guidelines](ai-assistant.md#ai-guidelines).
+- Pages read as Markdown; pages created from Markdown, optionally from a template; Markdown added at the end of a page or in place of its content, or in the section under one of its headings. `[[Title]]` links to the pages of the workspace with that title.
+- Moving a page under a folder or page, or to the root; adding and removing its tags by name.
 - Property values of pages and database rows, by property name or id.
 - [Databases](databases.md): reading one, adding, changing and removing rows, exporting as CSV.
 - Tags, files (sending and reading), and [search](search.md), by words or by meaning.
@@ -71,7 +72,14 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/js
 AI tools that support the Model Context Protocol (desktop assistants, coding agents…) can search, read and write your workspaces. Give them the address `https://<your server>/api/mcp` and an [API token](getting-started.md#api-tokens):
 
 - with a **Read only** token, the tool lists the workspaces and their pages, searches (by words or by meaning), reads pages and databases;
-- with a **Read and write** token, it can also create pages, write in a page and set properties.
+- with a **Read and write** token, it can also create pages, write in a page or in a section under a heading, set properties, move pages, set their tags and add database rows.
+
+The tool also reads the [AI guidelines](ai-assistant.md#ai-guidelines) of your workspaces, and the list of their templates, so that it files and formats pages as they expect.
+
+A tool can also offer your pages, databases and [AI guidelines](ai-assistant.md#ai-guidelines) as resources to attach to a conversation, and two ready-made prompts:
+
+- “Summarise what Trameo knows about…”: searches your workspaces for a subject and summarises what their pages say, without changing anything;
+- “Document this project in Trameo” (Read and write token): writes what is known about a project into Trameo, following the workspace's guidelines and templates.
 
 For example, with Claude Code:
 
@@ -94,6 +102,16 @@ Other tools take the same address and header in their settings, often in this fo
 ```
 
 The tool acts with your rights, in the workspaces the token reaches; its changes show in the page history as yours.
+
+The tool is an AI model: it reads only the pages that **All models** may read, and nothing of a workspace where AI is turned off (see [Keeping folders and pages away from AI](ai-assistant.md#keeping-folders-and-pages-away-from-ai)).
+
+### Adding Trameo as a connector
+
+Assistants that take a connector by its address (Claude, ChatGPT…) need no token: once the administrator has allowed [connected applications](administration.md#connected-applications), add a custom connector with the address `https://<your server>/api/mcp`. The assistant opens Trameo: sign in if needed, then choose the access and the workspaces, and click **Allow**. The access given to a connector works only through this address, not with the rest of the API.
+
+![The consent page of a connector](images/oauth-consent.png)
+
+The connection is listed in **My account** › **API tokens** as a **Connected application**: the assistant renews it by itself, until you revoke it or leave it unused for 30 days.
 
 ## Limits
 

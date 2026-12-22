@@ -57,6 +57,7 @@ from trameo.documents.row_template import has_template_content, template_rows
 from trameo.documents.search_text import body_text, page_content, root_props, row_props
 from trameo.files import AttachmentInfo, FileService, LocalStorage, ReferenceProjector
 from trameo.identity import IdentityService, SessionUser, UserInfo
+from trameo.identity.oauth import OAuthService
 from trameo.identity.tokens import TokenService
 from trameo.instance import SettingsService
 from trameo.jobs.notifications import build_notifications
@@ -266,6 +267,8 @@ class Services:
     automations: AutomationService
     # Personal access tokens (ADR 0037).
     tokens: TokenService
+    # OAuth for MCP connectors (#498, ADR 0059).
+    oauth: OAuthService
     # Settings of the instance, and the PDF made by the server (ADR 0038).
     instance: SettingsService
     pdf: PdfRenderer
@@ -289,14 +292,17 @@ class Services:
         """Account id → name of the members of a workspace (never an e-mail)."""
         return await member_names(self.access, self.identity, workspace_id)
 
-    def page_expander(self, workspace_id: UUID) -> ExpandPage:
+    def page_expander(
+        self, workspace_id: UUID, levels: tuple[str, ...] | None = None
+    ) -> ExpandPage:
         """What pages of this workspace show from elsewhere, for every read but the editor:
-        template content of rows (#347), synced blocks (ADR 0028)."""
+        template content of rows (#347), synced blocks (ADR 0028). With `levels` (a model
+        reads it), only what comes from pages whose AI access is one of them (#670)."""
 
         async def people() -> dict[str, str]:
             return await self.people(workspace_id)
 
-        return page_expander(self.documents, self.load_doc, workspace_id, people)
+        return page_expander(self.documents, self.load_doc, workspace_id, people, levels)
 
     def revoke_user(self, user_id: UUID) -> None:
         """Their rights changed: forget the cache and close their sync connections."""
@@ -360,7 +366,13 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
             async def names() -> dict[str, str]:
                 return await people(workspace_id) if workspace_id is not None else {}
 
-            expand = page_expander(documents, load_doc, workspace_id, names)
+            # The indexed text is also what is embedded for search by meaning (#112): what the
+            # page shows from pages more restricted than itself is left out (#670); the
+            # source pages are indexed on their own.
+            page = await documents.get_page(page_id)
+            level = page.ai_access if page is not None else "all"
+            levels = {"all": ("all",), "local": ("all", "local")}.get(level)
+            expand = page_expander(documents, load_doc, workspace_id, names, levels)
             content = await expand(content, page_id)
         return IndexedBody(body_text(content, registry), tuple(ids))
 
@@ -447,6 +459,7 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
             max_seconds=settings.automation_max_seconds,
         ),
     )
+    tokens = TokenService(engine)
     services = Services(
         engine=engine,
         store=store,
@@ -479,7 +492,8 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         notifications=notifications,
         ai=AiService(engine, secrets_box(settings)),
         automations=automations,
-        tokens=TokenService(engine),
+        tokens=tokens,
+        oauth=OAuthService(engine, tokens),
         instance=SettingsService(engine),
         pdf=PdfRenderer(settings.pdf_renderer_url, settings.pdf_page_url),
         print_tickets=PrintTickets(),

@@ -89,17 +89,28 @@ const DATABASES = {
           ],
         },
         { name: "Price", type: "number", format: "EUR" },
+        { name: "People", type: "number" },
+        { name: "Total", type: "formula", formula: 'prop("Price") * prop("People")' },
         { name: "Day", type: "date" },
       ],
       rows: [
         {
           title: "Castelo de São Jorge",
-          values: { District: "Alfama", Status: "Booked", Price: 15, Day: "2027-05-04" },
+          values: {
+            District: "Alfama",
+            Status: "Booked",
+            Price: 15,
+            People: 2,
+            Day: "2027-05-04",
+          },
         },
-        { title: "Belém Tower", values: { District: "Belém", Status: "To see", Price: 10 } },
+        {
+          title: "Belém Tower",
+          values: { District: "Belém", Status: "To see", Price: 10, People: 2 },
+        },
         {
           title: "Elevador de Santa Justa",
-          values: { District: "Baixa", Status: "Seen", Price: 6, Day: "2027-05-03" },
+          values: { District: "Baixa", Status: "Seen", Price: 6, People: 3, Day: "2027-05-03" },
         },
       ],
       view: { type: "board", group: "Status" },
@@ -130,17 +141,28 @@ const DATABASES = {
           ],
         },
         { name: "Prix", type: "number", format: "EUR" },
+        { name: "Personnes", type: "number" },
+        { name: "Total", type: "formula", formula: 'prop("Prix") * prop("Personnes")' },
         { name: "Jour", type: "date" },
       ],
       rows: [
         {
           title: "Castelo de São Jorge",
-          values: { Quartier: "Alfama", Statut: "Réservé", Prix: 15, Jour: "2027-05-04" },
+          values: {
+            Quartier: "Alfama",
+            Statut: "Réservé",
+            Prix: 15,
+            Personnes: 2,
+            Jour: "2027-05-04",
+          },
         },
-        { title: "Tour de Belém", values: { Quartier: "Belém", Statut: "À voir", Prix: 10 } },
+        {
+          title: "Tour de Belém",
+          values: { Quartier: "Belém", Statut: "À voir", Prix: 10, Personnes: 2 },
+        },
         {
           title: "Elevador de Santa Justa",
-          values: { Quartier: "Baixa", Statut: "Vu", Prix: 6, Jour: "2027-05-03" },
+          values: { Quartier: "Baixa", Statut: "Vu", Prix: 6, Personnes: 3, Jour: "2027-05-03" },
         },
       ],
       view: { type: "board", group: "Statut" },
