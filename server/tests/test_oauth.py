@@ -487,6 +487,21 @@ def test_loopback_redirect_given_is_checked() -> None:
         assert not redirect_matches(registered, given), given
 
 
+def test_redirect_matches_rechecks_registered_addresses() -> None:
+    """An address registered before a stricter check is no longer matched once it would
+    fail the current check (#707)."""
+    from trameo.identity.oauth import redirect_matches
+
+    # Non-loopback http is no longer a valid redirect address: a stored one is dropped.
+    assert not redirect_matches(("http://client.example/cb",), "http://client.example/cb")
+    # A still-valid address keeps matching.
+    assert redirect_matches(("https://client.example/cb",), "https://client.example/cb")
+    # A stale entry alongside a valid one does not taint the valid match.
+    mixed = ("http://client.example/cb", "https://client.example/cb")
+    assert redirect_matches(mixed, "https://client.example/cb")
+    assert not redirect_matches(mixed, "http://client.example/cb")
+
+
 def test_private_schemes_are_not_hosts() -> None:
     """A private-use scheme shaped like a host is never allowed by that host (#724)."""
     from trameo.identity.oauth import check_redirect_uri, host_allowed, redirect_host
