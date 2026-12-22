@@ -104,7 +104,11 @@ class TokenChecker:
             digest = bytes.fromhex(token)
         except ValueError:
             return None
-        return await self._tokens.resolve_digest(digest)
+        user = await self._tokens.resolve_digest(digest)
+        # A connected application's token syncs nothing (#696).
+        if user is not None and user.token is not None and user.token.connector:
+            return None
+        return user
 
 
 async def watch_session(identity: SessionChecker, token: str, peer: WebSocketPeer) -> None:

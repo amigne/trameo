@@ -107,7 +107,7 @@ L'outil est un modèle d'IA : il ne lit que les pages que **Tous les modèles** 
 
 ### Ajouter Trameo comme connecteur
 
-Les assistants qui ajoutent un connecteur par son adresse (Claude, ChatGPT…) n'ont pas besoin de jeton : une fois que l'administrateur a autorisé les [applications connectées](administration.md#applications-connectées), ajoutez un connecteur personnalisé avec l'adresse `https://<votre serveur>/api/mcp`. L'assistant ouvre Trameo : connectez-vous si besoin, choisissez l'accès et les espaces, puis cliquez sur **Autoriser**.
+Les assistants qui ajoutent un connecteur par son adresse (Claude, ChatGPT…) n'ont pas besoin de jeton : une fois que l'administrateur a autorisé les [applications connectées](administration.md#applications-connectées), ajoutez un connecteur personnalisé avec l'adresse `https://<votre serveur>/api/mcp`. L'assistant ouvre Trameo : connectez-vous si besoin, choisissez l'accès et les espaces, puis cliquez sur **Autoriser**. L'accès donné à un connecteur ne fonctionne que par cette adresse, pas avec le reste de l'API.
 
 ![La page de consentement d'un connecteur](images/oauth-consent.png)
 
