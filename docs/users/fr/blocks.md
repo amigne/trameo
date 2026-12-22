@@ -126,6 +126,12 @@ Un **Sommaire** (`/toc`) liste les titres de la page, et reste à jour pendant q
 
 ![Une table des matières](images/block-toc.png)
 
+Le sommaire est présenté dans un cadre intitulé **Sommaire**. Quand la page a beaucoup de titres, le cadre en montre une dizaine et défile ; **Tout afficher** montre toute la liste, et **Afficher moins** rétablit le cadre réduit. Ce choix ne vaut que pour vous, pendant la lecture : la page s'ouvre toujours avec le cadre réduit. Les titres de niveau inférieur sont plus serrés. Quand vous faites défiler la page, le titre que vous lisez est mis en évidence dans la liste.
+
+![Un long sommaire](images/block-toc-long.png)
+
+Les exports et l'impression contiennent le sommaire complet.
+
 ## Boutons
 
 Un **Bouton** (`/button`) exécute une automatisation au clic. Voir [Boutons](automations.md#boutons).
