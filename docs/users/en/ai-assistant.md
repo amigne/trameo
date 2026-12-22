@@ -191,7 +191,7 @@ A key is never shown again once added: only its last four characters are. Each k
 
 - **Default model**: the model used when you leave the choice on **Automatic**.
 - **Who may use it** (workspace and instance keys): the roles allowed to use it.
-- **Quota per person** (workspace and instance keys): what each person may use with it **per day**, **per week** or **per month**, in tokens, in money, or both; the first one reached blocks. Both empty: no limit. Requests to a model without a price count in tokens only.
+- **Quota per person** (workspace and instance keys): what each person may use with it **per day**, **per week** or **per month**, in tokens, in money, or both; the first one reached blocks. Both empty: no limit. Requests to a model without a price count in tokens only; with a quota in money only, such models are not offered.
 - **List the models again**, when the provider offers new models.
 - **Replace the key**, for example when the provider gave you a new one.
 - **Usage**: the requests, tokens, images and their cost over the last 30 days, per person for a workspace or instance key. Requests to a model without a price have an unknown cost. For the key of semantic search, **Indexing (semantic search)** counts the pages sent to be indexed.
@@ -286,7 +286,7 @@ The settings of the instance are in **Administration** › **AI assistant**:
 - Image models are recognised by their name: a self-hosted model whose name does not say it draws images is not offered for images.
 - Anthropic, Mistral and DeepSeek do not generate images.
 - An answer from a provider larger than 32 MiB (60 MiB for an image) is refused.
-- Quotas count tokens, not money. An image counts only the tokens its provider reports.
+- A request to a model without a price counts in tokens only. An image without a price counts only the tokens its provider reports.
 - Quota periods follow UTC time.
 - Personal keys have no quota.
 - A proposal is lost if you leave the page before accepting it, with all its versions.

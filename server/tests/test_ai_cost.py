@@ -141,3 +141,52 @@ async def test_cost_usage_and_money_quota(
     )
     again = (await client.get(f"{path}/usage", headers=alice.headers)).json()
     assert next(u for u in again if u["name"])["cost"] == pytest.approx(0.16)
+
+
+def test_money_only_quota_offers_priced_models() -> None:
+    """A quota in money only cannot count a request of unknown cost: models without a
+    price for the feature are not offered then (#672)."""
+    from datetime import UTC, datetime
+    from uuid import uuid4
+
+    from trameo.ai.providers.base import ModelInfo
+    from trameo.ai.service import KeyInfo, Quota
+
+    settings = AiSettings.of(
+        {
+            "currency": "CHF",
+            "prices": [
+                {"provider": "openai", "model": "gpt-x", "input": 2, "output": 8},
+                {"provider": "openai", "model": "half", "input": 2},
+                {"provider": "openai", "model": "draw", "image": "0.04"},
+            ],
+        }
+    )
+    models = (
+        ModelInfo("gpt-x", "X", 1000),
+        ModelInfo("half", "Half", 1000),
+        ModelInfo("free", "Free", 1000),
+        ModelInfo("draw", "Draw", 0, chat=False, image=True),
+        ModelInfo("paint", "Paint", 0, chat=False, image=True),
+    )
+
+    def key(quota: Quota | None) -> KeyInfo:
+        return KeyInfo(
+            uuid4(), "instance", None, None, "openai", "K", None, "1234", True, True,
+            ("editor",), models, "free", datetime.now(UTC), quota,
+        )  # fmt: skip
+
+    def ids(k: KeyInfo, feature: Any) -> list[str]:
+        return [m.id for m in k.models_for(settings, feature)]
+
+    money = key(Quota(None, "month", Decimal(10)))
+    assert ids(money, "chat") == ["gpt-x"]
+    assert ids(money, "image") == ["draw"]
+    picked = money.pick_model(settings)
+    assert picked is not None
+    assert picked.id == "gpt-x"
+    assert money.pick_model(settings, "free") is None
+    # Tokens count as well, or no quota: every model.
+    both = key(Quota(1000, "month", Decimal(10)))
+    assert ids(both, "chat") == ["gpt-x", "half", "free"]
+    assert ids(key(None), "image") == ["draw", "paint"]

@@ -2028,7 +2028,7 @@
   "Used by {{count}} pages_many": "Utilisée par {{count}} pages",
   "Used by {{count}} pages_other": "Utilisée par {{count}} pages",
   "used on {{date}}": "utilisé le {{date}}",
-  "Used to count what AI costs and for quotas in money. A model without a price is counted in tokens only. Prices are per million tokens, or per image.": "Servent à compter ce que coûte l'IA et aux quotas en argent. Un modèle sans prix n'est compté qu'en jetons. Les prix sont par million de jetons, ou par image.",
+  "Used to count what AI costs and for quotas in money. A model without a price is counted in tokens only, and is not offered with a key whose quota is in money only. Prices are per million tokens, or per image.": "Servent à compter ce que coûte l'IA et aux quotas en argent. Un modèle sans prix n'est compté qu'en jetons, et n'est pas proposé avec une clé dont le quota est seulement en argent. Les prix sont par million de jetons, ou par image.",
   "used within the last hour": "utilisé dans l'heure",
   "Value": "Valeur",
   "Value of {{name}}": "Valeur de {{name}}",

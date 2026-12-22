@@ -1106,7 +1106,7 @@ function PriceSettings({
       </span>
       <p className="text-[12px] text-fg-faint">
         {t(
-          "Used to count what AI costs and for quotas in money. A model without a price is counted in tokens only. Prices are per million tokens, or per image.",
+          "Used to count what AI costs and for quotas in money. A model without a price is counted in tokens only, and is not offered with a key whose quota is in money only. Prices are per million tokens, or per image.",
         )}
       </p>
       <Field label={t("Currency")} hint={t("A code such as USD, EUR or CHF.")}>
