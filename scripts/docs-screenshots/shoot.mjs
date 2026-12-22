@@ -3152,6 +3152,94 @@ async function tutorialScene(lang, t, data, out, page) {
   await bandShot("block-date", slot(4), dateEditor);
   await page.keyboard.press("Escape");
 
+  // A long table of contents (#637): a framed box that scrolls, expanded on demand, the
+  // heading being read highlighted.
+  const part = fr ? "Partie" : "Part";
+  const step = fr ? "Étape" : "Step";
+  const filler = fr
+    ? "Quelques lignes pour que la page défile entre les titres."
+    : "A few lines so that the page scrolls between the headings.";
+  const sections = Array.from({ length: 6 }, (_, i) =>
+    [
+      `## ${part} ${i + 1}`,
+      filler,
+      ...[1, 2, 3].map((j) => `### ${step} ${i + 1}.${j}\n\n${filler}\n\n${filler}`),
+    ].join("\n\n"),
+  );
+  const guide = await ok(
+    await data.api.post(`/api/v1/workspaces/${data.workspace.id}/pages`, {
+      data: {
+        title: fr ? "Guide de l'équipe" : "Team handbook",
+        markdown: [filler, ...sections].join("\n\n"),
+      },
+    }),
+    "long page",
+  );
+  await openPage(guide.id);
+  const handbook = page.locator(".ProseMirror").first();
+  await handbook.getByText(filler).first().click();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.type("/toc");
+  await settle(page);
+  await page.keyboard.press("Enter");
+  await settle(page);
+  const toc = handbook.locator(".trameo-toc").first();
+  const headings = toc.getByRole("region", { name: t("Headings") });
+  const toggle = toc.getByRole("button", { name: t("Show all") });
+  await toggle.waitFor();
+  const sizes = await headings.evaluate((el) => [el.scrollHeight, el.clientHeight]);
+  if (!(sizes[0] > sizes[1])) throw new Error("the long table of contents does not scroll");
+  // Scrolling the list leaves the page where it is.
+  const scrolledBefore = await page.evaluate(() =>
+    [...document.querySelectorAll("*")].map((el) => el.scrollTop).reduce((a, b) => a + b, 0),
+  );
+  await headings.hover();
+  await page.mouse.wheel(0, 120);
+  await settle(page);
+  const listMoved = await headings.evaluate((el) => el.scrollTop);
+  const scrolledAfter = await page.evaluate(() =>
+    [...document.querySelectorAll("*")].map((el) => el.scrollTop).reduce((a, b) => a + b, 0),
+  );
+  if (listMoved <= 0 || scrolledAfter - scrolledBefore !== listMoved) {
+    throw new Error("scrolling the table of contents moved the page");
+  }
+  // Reading further down: the entry of the current heading is highlighted and in view.
+  await handbook.getByRole("heading", { name: `${part} 4` }).scrollIntoViewIfNeeded();
+  await handbook.getByRole("heading", { name: `${part} 4` }).evaluate((el) => {
+    let box = el.parentElement;
+    while (box && box.scrollHeight <= box.clientHeight) box = box.parentElement;
+    if (box) box.scrollTop += el.getBoundingClientRect().top - 120;
+  });
+  await settle(page);
+  const currentEntry = toc.locator('a[aria-current="location"]');
+  await currentEntry.waitFor();
+  const currentText = (await currentEntry.textContent()) ?? "";
+  if (!currentText.startsWith(`${part} 4`) && !currentText.startsWith(`${step} 3.3`)) {
+    throw new Error(`the current heading is not highlighted: ${currentText}`);
+  }
+  const inView = await currentEntry.evaluate((a) => {
+    const box = a.closest("section").getBoundingClientRect();
+    const r = a.getBoundingClientRect();
+    return r.top >= box.top - 1 && r.bottom <= box.bottom + 1;
+  });
+  if (!inView) throw new Error("the current entry is outside the box");
+  // Back at the top for the shot.
+  await toc.evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await page.mouse.move(5, 5);
+  await settle(page);
+  await bandShot("block-toc-long", toc);
+  await toggle.click();
+  const less = toc.getByRole("button", { name: t("Show less") });
+  if ((await less.getAttribute("aria-expanded")) !== "true") {
+    throw new Error("the expanded table of contents does not say so");
+  }
+  const open = await headings.evaluate((el) => el.scrollHeight <= el.clientHeight + 1);
+  if (!open) throw new Error("the expanded table of contents still scrolls");
+  await less.click();
+  await toggle.waitFor();
+
   // A table, with the cursor in a cell.
   await openPage(await data.byTitle("Budget"));
   await page.locator(".ProseMirror td").first().click();

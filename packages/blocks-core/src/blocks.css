@@ -1333,12 +1333,62 @@ body.trameo-resizing {
 
 .trameo-toc {
   margin: 8px 0;
-  padding: 4px 0;
+  padding: 8px 10px 6px;
+  border: 1px solid var(--tr-border);
+  border-radius: 8px;
+  background: var(--tr-bg-subtle);
 }
 
 .trameo-toc[data-selected] {
-  border-radius: 6px;
+  border-color: var(--tr-accent);
   background: var(--tr-accent-subtle);
+}
+
+.trameo-toc-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.trameo-toc-title {
+  font-size: 0.8em;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--tr-text-muted);
+}
+
+.trameo-toc-toggle {
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 4px;
+  color: var(--tr-text-muted);
+  font-size: 0.8em;
+}
+
+.trameo-toc-toggle:hover,
+.trameo-toc-toggle:focus-visible {
+  background: var(--tr-bg-hover);
+  color: var(--tr-text);
+}
+
+/* About eleven entries; the rest scrolls inside the box, never the page. */
+.trameo-toc-scroll {
+  position: relative;
+  max-height: 17em;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 4px;
+}
+
+.trameo-toc-scroll:focus-visible {
+  outline: 2px solid var(--tr-accent);
+  outline-offset: 1px;
+}
+
+.trameo-toc[data-expanded] .trameo-toc-scroll {
+  max-height: none;
+  overflow: visible;
 }
 
 .trameo-prose .trameo-toc-list {
@@ -1350,6 +1400,12 @@ body.trameo-resizing {
 .trameo-toc-list li {
   margin: 0;
   padding-block: 1px;
+}
+
+/* Lower levels are tighter; the top level keeps its spacing. */
+.trameo-toc-list li:not([data-depth="0"]) {
+  padding-block: 0;
+  line-height: 1.35;
 }
 
 .trameo-toc-link {
@@ -1367,10 +1423,31 @@ body.trameo-resizing {
   color: var(--tr-text);
 }
 
+.trameo-toc-list li:not([data-depth="0"]) .trameo-toc-link {
+  padding-block: 0;
+}
+
+.trameo-toc-link[aria-current] {
+  background: var(--tr-accent-subtle);
+  color: var(--tr-text);
+  font-weight: 500;
+}
+
 .trameo-toc-empty {
   margin: 0;
   color: var(--tr-text-faint);
   font-size: 0.9em;
+}
+
+/* Printed and exported: the whole list, without the control. */
+@media print {
+  .trameo-toc-scroll {
+    max-height: none;
+    overflow: visible;
+  }
+  .trameo-toc-toggle {
+    display: none;
+  }
 }
 
 /* --- People mentions -------------------------------------------------- */

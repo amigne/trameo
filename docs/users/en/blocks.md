@@ -126,6 +126,12 @@ A **Table of contents** (`/toc`) lists the headings of the page, and stays up to
 
 ![A table of contents](images/block-toc.png)
 
+The table of contents stands in a box headed **Contents**. When the page has many headings, the box shows about eleven of them and scrolls; **Show all** shows the whole list, and **Show less** brings back the shorter box. This choice is only for you, while you read: the page always opens with the shorter box. Lower-level headings are listed tighter. As you scroll the page, the heading you are reading is highlighted in the list.
+
+![A long table of contents](images/block-toc-long.png)
+
+Exports and printing contain the whole table of contents.
+
 ## Buttons
 
 A **Button** (`/button`) runs an automation when clicked. See [Buttons](automations.md#buttons).
