@@ -217,6 +217,9 @@ class AiAgent:
         if mode not in MODES:
             raise StepError("Choose where the agent writes.")
         # Where it writes, checked before anything is sent to a provider.
+        # The agent writes: one who may not write never makes the model run, nor spends a
+        # key (#713).
+        await context.require_workspace("write")
         target: UUID | None = None
         if mode != "new_page":
             target = self.pages._page(context, config)
