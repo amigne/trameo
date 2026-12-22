@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
-from pycrdt import Doc, Map
+from pycrdt import Doc, Map, Text
 
 from tests.conftest import Account, MakeAccount
 from trameo.documents.tree import PAGES
@@ -649,3 +649,50 @@ async def test_templates_and_title_links_follow_ai_access(
     created = json.loads(text)["id"]
     read, _ = await mcp.call("read_page", page_id=created)
     assert ids["Base"] not in read
+
+
+async def test_a_link_read_by_a_model_keeps_the_stored_title(
+    client: httpx.AsyncClient, alice: Account
+) -> None:
+    """A link read by a model shows the title stored when it was made, never the current
+    title of a page the model may not read (#698)."""
+    from tests.test_ai_access import _restrict
+
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    workspace = alice.workspace_id
+
+    async def page(title: str, markdown: str) -> str:
+        created = await client.post(
+            f"/api/v1/workspaces/{workspace}/pages",
+            headers=alice.headers,
+            json={"title": title, "markdown": markdown},
+        )
+        assert created.status_code == 201, created.text
+        return str(created.json()["id"])
+
+    base = await page("Base", "Secret base text.")
+    hub = await page("Hub", "See [[Base]].")
+
+    # Base is renamed after the link was made: the link kept "Base" as its stored title.
+    doc_id = root_doc_id(UUID(workspace))
+    source = await services.load_doc(doc_id)
+    root: Doc[Any] = Doc()
+    root.apply_update(source.get_update())
+    before = root.get_state()
+    with root.transaction():
+        root.get(PAGES, type=Map)[base]["title"] = Text("Renamed base")
+    await services.hub.apply_server_update(doc_id, root.get_update(before), None)
+    await services.projector.flush()
+    mcp = Mcp(client, await _token(client, alice, "write"))
+
+    # While Base may be read, its link shows the current title.
+    read, failed = await mcp.call("read_page", page_id=hub)
+    assert not failed, read
+    assert "Renamed base" in read
+
+    # Once Base is out of reach, the link keeps the title stored when it was made.
+    await _restrict(client, workspace, UUID(base), "local")
+    read, failed = await mcp.call("read_page", page_id=hub)
+    assert not failed, read
+    assert "Renamed base" not in read
+    assert "Base" in read
