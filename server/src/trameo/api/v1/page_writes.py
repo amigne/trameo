@@ -19,6 +19,7 @@ from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, ServicesDep
 from trameo.api.v1.pages import page_access
 from trameo.api.v1.workspaces import require
+from trameo.core.token_scope import for_model
 from trameo.documents.automation_ops import (
     OperationError,
     change_tags,
@@ -28,6 +29,7 @@ from trameo.documents.automation_ops import (
     replace_content,
     replace_section,
     set_values,
+    template_chain,
     write_content,
 )
 from trameo.documents.models import Page
@@ -135,6 +137,9 @@ def _refused(exc: Exception) -> ApiError:
 
 async def _blocks(services: Services, workspace_id: UUID, markdown: str) -> list[dict[str, Any]]:
     pages = await services.documents.list_pages(workspace_id)
+    if for_model():
+        # A model links only to the pages it may read (#715).
+        pages = [p for p in pages if p.ai_access == "all"]
     outcome = convert(markdown, _Titles(pages), Options(origin="api"))
     return [dict(block) for block in outcome.doc.get("content", [])]
 
@@ -200,6 +205,16 @@ async def create(
                 raise _refused(OperationError("The parent or template is not in the workspace."))
     root_id = root_doc_id(workspace_id)
     root = await _copy(services, root_id)
+    if for_model() and body.template_id is not None:
+        # The template and those it inherits from (#432): a model reads them all (#712).
+        for template in template_chain(root, body.template_id):
+            found = await services.documents.get_page(template)
+            if found is None or found.ai_access != "all":
+                raise ApiError(
+                    status.HTTP_403_FORBIDDEN,
+                    "ai_access_restricted",
+                    "AI may not read a template this one inherits from",
+                )
     try:
         page_id, title, update = create_page(
             root,

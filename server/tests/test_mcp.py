@@ -3,11 +3,11 @@ a page; a read-only token never writes; a read-write token creates a page."""
 
 import json
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
-from pycrdt import Map
+from pycrdt import Doc, Map
 
 from tests.conftest import Account, MakeAccount
 
@@ -551,3 +551,57 @@ async def test_rows_written_and_row_templates_follow_ai_access(
     )
     assert not failed, text
     assert "Museum" not in text
+
+
+async def test_templates_and_title_links_follow_ai_access(
+    client: httpx.AsyncClient, alice: Account
+) -> None:
+    """For a model, a page is created from a template only when it may read every template
+    the template inherits from (#712), and `[[Title]]` links only reach pages it may read
+    (#715)."""
+    from tests.test_ai_access import _restrict
+    from trameo.workspaces import root_doc_id
+
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    workspace = alice.workspace_id
+    ids = {}
+    for title, markdown in (("Base", "Secret base text."), ("Child", "{{PARENT}}")):
+        created = await client.post(
+            f"/api/v1/workspaces/{workspace}/pages",
+            headers=alice.headers,
+            json={"title": title, "markdown": markdown},
+        )
+        assert created.status_code == 201, created.text
+        ids[title] = created.json()["id"]
+    doc_id = root_doc_id(UUID(workspace))
+    source = await services.load_doc(doc_id)
+    root: Doc[Any] = Doc()
+    root.apply_update(source.get_update())
+    before = root.get_state()
+    with root.transaction():
+        pages = root.get("pages", type=Map)
+        pages[ids["Base"]]["template"] = True
+        pages[ids["Child"]]["template"] = True
+        pages[ids["Child"]]["templateParent"] = ids["Base"]
+    await services.hub.apply_server_update(doc_id, root.get_update(before), None)
+    await services.projector.flush()
+    mcp = Mcp(client, await _token(client, alice, "write"))
+
+    text, failed = await mcp.call(
+        "create_page", workspace_id=workspace, title="Fine", template_id=ids["Child"]
+    )
+    assert not failed, text
+    await _restrict(client, workspace, UUID(ids["Base"]), "local")
+    text, failed = await mcp.call(
+        "create_page", workspace_id=workspace, title="Leak", template_id=ids["Child"]
+    )
+    assert failed
+    assert text.startswith("403")
+
+    text, failed = await mcp.call(
+        "create_page", workspace_id=workspace, title="Links", markdown="See [[Base]]."
+    )
+    assert not failed, text
+    created = json.loads(text)["id"]
+    read, _ = await mcp.call("read_page", page_id=created)
+    assert ids["Base"] not in read
