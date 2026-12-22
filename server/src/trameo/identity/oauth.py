@@ -158,10 +158,22 @@ def check_redirect_uri(uri: object) -> str:
     raise InvalidRedirectUri("Redirect addresses use https, or http on the loopback interface")
 
 
+def _still_registrable(uri: str) -> bool:
+    try:
+        check_redirect_uri(uri)
+        return True
+    except InvalidRedirectUri:
+        return False
+
+
 def redirect_matches(registered: tuple[str, ...], given: str) -> bool:
     """The address given is one registered; on the loopback interface any port (RFC 8252,
     7.3: a native application listens on the port it gets). The address given is checked
-    as at registration first: its host is then the one a browser opens (#695)."""
+    as at registration first: its host is then the one a browser opens (#695).
+
+    Registered addresses are checked again against the current rules, so an address
+    accepted under an older, looser check is no longer matched (#707)."""
+    registered = tuple(uri for uri in registered if _still_registrable(uri))
     if given in registered:
         return True
     try:
