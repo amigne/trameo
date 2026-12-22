@@ -16,7 +16,7 @@ from pycrdt import Doc, Map, XmlFragment
 from trameo.blocks import Node
 from trameo.blocks.content import fragment_to_json
 from trameo.documents.properties import database_columns, page_values
-from trameo.documents.tree import CONTENT, effective_parents, in_trash, read_tree
+from trameo.documents.tree import CONTENT, ai_levels, effective_parents, in_trash, read_tree
 
 PAGE_LIST = "pageList"
 LIST_KINDS = ("children", "tagged", "recent", "tasks")
@@ -87,18 +87,24 @@ def listed_pages(
     prop: str | None = None,
     value: str | None = None,
     limit: int = DEFAULT_LIMIT,
+    levels: tuple[str, ...] | None = None,
 ) -> list[ListedPage]:
     """Pages of a list (not the tasks), from the workspace's root document: those in the
     trash, templates and folders left out. `children`: under `source` (default `here`), in
     tree order; `tagged`: with the tag or property value, in tree order (at most
-    `MAX_LIMIT` each); `recent`: the `limit` changed last, `here` left out."""
+    `MAX_LIMIT` each); `recent`: the `limit` changed last, `here` left out. With `levels`,
+    only the pages whose AI access is one of them (#670)."""
     nodes = read_tree(root)
     parents = effective_parents(nodes)
     trashed = in_trash(nodes, parents)
+    readable = _readable(nodes, parents, levels)
     shown = [
         n
         for n in nodes
-        if n.kind in ("page", "database") and not n.template and n.id not in trashed
+        if n.kind in ("page", "database")
+        and not n.template
+        and n.id not in trashed
+        and readable(n.id)
     ]
     if kind == "children":
         parent = source or here
@@ -121,6 +127,17 @@ def listed_pages(
         found = sorted((n for n in shown if n.id != here), key=lambda n: -_edited_at(pages, n.id))
         return [ListedPage(n.id, n.title, n.icon) for n in found[:limit]]
     return []
+
+
+def _readable(
+    nodes: list[Any], parents: dict[UUID, UUID | None], levels: tuple[str, ...] | None
+) -> Callable[[UUID], bool]:
+    """Whether a page may be shown to a model reading with `levels` (#112, #670); every page
+    when `levels` is None."""
+    if levels is None:
+        return lambda _page: True
+    found = ai_levels(nodes, parents)
+    return lambda page: found.get(page, "off") in levels
 
 
 def _tree_order(nodes: list[Any], parents: dict[UUID, UUID | None]) -> list[Any]:
@@ -184,12 +201,15 @@ async def open_tasks(
     *,
     scope: UUID | None = None,
     limit: int = DEFAULT_LIMIT,
+    levels: tuple[str, ...] | None = None,
 ) -> list[OpenTask]:
     """Open tasks of the pages of the workspace (under `scope` when given), the pages
-    changed last first; `load_doc` must only load the workspace's own documents."""
+    changed last first; `load_doc` must only load the workspace's own documents. With
+    `levels`, only the pages whose AI access is one of them (#670)."""
     nodes = read_tree(root)
     parents = effective_parents(nodes)
     trashed = in_trash(nodes, parents)
+    readable = _readable(nodes, parents, levels)
 
     def under(page: UUID) -> bool:
         current: UUID | None = page
@@ -207,6 +227,7 @@ async def open_tasks(
             if n.kind == "page"
             and not n.template
             and n.id not in trashed
+            and readable(n.id)
             and (scope is None or under(n.id))
         ),
         key=lambda n: -_edited_at(pages, n.id),
@@ -235,17 +256,22 @@ def _uuid(value: object) -> UUID | None:
 
 
 async def expand_page_lists(
-    content: Node, page_id: UUID, root: Doc[Any], load_doc: LoadDoc
+    content: Node,
+    page_id: UUID,
+    root: Doc[Any],
+    load_doc: LoadDoc,
+    levels: tuple[str, ...] | None = None,
 ) -> Node:
     """Writes into each list block of a page its items as they are now (`items`), for the
-    reads that do not compute it: exports, PDF, search, assistant."""
+    reads that do not compute it: exports, PDF, search, assistant. With `levels` (a model
+    reads it), only the pages whose AI access is one of them (#670)."""
     if not has_page_list(content):
         return content
 
     async def walk(node: Node) -> Node:
         if node.get("type") == PAGE_LIST:
             attrs = dict(_list_attrs(node))
-            attrs["items"] = await _items(attrs, page_id, root, load_doc)
+            attrs["items"] = await _items(attrs, page_id, root, load_doc, levels)
             return {**node, "attrs": attrs}
         children = node.get("content")
         if not children:
@@ -263,13 +289,17 @@ def has_page_list(node: Node) -> bool:
 
 
 async def _items(
-    attrs: dict[str, Any], page_id: UUID, root: Doc[Any], load_doc: LoadDoc
+    attrs: dict[str, Any],
+    page_id: UUID,
+    root: Doc[Any],
+    load_doc: LoadDoc,
+    levels: tuple[str, ...] | None,
 ) -> list[dict[str, Any]]:
     kind = attrs.get("list")
     limit = clamp_limit(attrs.get("limit"))
     source = _uuid(attrs.get("pageId"))
     if kind == "tasks":
-        tasks = await open_tasks(root, load_doc, scope=source, limit=limit)
+        tasks = await open_tasks(root, load_doc, scope=source, limit=limit, levels=levels)
         return [
             {"id": str(t.page_id), "title": t.page_title, "text": t.text, "due": t.due}
             for t in tasks
@@ -286,5 +316,6 @@ async def _items(
         prop=prop if isinstance(prop, str) else None,
         value=value if isinstance(value, str) else None,
         limit=limit,
+        levels=levels,
     )
     return [{"id": str(p.id), "title": p.title} for p in pages]

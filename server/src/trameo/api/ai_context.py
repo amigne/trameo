@@ -307,6 +307,6 @@ async def guidelines(services: Services, workspace_id: UUID, local: bool = False
     titles = {str(p.id): p.title.strip() or tr("Untitled") for p in every}
     doc = await services.load_doc(str(page.id))
     content: Node = fragment_to_json(doc.get(CONTENT, type=XmlFragment))
-    content = await services.page_expander(workspace_id)(content, page.id)
+    content = await services.page_expander(workspace_id, levels_for(local))(content, page.id)
     text = services.blocks.to_markdown(content, titles.get, lambda _other: None).strip()
     return text[:MAX_GUIDELINES] or None

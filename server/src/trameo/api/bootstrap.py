@@ -292,14 +292,17 @@ class Services:
         """Account id → name of the members of a workspace (never an e-mail)."""
         return await member_names(self.access, self.identity, workspace_id)
 
-    def page_expander(self, workspace_id: UUID) -> ExpandPage:
+    def page_expander(
+        self, workspace_id: UUID, levels: tuple[str, ...] | None = None
+    ) -> ExpandPage:
         """What pages of this workspace show from elsewhere, for every read but the editor:
-        template content of rows (#347), synced blocks (ADR 0028)."""
+        template content of rows (#347), synced blocks (ADR 0028). With `levels` (a model
+        reads it), only what comes from pages whose AI access is one of them (#670)."""
 
         async def people() -> dict[str, str]:
             return await self.people(workspace_id)
 
-        return page_expander(self.documents, self.load_doc, workspace_id, people)
+        return page_expander(self.documents, self.load_doc, workspace_id, people, levels)
 
     def revoke_user(self, user_id: UUID) -> None:
         """Their rights changed: forget the cache and close their sync connections."""
@@ -363,7 +366,13 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
             async def names() -> dict[str, str]:
                 return await people(workspace_id) if workspace_id is not None else {}
 
-            expand = page_expander(documents, load_doc, workspace_id, names)
+            # The indexed text is also what is embedded for search by meaning (#112): what the
+            # page shows from pages more restricted than itself is left out (#670); the
+            # source pages are indexed on their own.
+            page = await documents.get_page(page_id)
+            level = page.ai_access if page is not None else "all"
+            levels = {"all": ("all",), "local": ("all", "local")}.get(level)
+            expand = page_expander(documents, load_doc, workspace_id, names, levels)
             content = await expand(content, page_id)
         return IndexedBody(body_text(content, registry), tuple(ids))
 
