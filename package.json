@@ -4,7 +4,7 @@
   "license": "BSD-3-Clause",
   "packageManager": "pnpm@12.14.0",
   "engines": {
-    "node": ">=22.12"
+    "node": ">=26"
   },
   "scripts": {
     "dev": "pnpm --filter @trameo/web dev",
