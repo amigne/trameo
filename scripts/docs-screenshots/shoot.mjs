@@ -564,6 +564,21 @@ async function shoot(page, lang, t, data) {
   await settings.getByRole("button", { name: t("Cancel") }).click();
   await page.keyboard.press("Escape");
 
+  // The gallery of covers (#29), on a page without a cover (nothing picked).
+  await page.goto(`${BASE}/p/${city}`);
+  await page.getByLabel(t("Page title")).hover();
+  await page.getByRole("button", { name: t("Add a cover") }).click();
+  const covers = page.getByRole("dialog", { name: t("Page cover") });
+  await covers.getByRole("button", { name: t("The Great Wave") }).waitFor();
+  await until("gallery images", () =>
+    covers.evaluate((element) =>
+      [...element.querySelectorAll("img")].every((img) => img.complete && img.naturalWidth > 0),
+    ),
+  );
+  await page.evaluate(() => document.activeElement?.blur());
+  await save("cover-gallery");
+  await page.keyboard.press("Escape");
+
   // A workspace deleted by its owner, for the administration screenshot.
   const old = await ok(
     await data.api.post("/api/v1/workspaces", {

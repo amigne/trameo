@@ -24,7 +24,7 @@ Click the name of the workspace at the top of the sidebar, then **Export as Mark
 The archive is a `.zip` of the whole workspace:
 
 - folders and pages as Markdown files (a page with subpages also gets a folder);
-- attached files beside them;
+- attached files beside them, and covers chosen in the gallery;
 - links between pages kept;
 - title, tags, icon, dates and properties in the header of each file.
 

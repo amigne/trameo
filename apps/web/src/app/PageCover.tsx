@@ -1,6 +1,6 @@
 /**
- * Cover image across the top of a page (#15): add (upload, paste, drop or an https
- * address), change, reposition by dragging, remove. Stored in the page entry of the
+ * Cover image across the top of a page (#15): add (from the gallery, #29, or upload,
+ * paste, drop or an https address), change, reposition by dragging, remove. Stored in the page entry of the
  * root document (`covers.ts`); the file goes through the same queue as the page files.
  */
 import type { FileHost } from "@trameo/editor";
@@ -15,9 +15,11 @@ import {
 import { ImagePlus, MoveVertical, Trash2 } from "lucide-react";
 import { type FormEvent, type PointerEvent, useRef, useState, useSyncExternalStore } from "react";
 import type * as Y from "yjs";
+import { CoverGallery, galleryCoverSrc } from "./cover-gallery.tsx";
 import { t } from "./i18n.ts";
 import { ImageDropPanel } from "./image-drop.tsx";
 import { shownMessage } from "./shown-error.ts";
+import { useWorkspace } from "./workspace.tsx";
 
 const noop = () => {};
 const remote = { state: "remote" } as const;
@@ -40,10 +42,12 @@ function useCoverSrc(files: FileHost | null, cover: PageCover | null): string | 
   );
   if (!cover) return null;
   if (cover.url) return externalCoverSrc(cover.url);
+  if (cover.gallery) return galleryCoverSrc(cover.gallery);
   return files && fileId ? files.url(fileId) : null;
 }
 
-/** Popover to pick a cover: upload (or paste, drop) an image, or give an address. */
+/** Popover to pick a cover: from the gallery (#29), or upload (or paste, drop) an image,
+ * or give an address. */
 function CoverChooser({
   files,
   onPick,
@@ -51,7 +55,55 @@ function CoverChooser({
   files: FileHost | null;
   onPick: (cover: PageCover) => void;
 }) {
-  const _input = useRef<HTMLInputElement>(null);
+  const [tab, setTab] = useState<"gallery" | "upload">("gallery");
+  const workspaceId = useWorkspace().info?.id ?? null;
+  const tabs = [
+    { id: "gallery", label: t("Gallery") },
+    { id: "upload", label: t("Upload") },
+  ] as const;
+  return (
+    // The room left in the window, under or above the cover: the gallery scrolls within it.
+    <div className="flex max-h-[calc(var(--radix-popover-content-available-height,100vh)-1.25rem)] w-96 max-w-[calc(100vw-2rem)] flex-col gap-2">
+      <div
+        role="tablist"
+        aria-label={t("Page cover")}
+        className="flex gap-1 border-b border-border"
+      >
+        {tabs.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === item.id}
+            onClick={() => setTab(item.id)}
+            className={cn(
+              "-mb-px border-b-2 px-2 py-1 text-[13px]",
+              tab === item.id
+                ? "border-accent font-medium text-fg"
+                : "border-transparent text-fg-muted hover:text-fg",
+            )}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+      {tab === "gallery" ? (
+        <CoverGallery workspaceId={workspaceId} files={files} onPick={onPick} />
+      ) : (
+        <UploadCover files={files} onPick={onPick} />
+      )}
+    </div>
+  );
+}
+
+/** Upload (or paste, drop) an image, or give an address. */
+function UploadCover({
+  files,
+  onPick,
+}: {
+  files: FileHost | null;
+  onPick: (cover: PageCover) => void;
+}) {
   const [address, setAddress] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -90,7 +142,7 @@ function CoverChooser({
 
   return (
     <ImageDropPanel
-      className="flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 p-1"
+      className="flex flex-col gap-3 p-1"
       disabled={!files?.canUpload}
       hint={t("or paste it, or drop it here. Advised width: 1500 pixels at least.")}
       inputLabel={t("Cover image")}

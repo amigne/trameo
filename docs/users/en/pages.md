@@ -26,7 +26,14 @@ Hover the title and click **Add an icon**, or click the current icon to change i
 
 ### Cover
 
-Hover the title and click **Add a cover**. Then:
+Hover the title and click **Add a cover**. In the **Gallery** tab, click:
+
+- a color or a gradient, or one of the **Photos** shipped with Trameo (hover a photo to see its author);
+- or one of the **Images of this workspace**: the images its pages already show, most recent first. **Search the images** finds one by name. The image is used as it is, without being sent again.
+
+![The gallery of covers](images/cover-gallery.png)
+
+In the **Upload** tab:
 
 - **Upload an image** from your device, or paste or drop an image in the window (advised width: 1500 pixels at least);
 - or type the address of an image on the web (it must start with `https://`) and click **Confirm**.

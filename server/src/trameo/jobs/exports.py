@@ -28,6 +28,7 @@ from trameo.blocks.registry import installed_modules
 from trameo.core.attributes import clean_aliases
 from trameo.core.i18n import tr
 from trameo.documents import DocumentService
+from trameo.documents.cover_gallery import gallery_export_path, gallery_path
 from trameo.documents.covers import ICON_EXPORT_NAME, icon_file_id, page_cover
 from trameo.documents.linked import load_linked
 from trameo.documents.markdown_export import (
@@ -191,6 +192,12 @@ class WorkspaceExporter:
             out.pages += 1
             for file_id, names in self._cited_files(root, item, content, values).items():
                 cited[(directory, file_id)] |= names
+            # A cover shipped with Trameo (#29) goes in beside the page.
+            cover = page_cover(root, item.node.id)
+            gallery = gallery_path(cover.gallery) if cover and cover.gallery else None
+            if cover is not None and cover.gallery is not None and gallery is not None:
+                prefix = f"{directory}/" if directory else ""
+                out.files[prefix + gallery_export_path(cover.gallery)] = gallery
             done += 1
             if progress is not None and (done % _PROGRESS_STEP == 0 or done == total):
                 await progress(done, total)

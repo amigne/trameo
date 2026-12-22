@@ -2,11 +2,12 @@
  * Page cover (#15): an image across the top of a page, stored in the page entry of the
  * root document like its icon.
  *
- *   cover  { fileId, name, position } | { url, position }
+ *   cover  { fileId, name, position } | { url, position } | { gallery, position }
  *
  * One key replaced as a whole (repositioning rewrites it). `fileId` follows the file
  * convention of ADR 0008 (the server counts it as a reference); `url` is an external
- * `https` image. A value that does not fit (newer or buggy client) reads as no cover.
+ * `https` image; `gallery` a cover shipped with Trameo (#29), served by the server. A value
+ * that does not fit (newer or buggy client) reads as no cover.
  */
 import type * as Y from "yjs";
 import { PAGE_ID_PATTERN, pagesOf } from "./schema.ts";
@@ -14,6 +15,8 @@ import { PAGE_ID_PATTERN, pagesOf } from "./schema.ts";
 export const COVER = "cover";
 const MAX_COVER_URL = 2000;
 const MAX_COVER_NAME = 255;
+/** Name of a gallery cover (#29). */
+const GALLERY_NAME = /^[a-z0-9-]{1,64}$/;
 /** Default visible part: the middle of the image. */
 export const DEFAULT_COVER_POSITION = 50;
 
@@ -24,6 +27,8 @@ export interface PageCover {
   readonly name: string | null;
   /** External `https` image, or null for a file. */
   readonly url: string | null;
+  /** Cover shipped with Trameo (#29), or null. */
+  readonly gallery?: string | null;
   /** Vertical part shown: 0 the top of the image, 100 the bottom. */
   readonly position: number;
 }
@@ -53,6 +58,9 @@ export function readCover(raw: unknown): PageCover | null {
     return { fileId: value.fileId, name, url: null, position };
   }
   if (isCoverUrl(value.url)) return { fileId: null, name: null, url: value.url, position };
+  if (typeof value.gallery === "string" && GALLERY_NAME.test(value.gallery)) {
+    return { fileId: null, name: null, url: null, gallery: value.gallery, position };
+  }
   return null;
 }
 
@@ -63,7 +71,9 @@ function stored(cover: PageCover): Record<string, unknown> {
     return { fileId: cover.fileId, name: cover.name ?? "", position };
   }
   if (cover.url && isCoverUrl(cover.url)) return { url: cover.url, position };
-  throw new Error("cover without a file or an https address");
+  if (cover.gallery && GALLERY_NAME.test(cover.gallery))
+    return { gallery: cover.gallery, position };
+  throw new Error("cover without a file, an https address or a gallery name");
 }
 
 /** Sets (or removes, with null) the cover of a page. */

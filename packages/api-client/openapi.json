@@ -4363,6 +4363,88 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspace_id}/images": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "List Images",
+        "description": "The images the pages of a workspace use (#29), most recent first, their name\ncontaining `q`: to reuse one as a cover without uploading it again.",
+        "operationId": "listWorkspaceImages",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "default": "",
+              "title": "Q"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 40,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WorkspaceImageOut"
+                  },
+                  "title": "Response Listworkspaceimages"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/covers/external": {
       "get": {
         "tags": [
@@ -4395,6 +4477,74 @@
           },
           "502": {
             "description": "image unavailable"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/covers/gallery": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "List Gallery",
+        "description": "The covers shipped with Trameo (#29): a page takes one as `{\"gallery\": name}`.",
+        "operationId": "listGalleryCovers",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/GalleryCoverOut"
+                  },
+                  "type": "array",
+                  "title": "Response Listgallerycovers"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/covers/gallery/{name}.jpg": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Gallery Cover",
+        "description": "The image of a cover shipped with Trameo; the same for everyone, so public and kept\nby the browser.",
+        "operationId": "getGalleryCover",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "image/jpeg": {}
+            }
+          },
+          "404": {
+            "description": "unknown cover"
           },
           "422": {
             "description": "Validation Error",
@@ -11019,6 +11169,53 @@
         ],
         "title": "FailingChannelOut"
       },
+      "GalleryCoverOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "color",
+              "gradient",
+              "photo"
+            ],
+            "title": "Kind"
+          },
+          "credit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credit"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "credit",
+          "source"
+        ],
+        "title": "GalleryCoverOut"
+      },
       "GraphEdgeOut": {
         "properties": {
           "source": {
@@ -17165,6 +17362,36 @@
           "edges"
         ],
         "title": "WorkspaceGraphOut"
+      },
+      "WorkspaceImageOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "media_type": {
+            "type": "string",
+            "title": "Media Type"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "media_type",
+          "created_at"
+        ],
+        "title": "WorkspaceImageOut"
       },
       "WorkspaceIn": {
         "properties": {

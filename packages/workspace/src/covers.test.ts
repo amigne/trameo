@@ -22,6 +22,28 @@ describe("page cover", () => {
     expect(readCover("https://example.org/a.jpg")).toBeNull();
   });
 
+  it("keeps a cover of the gallery by its name (#29)", () => {
+    expect(readCover({ gallery: "photo-dunes", position: 30 })).toEqual({
+      fileId: null,
+      name: null,
+      url: null,
+      gallery: "photo-dunes",
+      position: 30,
+    });
+    expect(readCover({ gallery: "../x" })).toBeNull();
+    const doc = new Y.Doc();
+    const id = createPage(doc, { title: "Galerie" });
+    setCover(doc, id, {
+      fileId: null,
+      name: null,
+      url: null,
+      gallery: "gradient-ocean",
+      position: 50,
+    });
+    setCoverPosition(doc, id, 20);
+    expect(readTree(doc).get(id)?.cover).toMatchObject({ gallery: "gradient-ocean", position: 20 });
+  });
+
   it("is set, moved and removed in the page entry", () => {
     const doc = new Y.Doc();
     const id = createPage(doc, { title: "Couverture" });
