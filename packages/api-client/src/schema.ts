@@ -887,6 +887,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/cleanup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Cleanup
+         * @description What may clutter the workspace (members who can write): suspected duplicates (same
+         *     title), dead links, orphan pages; items dismissed are left out.
+         */
+        get: operations["getCleanup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/cleanup/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dismiss
+         * @description An item is not clutter: it is no longer listed, for every member.
+         */
+        post: operations["dismissCleanupItem"];
+        /**
+         * Restore Dismissed
+         * @description Lists again every dismissed item.
+         */
+        delete: operations["restoreCleanupItems"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pages/{page_id}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merge
+         * @description Merges `page_id` of the body into this page: its content is added at the end of this
+         *     one, the links to it lead here, its subpages come here, and it goes to the trash.
+         */
+        post: operations["mergePages"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pages/{page_id}/content": {
         parameters: {
             query?: never;
@@ -3401,6 +3467,29 @@ export interface components {
             /** @description The template of new pages at this location, sent too. */
             template?: components["schemas"]["ContextPageOut"] | null;
         };
+        /** CleanupOut */
+        CleanupOut: {
+            /** Duplicates */
+            duplicates: components["schemas"]["DuplicatesOut"][];
+            /** Dead Links */
+            dead_links: components["schemas"]["DeadLinkOut"][];
+            /** Orphans */
+            orphans: components["schemas"]["OrphanOut"][];
+        };
+        /** CleanupPageOut */
+        CleanupPageOut: {
+            /**
+             * Page Id
+             * Format: uuid
+             */
+            page_id: string;
+            /** Title */
+            title: string;
+            /** Icon */
+            icon: string | null;
+            /** Parent Id */
+            parent_id: string | null;
+        };
         /** ClientModuleOut */
         ClientModuleOut: {
             /** Id */
@@ -3678,6 +3767,24 @@ export interface components {
             rows: components["schemas"]["RowSpec"][];
             view: components["schemas"]["ViewSpec"];
         };
+        /** DeadLinkOut */
+        DeadLinkOut: {
+            /** Key */
+            key: string;
+            source: components["schemas"]["CleanupPageOut"];
+            /**
+             * Target Id
+             * Format: uuid
+             */
+            target_id: string;
+            /**
+             * Target Title
+             * @description Title of the page in the trash; null for a page that no longer exists.
+             */
+            target_title: string | null;
+            /** Excerpt */
+            excerpt: string | null;
+        };
         /** DeletedWorkspaceOut */
         DeletedWorkspaceOut: {
             /**
@@ -3773,6 +3880,18 @@ export interface components {
             variables?: {
                 [key: string]: unknown;
             };
+        };
+        /** DismissIn */
+        DismissIn: {
+            /** Key */
+            key: string;
+        };
+        /** DuplicatesOut */
+        DuplicatesOut: {
+            /** Key */
+            key: string;
+            /** Pages */
+            pages: components["schemas"]["CleanupPageOut"][];
         };
         /** EditIn */
         EditIn: {
@@ -4559,6 +4678,15 @@ export interface components {
              */
             manages_automations: boolean;
         };
+        /** MergeIn */
+        MergeIn: {
+            /**
+             * Page Id
+             * Format: uuid
+             * @description The page merged into the kept one, then trashed.
+             */
+            page_id: string;
+        };
         /** MessageOut */
         MessageOut: {
             /** Id */
@@ -5021,6 +5149,12 @@ export interface components {
              * @enum {string}
              */
             color: "gray" | "red" | "orange" | "yellow" | "green" | "blue" | "purple" | "pink";
+        };
+        /** OrphanOut */
+        OrphanOut: {
+            /** Key */
+            key: string;
+            page: components["schemas"]["CleanupPageOut"];
         };
         /** OwnDeletionIn */
         OwnDeletionIn: {
@@ -8151,6 +8285,144 @@ export interface operations {
             };
             /** @description too many PDFs being made */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getCleanup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleanupOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dismissCleanupItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DismissIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restoreCleanupItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mergePages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unknown page */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description a locked page */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not two pages of the workspace outside the trash */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

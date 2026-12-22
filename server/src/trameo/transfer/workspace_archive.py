@@ -200,6 +200,14 @@ def _fill_attached(target: Any, value: dict[str, Any]) -> None:
         _fill(target, value)
 
 
+def append_children(target: XmlFragment, source: XmlFragment) -> int:
+    """Appends a copy of the children of `source` (another document's) at the end of
+    `target`; returns how many."""
+    encoded = _encode(source).get("xml") or []
+    _fill(target, {"xml": encoded})
+    return len(encoded)
+
+
 def decode_doc(data: Mapping[str, Any]) -> Doc[Any]:
     """A new document holding what `encode_doc` wrote. Raises `ArchiveError` on a value it
     cannot read."""

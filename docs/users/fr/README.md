@@ -11,7 +11,7 @@ L'interface et ce guide existent en anglais et en français. Pour changer la lan
 ## Sommaire
 
 - [Prise en main](getting-started.md) : connexion, tour de l'interface, votre compte, langue, région et thème.
-- [Pages](pages.md) : création, icônes et couvertures, l'arbre, les déplacements, la corbeille.
+- [Pages](pages.md) : création, icônes et couvertures, l'arbre, les déplacements, le ménage, la corbeille.
 - [L'éditeur](editor.md) : le menu « / », la mise en forme, les liens, les raccourcis Markdown.
 - [Blocs](blocks.md) : chaque type de bloc, des listes aux blocs synchronisés.
 - Organiser : [dossiers](organize/folders.md), [tags](organize/tags.md), [propriétés](organize/properties.md), [collections](organize/collections.md), [journal](organize/journal.md) et [scratchpad](organize/scratchpad.md).

@@ -1,0 +1,107 @@
+"""Merging two pages (#114): the content of one is added at the end of the other, the
+links to it (content, relations, subpages) lead to the kept page, and it goes to the
+trash, where it can be restored.
+
+The documents are changed through the hub, like any change from the server, so open
+pages follow at once."""
+
+from __future__ import annotations
+
+import time
+from typing import TYPE_CHECKING, Any
+from uuid import UUID
+
+from pycrdt import Doc, Map, XmlFragment
+
+from trameo.documents.tree import CONTENT, PAGES
+from trameo.transfer.workspace_archive import ROOT_TYPES, append_children, remap_in_place
+from trameo.workspaces.service import root_doc_id
+
+if TYPE_CHECKING:
+    from trameo.api.bootstrap import Services
+
+
+class MergeError(Exception):
+    def __init__(self, message: str, code: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+async def _copy_of(services: Services, doc_id: str) -> Doc[Any]:
+    source = await services.load_doc(doc_id)
+    doc: Doc[Any] = Doc()
+    doc.apply_update(source.get_update())
+    return doc
+
+
+async def _apply(services: Services, doc_id: str, doc: Doc[Any], before: bytes, user: Any) -> None:
+    update = doc.get_update(before)
+    if update:
+        await services.hub.apply_server_update(doc_id, update, user)
+
+
+async def merge_pages(
+    services: Services, user: Any, workspace_id: UUID, kept_id: UUID, other_id: UUID
+) -> None:
+    """Merges `other_id` into `kept_id`, two pages of the workspace outside the trash."""
+    if kept_id == other_id:
+        raise MergeError("Choose two different pages", "merge_same_page")
+    pages = {p.id: p for p in await services.documents.list_pages(workspace_id)}
+    for page_id in (kept_id, other_id):
+        page = pages.get(page_id)
+        if page is None or page.kind != "page" or page.in_trash:
+            raise MergeError(
+                "Only pages of this workspace outside the trash merge", "merge_not_a_page"
+            )
+    root_id = root_doc_id(workspace_id)
+    root = await _copy_of(services, root_id)
+    entries = root.get(PAGES, type=Map)
+    for page_id in (kept_id, other_id):
+        entry = entries.get(str(page_id))
+        if isinstance(entry, Map) and entry.get("locked") is True:
+            raise MergeError("A locked page cannot be merged", "merge_locked")
+    ids = {str(other_id): str(kept_id)}
+
+    # The content, at the end of the kept page.
+    other = await _copy_of(services, str(other_id))
+    kept = await _copy_of(services, str(kept_id))
+    before = kept.get_state()
+    with kept.transaction(origin="merge"):
+        append_children(kept.get(CONTENT, type=XmlFragment), other.get(CONTENT, type=XmlFragment))
+        # Links of the moved content to the merged page now lead to the kept one.
+        remap_in_place(kept.get(CONTENT, type=XmlFragment), ids)
+    await _apply(services, str(kept_id), kept, before, user)
+
+    # Links to it from the other documents: pages, databases, synced contents.
+    others = [str(p) for p in pages if p not in (kept_id, other_id)]
+    for doc_id in sorted(await services.store.mentioning(others, [str(other_id)])):
+        doc = await _copy_of(services, doc_id)
+        before = doc.get_state()
+        present = set(doc.keys())
+        with doc.transaction(origin="merge"):
+            for name, kind in ROOT_TYPES.items():
+                if name in present:
+                    remap_in_place(doc.get(name, type=kind), ids)
+        await _apply(services, doc_id, doc, before, user)
+
+    # The tree: relations and subpages follow; the merged page goes to the trash.
+    before = root.get_state()
+    with root.transaction(origin="merge"):
+        for key, entry in list(entries.items()):
+            if key != str(other_id) and isinstance(entry, Map):
+                remap_in_place(entry, ids)
+        merged = entries.get(str(other_id))
+        if isinstance(merged, Map):
+            merged["trashedAt"] = float(time.time() * 1000)
+            if "eraseAt" in merged:
+                del merged["eraseAt"]
+    await _apply(services, root_id, root, before, user)
+
+    # What pointed at it in the settings of the workspace.
+    workspace = await services.workspaces.get(workspace_id)
+    if workspace is not None and workspace.home_page_id == other_id:
+        await services.workspaces.set_home(workspace_id, kept_id)
+    guidelines = await services.ai.guidelines_pages([workspace_id])
+    if guidelines.get(workspace_id) == other_id:
+        await services.ai.set_guidelines_page(workspace_id, kept_id, user.user.id)
+    await services.projector.flush()

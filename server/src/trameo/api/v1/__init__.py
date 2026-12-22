@@ -10,6 +10,7 @@ from trameo.api.v1 import (
     automations,
     backups,
     buttons,
+    cleanup,
     comments,
     covers,
     databases,
@@ -50,6 +51,7 @@ router.include_router(users.router)
 router.include_router(workspaces.router)
 router.include_router(deleted_workspaces.router)
 router.include_router(pages.router)
+router.include_router(cleanup.router)
 router.include_router(page_writes.router)
 router.include_router(guidelines.router)
 router.include_router(oauth.router)
