@@ -243,6 +243,10 @@ export function restorePage(doc: Y.Doc, id: string): void {
     page.set("trashedAt", null);
     if (page.has("eraseAt")) page.delete("eraseAt");
     if (parentGone || orphan) {
+      // Back to the root, it loses the ancestors that restricted its AI access, so keep
+      // the access it had by baking the effective level into its own setting (#746).
+      const kept = tree.aiAccess(id);
+      if (kept !== "all") page.set(AI_ACCESS, kept);
       page.set("parent", null);
       page.set("order", orderAt(tree.children(null), Number.POSITIVE_INFINITY));
     }
