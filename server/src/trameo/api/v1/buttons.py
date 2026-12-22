@@ -96,6 +96,28 @@ def _find(node: Any, block_id: str) -> dict[str, Any] | None:
     return None
 
 
+def _device_steps(services: Services, steps: list[Any]) -> list[Any]:
+    """What a device needs of the steps to run its part offline: the settings of the steps
+    only the server runs are left out (webhook addresses and headers, prompts…, #725)."""
+    actions = services.automations.registry.actions
+    out: list[Any] = []
+    for step in steps:
+        if not isinstance(step, dict):
+            continue
+        step = dict(step)
+        if step.get("type") == "if":
+            step["then"] = _device_steps(services, step.get("then") or [])
+            step["else"] = _device_steps(services, step.get("else") or [])
+        else:
+            entry = actions.get(str(step.get("action", "")))
+            if entry is None or entry.where == "server":
+                step["config"] = {}
+            if step.get("catch"):
+                step["catch"] = _device_steps(services, step["catch"])
+        out.append(step)
+    return out
+
+
 def runs_offline(services: Services, automation: AutomationInfo) -> bool:
     """All its actions can run on a device, or the mixed ones may run there (#246)."""
     actions = services.automations.registry.actions
@@ -149,11 +171,11 @@ async def _button(
         reason = automation.state
     manages = await rights.manages(user_id, page.workspace_id)
     definition: ButtonDefinition | None = None
-    if automation is not None and reason is None:
+    if automation is not None and reason is None and runs_offline(services, automation):
         registry = services.automations.registry
         _, steps = without_secrets(registry, automation.trigger, automation.steps)
         definition = ButtonDefinition(
-            steps=steps,
+            steps=_device_steps(services, steps),
             offline_mode=automation.offline_mode,
             updated_at=automation.updated_at,
             local_actions=sorted(
