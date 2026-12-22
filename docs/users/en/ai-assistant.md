@@ -245,7 +245,7 @@ Anyone who may edit a folder, a page or a database can choose which models may r
 
 ![Choosing which models may read a folder](images/ai-access.png)
 
-The choice applies to everything inside: its subpages, the rows of a database, the passages of semantic search. A subpage can be restricted further, never less: the choices its parents forbid are greyed out, with **Restricted by a parent folder**.
+The choice applies to everything inside: its subpages, the rows of a database, the passages of semantic search. A subpage can be restricted further, never less: the choices its parents forbid are greyed out, with **Restricted by a parent folder**. A page moved or copied to another workspace keeps the access it had; a page merged with a more restricted one takes the restriction of that page.
 
 Pages AI may not read are left out of what is sent from other pages too (subpages, passages, templates, AI guidelines, lists of pages and open tasks, synced blocks), and out of what an [automation](automations.md) gives to AI.
 

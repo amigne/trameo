@@ -245,7 +245,7 @@ Toute personne qui peut modifier un dossier, une page ou une base de données pe
 
 ![Choisir quels modèles peuvent lire un dossier](images/ai-access.png)
 
-Le choix s'applique à tout ce qu'il contient : ses sous-pages, les lignes d'une base de données, les passages de la recherche sémantique. Une sous-page peut être restreinte davantage, jamais moins : les choix que ses parents interdisent sont grisés, avec **Restreint par un dossier parent**.
+Le choix s'applique à tout ce qu'il contient : ses sous-pages, les lignes d'une base de données, les passages de la recherche sémantique. Une sous-page peut être restreinte davantage, jamais moins : les choix que ses parents interdisent sont grisés, avec **Restreint par un dossier parent**. Une page déplacée ou copiée dans un autre espace garde l'accès qu'elle avait ; une page fusionnée avec une page plus restreinte prend la restriction de celle-ci.
 
 Les pages que l'IA ne peut pas lire sont aussi écartées de ce qui part depuis d'autres pages (sous-pages, passages, modèles, consignes pour l'IA, listes de pages et tâches ouvertes, blocs synchronisés), et de ce qu'une [automatisation](automations.md) confie à l'IA.
 

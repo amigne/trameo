@@ -13,7 +13,7 @@ from uuid import UUID
 
 from pycrdt import Doc, Map, XmlFragment
 
-from trameo.documents.tree import CONTENT, PAGES
+from trameo.documents.tree import AI_ACCESS, CONTENT, PAGES, ai_levels, effective_parents, read_tree
 from trameo.transfer.workspace_archive import ROOT_TYPES, append_children, remap_in_place
 from trameo.workspaces.service import root_doc_id
 
@@ -84,9 +84,19 @@ async def merge_pages(
                     remap_in_place(doc.get(name, type=kind), ids)
         await _apply(services, doc_id, doc, before, user)
 
-    # The tree: relations and subpages follow; the merged page goes to the trash.
+    # The tree: relations and subpages follow; the merged page goes to the trash. The kept
+    # page takes the AI access of the merged one when it is more restricted (#735).
+    nodes = read_tree(root)
+    levels = ai_levels(nodes, effective_parents(nodes))
+    strictness = {"all": 0, "local": 1, "off": 2}
+    stricter = levels.get(other_id, "all")
     before = root.get_state()
     with root.transaction(origin="merge"):
+        kept_entry = entries.get(str(kept_id))
+        if isinstance(kept_entry, Map) and strictness.get(stricter, 0) > strictness.get(
+            levels.get(kept_id, "all"), 0
+        ):
+            kept_entry[AI_ACCESS] = stricter
         for key, entry in list(entries.items()):
             if key != str(other_id) and isinstance(entry, Map):
                 remap_in_place(entry, ids)

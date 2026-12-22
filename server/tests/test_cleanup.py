@@ -102,6 +102,14 @@ async def test_cleanup_lists_dismisses_and_merges(
     assert (
         await client.post(merge, headers=bob.headers, json={"page_id": str(plan)})
     ).status_code == 422
+    # The merged page is limited to local models: the kept page takes it (#735).
+    services = app.state.services
+    source = await services.load_doc(root_id)
+    limited: Doc[Any] = Doc()
+    limited.apply_update(source.get_update())
+    state = limited.get_state()
+    limited.get("pages", type=Map)[str(plan2)]["aiAccess"] = "local"
+    await services.hub.apply_server_update(root_id, limited.get_update(state), None)
     merged = await client.post(merge, headers=bob.headers, json={"page_id": str(plan2)})
     assert merged.status_code == 204, merged.text
     services = app.state.services
@@ -120,6 +128,7 @@ async def test_cleanup_lists_dismisses_and_merges(
     tree = (await services.load_doc(root_id)).get("pages", type=Map)
     assert tree[str(plan2)].get("trashedAt") is not None
     assert tree[str(child)]["parent"] == str(plan)
+    assert tree[str(plan)]["aiAccess"] == "local"
     # Relations to it lead to the kept page.
     assert str(plan2) not in repr(dict(tree[str(template)]))
     await _settle(app, workspace_id)
