@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 
 from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
-from trameo.api.security import CurrentUser, ServicesDep
+from trameo.api.security import CurrentUser, RateLimiter, ServicesDep
 from trameo.automations import NotFound, Refused, without_secrets
 from trameo.automations.service import AutomationInfo
 from trameo.blocks.content import fragment_to_json
@@ -30,6 +30,8 @@ router = APIRouter(tags=["automations"])
 BUTTON = "automationButton"
 # The log and the variables a device may send for one run.
 MAX_DEVICE_STATE = 256 * 1024
+# Runs a device sends at a reconnection, per account: a backlog, never a flood (#743).
+device_run_limiter = RateLimiter(limit=120, window=60)
 Allowed = Literal["editors", "readers"]
 
 
@@ -259,6 +261,12 @@ async def send_device_run(
             "button_refused",
             "This button cannot be used.",
             {"reason": button.reason or ""},
+        )
+    if device_run_limiter.attempt(f"user:{user.user.id}") is None:
+        raise ApiError(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "too_many_requests",
+            "Too many runs sent: try again in a moment",
         )
     if button.definition is None:
         # Its automation never runs on a device: no run comes from one (#730).
