@@ -19,7 +19,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, Protocol
 from uuid import UUID
 
-from sqlalchemy import delete, func, select, text, update
+from sqlalchemy import and_, case, delete, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
@@ -851,7 +851,8 @@ class AutomationService:
                         # Stopped inside an error handler: its error.
                         **({"error": device_error} if device_error is not None else {}),
                     },
-                    log=log,
+                    # A run not taken (stopped, refused) keeps no log of the device (#743).
+                    log=log if state in ("queued", "failed", "succeeded") else [],
                     error=error if state in ("failed", "succeeded") else None,
                     due_at=now if state == "queued" else None,
                     finished_at=None if state == "queued" else now,
@@ -964,13 +965,21 @@ class AutomationService:
     async def _over_rate(
         self, conn: AsyncConnection, automation_id: UUID, now: datetime
     ) -> str | None:
-        counted = AutomationRun.state != "refused"
+        # Neither a refused run nor one a device sent for a definition changed since (#743)
+        # did anything.
+        counted = and_(
+            AutomationRun.state != "refused",
+            or_(AutomationRun.device.is_(None), AutomationRun.state != "stopped"),
+        )
         # A run reported by a device carries the time it started there, maybe long ago: it
         # counts from when it reached the server (queued or finished then, #731).
-        seen = func.greatest(
-            AutomationRun.created_at,
-            func.coalesce(
-                AutomationRun.finished_at, AutomationRun.due_at, AutomationRun.created_at
+        seen = case(
+            (AutomationRun.device.is_(None), AutomationRun.created_at),
+            else_=func.greatest(
+                AutomationRun.created_at,
+                func.coalesce(
+                    AutomationRun.finished_at, AutomationRun.due_at, AutomationRun.created_at
+                ),
             ),
         )
         minute, day = (

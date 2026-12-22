@@ -462,3 +462,33 @@ async def test_an_online_automation_takes_no_device_run(
     )
     assert sent.status_code == 403
     assert sent.json()["params"]["reason"] == "online_only"
+
+
+async def test_runs_of_an_old_definition_take_nothing(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    admin: Account,
+    make_account: MakeAccount,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Runs sent for a definition changed since are stopped: they keep no log and use none
+    of the automation's runs (#743)."""
+    from dataclasses import replace
+
+    services = app.state.services.automations
+    monkeypatch.setattr(services, "limits", replace(services.limits, per_minute=2))
+    ctx = await _setup(app, client, admin, make_account)
+    editor, url = ctx["editor"], ctx["url"]
+    old = (datetime.now(UTC) - timedelta(days=3)).isoformat()
+    for _ in range(4):
+        sent = await client.post(
+            f"{url}/device-runs",
+            headers=editor.headers,
+            json=_run(old, log=[{"step": "x", "result": "ok"}] * 50),
+        )
+        assert (sent.json()["state"], sent.json()["reason"]) == ("stopped", "changed")
+    run = await services.get_run(sent.json()["id"])
+    assert run.log == []
+    clicked = await client.post(f"{url}/run", headers=admin.headers, json={})
+    assert clicked.status_code in (200, 201, 202), clicked.text
+    assert clicked.json()["state"] == "queued"
