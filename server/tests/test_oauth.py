@@ -23,7 +23,13 @@ def _fresh_limits() -> None:
     from trameo.api import oauth
     from trameo.api.v1 import oauth as consent
 
-    for limiter in (oauth.register_limiter, oauth.token_limiter, consent.consent_limiter):
+    for limiter in (
+        oauth.register_limiter,
+        oauth.register_network_limiter,
+        oauth.register_all_limiter,
+        oauth.token_limiter,
+        consent.consent_limiter,
+    ):
         limiter._hits.clear()
 
 
@@ -330,6 +336,48 @@ async def test_expired_grants_do_not_count(
     assert created.status_code == 201, created.text
     mine = (await client.get("/api/v1/me/tokens", headers=alice.headers)).json()
     assert [t for t in mine if t["application"]] == []
+
+
+async def test_registration_rate_limited_overall(
+    client: httpx.AsyncClient, admin: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Registrations are capped per instance, not only per address (#674)."""
+    from trameo.api import oauth
+
+    await _policy(client, admin, "open")
+    monkeypatch.setattr(oauth.register_all_limiter, "limit", 2)
+    assert (await _register(client)).status_code == 201
+    assert (await _register(client)).status_code == 201
+    refused = await _register(client)
+    assert refused.status_code == 429
+    assert refused.json()["error"] == "slow_down"
+
+
+async def test_registration_evicts_an_unused_client(
+    client: httpx.AsyncClient, admin: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """At the cap, the oldest unused registration is forgotten so a new one still fits,
+    keeping room for applications in use (#674)."""
+    from trameo.identity import oauth as idoauth
+
+    await _policy(client, admin, "open")
+
+    async def clients() -> list[dict[str, Any]]:
+        view = (await client.get("/api/v1/admin/oauth", headers=admin.headers)).json()
+        return list(view["clients"])
+
+    # An unused registration to evict, then the cap set exactly at the current count.
+    stale = await _register(client)
+    assert stale.status_code == 201
+    at_cap = len(await clients())
+    monkeypatch.setattr(idoauth, "MAX_CLIENTS", at_cap)
+
+    extra = await _register(client)
+    assert extra.status_code == 201, extra.text
+    after = await clients()
+    # The count did not grow: an unused registration was evicted to make room.
+    assert len(after) == at_cap
+    assert extra.json()["client_id"] in [c["id"] for c in after]
 
 
 async def test_refusal_and_revocation(

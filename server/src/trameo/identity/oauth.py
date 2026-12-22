@@ -34,8 +34,9 @@ CODE_LIFETIME: Final = timedelta(minutes=5)
 MAX_CLIENTS: Final = 1000
 MAX_REDIRECT_URIS: Final = 10
 MAX_REDIRECT_URI: Final = 2000
-# A client registered this long ago that holds no token is forgotten.
-UNUSED_CLIENT: Final = timedelta(days=7)
+# A client registered this long ago that holds no token is forgotten: a registration is
+# followed by consent within minutes, so an unused one is soon abandoned (#674).
+UNUSED_CLIENT: Final = timedelta(days=1)
 REFRESH_PREFIX: Final = "trr_"
 CODE_PREFIX: Final = "trc_"
 _VERIFIER = re.compile(r"[A-Za-z0-9\-._~]{43,128}")
@@ -295,7 +296,21 @@ class OAuthService:
             await conn.execute(select(func.pg_advisory_xact_lock(0x0A07)))
             count = (await conn.execute(select(func.count()).select_from(OAuthClient))).scalar_one()
             if count >= MAX_CLIENTS:
-                raise TooManyClients("Too many applications are registered")
+                # Keep room for applications in use: forget the oldest registration that
+                # never got a token rather than refuse a new one (#674). Only when every
+                # registration is in use is a new one refused.
+                oldest_unused = (
+                    select(OAuthClient.id)
+                    .where(~exists().where(ApiToken.oauth_client_id == OAuthClient.id))
+                    .order_by(OAuthClient.created_at)
+                    .limit(1)
+                    .scalar_subquery()
+                )
+                freed = await conn.execute(
+                    delete(OAuthClient).where(OAuthClient.id == oldest_unused)
+                )
+                if not freed.rowcount:
+                    raise TooManyClients("Too many applications are registered")
             row = (
                 await conn.execute(
                     insert(OAuthClient)

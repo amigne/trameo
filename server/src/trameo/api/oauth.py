@@ -10,6 +10,7 @@ These endpoints answer in the OAuth format (`error`, `error_description`), not t
 
 from __future__ import annotations
 
+import ipaddress
 from urllib.parse import parse_qs
 
 from fastapi import APIRouter, Request, Response, status
@@ -29,9 +30,27 @@ from trameo.instance import InstanceSettings
 router = APIRouter(include_in_schema=False)
 
 register_limiter = RateLimiter(limit=10, window=60 * 60)
+# Registrations per network (a coarser bucket than the per-host limiter) and per instance,
+# to blunt a flood from many addresses (#674).
+register_network_limiter = RateLimiter(limit=20, window=60 * 60)
+register_all_limiter = RateLimiter(limit=60, window=60 * 60)
 token_limiter = RateLimiter(limit=60, window=60)
 MAX_FORM = 16_000
 SCOPES = ["read", "write"]
+
+
+def _network(request: Request) -> str:
+    """The client's network, as a rate-limit key coarser than its address (#674): a /24 for
+    IPv4, a /48 for IPv6 (the per-host limiter already groups an IPv6 host by its /64)."""
+    host = request.client.host if request.client else ""
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return host or "unknown"
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        address = address.ipv4_mapped
+    prefix = 24 if isinstance(address, ipaddress.IPv4Address) else 48
+    return str(ipaddress.ip_network(f"{address}/{prefix}", strict=False))
 
 
 def public_base(request: Request) -> str | None:
@@ -133,7 +152,11 @@ async def register(request: Request) -> Response:
         return _oauth_error("access_denied", "OAuth is turned off on this instance", 403)
     if public_base(request) is None:
         return _misconfigured()
-    if register_limiter.attempt(f"ip:{client_ip(request)}") is None:
+    if (
+        register_limiter.attempt(f"ip:{client_ip(request)}") is None
+        or register_network_limiter.attempt(f"net:{_network(request)}") is None
+        or register_all_limiter.attempt("all") is None
+    ):
         return _oauth_error("slow_down", "Too many registrations, try again later", 429)
     raw = await request.body()
     if len(raw) > MAX_FORM:
