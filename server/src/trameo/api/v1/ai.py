@@ -1454,6 +1454,7 @@ async def _chat(
             system=system,
             messages=list(messages),
             meta=meta,
+            local=local,
         ),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
@@ -1495,6 +1496,7 @@ async def _turn(
     meta: dict[str, Any] | None = None,
     pending: PendingTurn | None = None,
     approve: bool = False,
+    local: bool = False,
 ) -> AsyncIterator[bytes]:
     """The answer of the chatbot, as server-sent events: `meta` (first request only),
     `delta` (text), `tool` (a tool of an MCP server called: running, done, failed or
@@ -1573,7 +1575,9 @@ async def _turn(
             text: list[str] = []
             calls: tuple[ToolCall, ...] = ()
             offered = toolbox.specs if rounds < MAX_ROUNDS else []
-            async for event in services.ai.stream(key, model, system, messages, settings, offered):
+            async for event in services.ai.stream(
+                key, model, system, messages, settings, offered, local
+            ):
                 if isinstance(event, Delta):
                     written.append(event.text)
                     text.append(event.text)
@@ -1652,6 +1656,7 @@ async def chat_confirm(
         if pending is None or pending.workspace_id != body.workspace_id:
             raise ApiError(404, "ai_pending_not_found", "Nothing waits for an answer")
         key = await _choose_key(services, user, keys, pending.key_id, slot)
+        local = await ai_context.key_is_local(key)
         response = StreamingResponse(
             _turn(
                 services,
@@ -1665,6 +1670,7 @@ async def chat_confirm(
                 messages=pending.messages,
                 pending=pending,
                 approve=body.approve,
+                local=local,
             ),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
@@ -1878,6 +1884,7 @@ async def _write(
             "truncated": context.truncated,
             "template": {"id": str(template.id), "title": template.title} if template else None,
         },
+        local=local,
     )
 
 
@@ -1934,6 +1941,7 @@ async def _blocks_stream(
     system: str,
     messages: list[Message],
     meta: dict[str, Any],
+    local: bool = False,
 ) -> StreamingResponse:
     """Streams a proposal as Markdown, then its blocks: `meta`, `delta`… then `done` with
     the tokens and the blocks, or `error`."""
@@ -1946,7 +1954,9 @@ async def _blocks_stream(
         error: str | None = None
         yield _event("meta", {"key_id": str(key.id), "model": model.id, **meta})
         try:
-            async for event in services.ai.stream(key, model.id, system, messages, settings):
+            async for event in services.ai.stream(
+                key, model.id, system, messages, settings, local=local
+            ):
                 if isinstance(event, Delta):
                     written.append(event.text)
                     yield _event("delta", {"text": event.text})
@@ -2077,6 +2087,7 @@ async def _edit(
         system=system,
         messages=_turns(request, body.turns, model),
         meta={"pages": [], "truncated": False},
+        local=await ai_context.key_is_local(key),
     )
 
 

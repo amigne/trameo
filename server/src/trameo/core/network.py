@@ -121,16 +121,28 @@ class AddressPolicy:
     open: bool = False
     networks: Sequence[Network] = field(default_factory=tuple)
     hosts: Sequence[str] = field(default_factory=tuple)
+    # Only the local network: for a request that carries data limited to local models (#682).
+    local_only: bool = False
 
     @classmethod
     def restricted(cls, allowed: Iterable[str]) -> AddressPolicy:
         networks, hosts = parse_networks(allowed)
         return cls(open=False, networks=tuple(networks), hosts=tuple(hosts))
 
+    @classmethod
+    def local(cls) -> AddressPolicy:
+        """Only the local network (#682): a request for a local model reaches a local address,
+        checked when the connection is made, never a public one the host has rebound to."""
+        return cls(local_only=True)
+
     def host_allowed(self, host: str) -> bool:
         return self.open or host.lower().rstrip(".") in self.hosts
 
     def allows(self, address: Address) -> bool:
+        # A local-model request may reach only the local network, whatever the networks that
+        # the server's firewall otherwise allows (#682).
+        if self.local_only:
+            return not public(address)
         if self.open or public(address):
             return True
         # Unwrapped as `public` does (#546): a network allowed in IPv4 is allowed through

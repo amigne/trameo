@@ -224,6 +224,18 @@ async def test_allowed_network_reaches_the_local_network() -> None:
             await client.get("http://127.0.0.1:9/")
 
 
+async def test_a_local_policy_reaches_only_the_local_network() -> None:
+    """A request for a local model (#682) reaches a local address, checked at connection, and
+    refuses a public one — even if the host resolved to a local address when it was checked."""
+    async with client_for(AddressPolicy.local()) as client:
+        assert isinstance(client._transport, GuardedTransport)
+        with pytest.raises(BlockedAddress):
+            await client.get("http://8.8.8.8:9/")
+        # A local address is reached: nothing listens on port 9.
+        with pytest.raises(httpx.ConnectError):
+            await client.get("http://127.0.0.1:9/")
+
+
 # --- Providers ----------------------------------------------------------------------------
 
 
