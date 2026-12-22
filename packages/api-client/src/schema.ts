@@ -2441,7 +2441,8 @@ export interface paths {
          * Image
          * @description Generates an image as a proposal. Server-sent events: `meta` (key, model), comments
          *     while the provider draws, then `done` (the image block to insert, its file already
-         *     stored in the workspace) or `error` (reason). Nothing is written to the page.
+         *     stored in the workspace; for the shape `cover`, the image itself in base64, stored by
+         *     nobody until the page uploads it) or `error` (reason). Nothing is written to the page.
          */
         post: operations["aiImage"];
         delete?: never;
@@ -4260,7 +4261,7 @@ export interface components {
              * @default square
              * @enum {string}
              */
-            shape: "square" | "landscape" | "portrait";
+            shape: "square" | "landscape" | "portrait" | "cover";
             /** Key Id */
             key_id?: string | null;
             /** Model */

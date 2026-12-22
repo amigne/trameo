@@ -165,8 +165,18 @@ async def chat(
     yield Done(usage)
 
 
-_IMAGEN_RATIOS: Final[dict[Shape, str]] = {"square": "1:1", "landscape": "4:3", "portrait": "3:4"}
-_GEMINI_RATIOS: Final[dict[Shape, str]] = {"square": "1:1", "landscape": "3:2", "portrait": "2:3"}
+_IMAGEN_RATIOS: Final[dict[Shape, str]] = {
+    "square": "1:1",
+    "landscape": "4:3",
+    "portrait": "3:4",
+    "cover": "16:9",
+}
+_GEMINI_RATIOS: Final[dict[Shape, str]] = {
+    "square": "1:1",
+    "landscape": "3:2",
+    "portrait": "2:3",
+    "cover": "21:9",
+}
 
 
 async def image(endpoint: Endpoint, model: str, prompt: str, shape: Shape) -> GeneratedImage:

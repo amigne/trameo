@@ -38,6 +38,10 @@ Dans l'onglet **Envoyer** :
 - **Envoyer une image** depuis votre appareil, ou collez ou déposez une image dans la fenêtre (largeur conseillée : au moins 1500 pixels) ;
 - ou saisissez l'adresse d'une image sur le web (elle doit commencer par `https://`) et cliquez sur **Valider**.
 
+Quand l'assistant IA peut générer des images pour vous dans cet espace, l'onglet **Générer avec l'IA** dessine une couverture à partir d'une description. Décrivez seulement l'image, pas son format : Trameo demande une bannière large, sans texte, avec le sujet au milieu. Cliquez sur **Générer** ; l'image s'affiche recadrée comme le sera la couverture. **Utiliser comme couverture** la met sur la page, **Réessayer** en dessine une autre, et **Modifier la description** revient à la description. Rien ne change sur la page avant que vous cliquiez sur **Utiliser comme couverture**. Voir [Générer une image](ai-assistant.md#générer-une-image).
+
+![Une couverture générée par l'assistant](images/cover-ai.png)
+
 Survolez la couverture pour la modifier :
 
 - **Changer la couverture** choisit une autre image ;

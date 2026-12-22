@@ -1492,6 +1492,50 @@ async function assistantScene(lang, t, data, out, page) {
   await drawn.waitFor({ state: "detached" });
   await page.locator(".ProseMirror figure.trameo-image img").first().waitFor();
 
+  // A cover drawn by the assistant (#650), on a page of its own: shown, then accepted.
+  const notebook = await ok(
+    await data.api.post(`/api/v1/workspaces/${data.workspace.id}/pages`, {
+      data: {
+        title: lang === "fr" ? "Carnet de voyage" : "Travel notebook",
+        markdown: lang === "fr" ? "Nos souvenirs de Lisbonne." : "Our memories of Lisbon.",
+      },
+    }),
+    "notebook",
+  );
+  await page.goto(`${BASE}/p/${notebook.id}`);
+  await page.getByLabel(t("Page title")).hover();
+  await page.getByRole("button", { name: t("Add a cover") }).click();
+  const chooser = page.getByRole("dialog", { name: t("Page cover") });
+  await chooser.getByRole("tab", { name: t("Generate with AI") }).click();
+  await chooser
+    .getByLabel(t("Description of the image"))
+    .fill(
+      lang === "fr"
+        ? "Les toits de Lisbonne au coucher du soleil, le Tage au loin"
+        : "The roofs of Lisbon at sunset, the Tagus in the distance",
+    );
+  await chooser.getByRole("button", { name: t("Generate"), exact: true }).click();
+  const useCover = chooser.getByRole("button", { name: t("Use as cover") });
+  await useCover.waitFor();
+  await chooser.locator("img").evaluate(
+    (img) =>
+      new Promise((resolve) => {
+        if (img.complete) resolve(null);
+        else img.addEventListener("load", () => resolve(null), { once: true });
+      }),
+  );
+  await page.evaluate(() => document.activeElement?.blur());
+  await saveShot(page, out, lang, "cover-ai");
+  await useCover.click();
+  await chooser.waitFor({ state: "detached" });
+  await until("generated cover", () =>
+    page
+      .locator(".group\\/cover img")
+      .first()
+      .evaluate((img) => img.complete && img.naturalWidth > 0)
+      .catch(() => false),
+  );
+
   await page.getByRole("button", { name: t("Account: {{name}}", { name: "Ana" }) }).click();
   await page.getByRole("menuitem", { name: t("My account") }).click();
   const account = page.getByRole("dialog", { name: t("My account") });
