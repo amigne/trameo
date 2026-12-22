@@ -70,7 +70,7 @@ L'action **Exécuter un agent IA** confie une tâche à l'IA et écrit sa répon
 
 ![Une étape qui exécute un agent IA](images/automation-ai-agent.png)
 
-La réponse est écrite telle quelle, sans relecture ; l'historique de la page la montre comme écrite par l'automatisation. L'agent utilise les clés d'IA et le quota de la personne pour qui l'automatisation agit, et ne lit que ce que cette personne peut lire. Les étapes suivantes reçoivent la page (`page_id`) et la réponse (`text`) ; le journal des exécutions montre les jetons utilisés. Un fournisseur occupé ou injoignable est réessayé quelques fois.
+La réponse est écrite telle quelle, sans relecture ; l'historique de la page la montre comme écrite par l'automatisation. L'agent utilise les clés d'IA et le quota de la personne pour qui l'automatisation agit, et ne lit que ce que cette personne peut lire. Quand une automatisation écrite par un membre qui gère des automatisations agit pour quelqu'un d'autre, l'agent utilise plutôt les clés et le quota de son auteur, et ne lit que ce que les deux peuvent lire. Les étapes suivantes reçoivent la page (`page_id`) et la réponse (`text`) ; le journal des exécutions montre les jetons utilisés. Un fournisseur occupé ou injoignable est réessayé quelques fois.
 
 ### Planifications et dates
 

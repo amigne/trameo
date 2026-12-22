@@ -154,3 +154,53 @@ async def test_agent_failures(
     assert refused.state == "failed"
     assert refused.error is not None
     assert refused.error.startswith("The AI provider failed")
+
+
+async def test_agent_of_a_manager_run_by_an_owner(
+    client: httpx.AsyncClient,
+    fake: FakeProvider,  # noqa: F811
+    alice: Account,
+    make_account: MakeAccount,
+) -> None:
+    """An automation written by an editor allowed to manage automations (#211), run for an
+    owner: the agent spends neither the owner's keys nor their quota (#709), and a folder
+    it may not write is refused before the model is asked (#710)."""
+    workspace, (projet, _tache, autre) = await _team(client, alice)
+    editor = await make_account(workspace, "editor")
+    granted = await client.put(
+        f"/api/v1/workspaces/{workspace}/members/{editor.user_id}/automations",
+        headers=alice.headers,
+        json={"granted": True},
+    )
+    assert granted.status_code == 200, granted.text
+    await _add(client, alice)  # the owner's personal key
+    asked = len(fake.chats)
+
+    theirs = await _agent(
+        client,
+        editor,
+        workspace,
+        {"prompt": "Résume", "sources": str(projet), "mode": "append", "page": str(autre)},
+    )
+    run = await _run(client, alice, theirs)
+    assert run.state == "failed"
+    assert "No AI key" in (run.error or "")
+    assert len(fake.chats) == asked
+
+    # The owner's own automation still uses the owner's key; a foreign folder is refused
+    # before the model is asked.
+    other = await client.post("/api/v1/workspaces", headers=alice.headers, json={"name": "Other"})
+    folder = await client.post(
+        f"/api/v1/workspaces/{other.json()['id']}/pages",
+        headers=alice.headers,
+        json={"title": "Elsewhere"},
+    )
+    mine = await _agent(
+        client,
+        alice,
+        workspace,
+        {"prompt": "Un digest", "mode": "new_page", "title": "D", "folder": folder.json()["id"]},
+    )
+    run = await _run(client, alice, mine)
+    assert run.state == "failed"
+    assert len(fake.chats) == asked
