@@ -88,7 +88,6 @@ FR: dict[str, str] = {
     "Online image": "Image en ligne",
     "Open this page": "Ouvrir cette page",
     "Page too long to convert: kept as raw Markdown": "Page trop longue pour être convertie : gardée en Markdown brut",
-    "People: the only account of the source ({account}) goes to the account that imports": "Personnes : le seul compte de la source ({account}) est attribué au compte qui importe",
     "person": "personne",
     "relation": "relation",
     "reverse relation": "relation inverse",

@@ -5,8 +5,10 @@ real backups hold personal data and never enter the repository.
 """
 
 import sqlite3
+import time
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -14,6 +16,7 @@ from pycrdt import Array, Doc, Map, Text
 
 from tests.conftest import Account
 from tests.test_import import PNG, _wait, registry
+from trameo.api.importer import WAITING_SECONDS
 from trameo.core.planned import PlannedPerson
 from trameo.documents import read_tags, read_tree
 from trameo.transfer import ArchiveError
@@ -336,7 +339,7 @@ def json_value(value: Any) -> Any:
     return value
 
 
-def rich_sample(tmp_path: Path) -> Path:
+def rich_sample(tmp_path: Path, owners: tuple[str, ...] = ("user-1",)) -> Path:
     """A page with a database (kanban and calendar views), document properties and an AI
     chat, with the layout of AFFiNE 0.27."""
     pages = [
@@ -382,7 +385,7 @@ def rich_sample(tmp_path: Path) -> Path:
                     # Local midnight in Paris: 25 December 2026.
                     "c2": Map({"columnId": "c2", "value": 1798153200000.0}),
                     "c3": Map({"columnId": "c3", "value": 40.0}),
-                    "c4": Map({"columnId": "c4", "value": Array(["user-1"])}),
+                    "c4": Map({"columnId": "c4", "value": Array(list(owners))}),
                     "c5": Map({"columnId": "c5", "value": Text("à voir")}),
                 }
             ),
@@ -568,13 +571,28 @@ async def test_import_of_a_database(
     response = await client.post(url, headers=alice.headers, content=data)
     assert response.status_code == 202, response.text
     job = await _wait(client, alice, response.json()["id"])
+    # AFFiNE gives only its own user ids: the import asks who each account is (#26), the
+    # account importing proposed for a lone one.
+    assert job["status"] == "waiting", job
+    assert job["report"]["people"] == [
+        {
+            "key": "AFFiNE user-1",
+            "label": "AFFiNE user-1",
+            "email": None,
+            "count": 1,
+            "columns": ["Owner"],
+            "suggested": alice.user_id,
+        }
+    ]
+    answered = await client.post(
+        f"/api/v1/imports/{job['id']}/people",
+        headers=alice.headers,
+        json={"people": [{"key": "AFFiNE user-1", "member_id": alice.user_id}]},
+    )
+    assert answered.status_code == 200, answered.text
+    job = await _wait(client, alice, job["id"])
     assert job["status"] == "done", job
     assert job["report"]["databases"] == 1
-    # AFFiNE gives only its own user ids: a lone account is the one importing.
-    assert (
-        "People: the only account of the source (AFFiNE user-1) goes to the account that"
-        " imports" in job["report"]["warnings"]
-    )
 
     services = client._transport.app.state.services  # type: ignore[attr-defined]
     root = (await services.store.load(alice.root_doc_id)).doc
@@ -614,3 +632,75 @@ async def test_import_of_a_database(
     )
     assert rows[str(noel_row.id)][f"prop:{properties['Date']}"] == {"start": "2026-12-25"}
     assert rows[str(noel_row.id)][f"prop:{properties['Owner']}"] == [str(alice.user_id)]
+
+
+@pytest.mark.db
+async def test_people_of_a_backup_mapped_by_hand(
+    client: httpx.AsyncClient, admin: Account, make_account: Any, tmp_path: Path
+) -> None:
+    """Two AFFiNE accounts (#26): the import waits; one is given to a member, the other
+    left out; a waiting import can also be cancelled, and expires."""
+    shared = await client.post("/api/v1/workspaces", headers=admin.headers, json={"name": "Duo"})
+    alice = Account(
+        admin.token, admin.user_id, admin.email, shared.json()["id"], shared.json()["root_doc_id"]
+    )
+    bob = await make_account(alice.workspace_id, "editor")
+    data = rich_sample(tmp_path, ("user-1", "user-2")).read_bytes()
+    url = f"/api/v1/workspaces/{alice.workspace_id}/imports?source=affine&name=Deux.affine"
+    job = await _wait(
+        client, alice, (await client.post(url, headers=alice.headers, content=data)).json()["id"]
+    )
+    assert job["status"] == "waiting", job
+    assert [(p["key"], p["suggested"]) for p in job["report"]["people"]] == [
+        ("AFFiNE user-1", None),
+        ("AFFiNE user-2", None),
+    ]
+    people = f"/api/v1/imports/{job['id']}/people"
+    # Only the account that started it answers; with people and members of the import.
+    assert (await client.post(people, headers=bob.headers, json={"people": []})).status_code == 404
+    unknown = {"people": [{"key": "AFFiNE user-9", "member_id": None}]}
+    assert (await client.post(people, headers=alice.headers, json=unknown)).status_code == 422
+    stranger = {"people": [{"key": "AFFiNE user-1", "member_id": str(uuid4())}]}
+    assert (await client.post(people, headers=alice.headers, json=stranger)).status_code == 422
+    answer = {
+        "people": [
+            {"key": "AFFiNE user-1", "member_id": bob.user_id},
+            {"key": "AFFiNE user-2", "member_id": None},
+        ]
+    }
+    assert (await client.post(people, headers=alice.headers, json=answer)).status_code == 200
+    job = await _wait(client, alice, job["id"])
+    assert job["status"] == "done", job
+    assert (
+        "Property “Owner”: people missing from the workspace, not kept: AFFiNE user-2"
+        in job["report"]["warnings"]
+    )
+    assert (await client.post(people, headers=alice.headers, json=answer)).status_code == 409
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    root = (await services.store.load(alice.root_doc_id)).doc
+    tree = {n.title: n for n in read_tree(root)}
+    database = (await services.store.load(str(tree["Suivi"].id))).doc
+    properties = {str(p["name"]): key for key, p in database.get("properties", type=Map).items()}
+    owners = [
+        row.get(f"prop:{properties['Owner']}")
+        for row in database.get("pages", type=Map).values()
+        if row.get(f"prop:{properties['Owner']}") is not None
+    ]
+    assert owners == [[bob.user_id]]
+
+    # Cancelled: nothing written.
+    second = await _wait(
+        client, alice, (await client.post(url, headers=alice.headers, content=data)).json()["id"]
+    )
+    cancelled = await client.post(f"/api/v1/imports/{second['id']}/cancel", headers=alice.headers)
+    assert cancelled.status_code == 200, cancelled.text
+    assert cancelled.json()["status"] == "cancelled"
+    assert cancelled.json()["finished_at"] is not None
+
+    # Unanswered for a day: dropped.
+    third = await _wait(
+        client, alice, (await client.post(url, headers=alice.headers, content=data)).json()["id"]
+    )
+    await services.importer.expire(time.monotonic() + WAITING_SECONDS + 1)
+    expired = (await client.get(f"/api/v1/imports/{third['id']}", headers=alice.headers)).json()
+    assert (expired["status"], expired["error_code"]) == ("interrupted", "import_expired")

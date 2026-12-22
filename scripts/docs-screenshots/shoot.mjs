@@ -2703,6 +2703,38 @@ async function tutorialScene(lang, t, data, out, page) {
   await page.keyboard.press("Escape");
   await importing.waitFor({ state: "hidden" });
 
+  // Import: the people of an AFFiNE export to map to members (#26), then cancelled.
+  const waitingImport = await ok(
+    await data.api.post(
+      `/api/v1/workspaces/${data.workspace.id}/imports?source=affine&name=tasks.zip`,
+      {
+        headers: { "content-type": "application/zip" },
+        data: affineWithPeople(fr ? "Tâches" : "Tasks", fr ? "Responsable" : "Owner"),
+      },
+    ),
+    "people import",
+  );
+  for (let i = 0; ; i++) {
+    const state = await ok(
+      await data.api.get(`/api/v1/imports/${waitingImport.id}`),
+      "people import status",
+    );
+    if (state.status === "waiting") break;
+    if (i > 120) throw new Error(`people import: ${state.status}`);
+    await page.waitForTimeout(250);
+  }
+  await switcher.click();
+  await page.getByRole("menuitem", { name: t("Import notes…") }).click();
+  const firstPerson = importing.getByLabel(t("Member for {{name}}", { name: "AFFiNE affine-ana" }));
+  await firstPerson.waitFor();
+  await firstPerson.selectOption({ label: "Ana" });
+  await page.evaluate(() => document.activeElement?.blur());
+  await shot("import-people");
+  await importing.getByRole("button", { name: t("Cancel the import") }).click();
+  await importing.getByText("Notion", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await importing.waitFor({ state: "hidden" });
+
   // Export: the export items of the page actions, then the export of the workspace.
   await openPage(trip);
   await page.getByRole("button", { name: t("Page actions") }).click();
@@ -3381,6 +3413,39 @@ async function tutorialScene(lang, t, data, out, page) {
   }
   await page.mouse.move(5, 5);
   await bandShot("block-page-lists", childList, taskList);
+}
+
+/** An AFFiNE snapshot export whose database names two AFFiNE accounts (#26). */
+function affineWithPeople(title, column) {
+  let next = 0;
+  const text = (value) => ({ "$blocksuite:internal:text$": true, delta: [{ insert: value }] });
+  const block = (flavour, children = [], props = {}) => ({
+    type: "block",
+    id: `blk${next++}`,
+    flavour,
+    version: 1,
+    props,
+    children,
+  });
+  const rows = ["Plan", "Budget", "Tickets"].map((name) =>
+    block("affine:paragraph", [], { type: "text", text: text(name) }),
+  );
+  const database = block("affine:database", rows, {
+    title: text(title),
+    columns: [{ id: "c1", name: column, type: "member", data: {} }],
+    cells: {
+      [rows[0].id]: { c1: { value: ["affine-ana"] } },
+      [rows[1].id]: { c1: { value: ["affine-ana", "affine-tom"] } },
+      [rows[2].id]: { c1: { value: ["affine-ana"] } },
+    },
+    views: [{ id: "v", name: "Table", mode: "table", columns: [] }],
+  });
+  const doc = {
+    type: "page",
+    meta: { id: "D", title, createDate: 1, tags: [] },
+    blocks: block("affine:page", [block("affine:note", [database])], { title: text(title) }),
+  };
+  return zip({ [`${title}-D.snapshot.json`]: JSON.stringify(doc) });
 }
 
 /** A screenshot with the pointer left where it is (a toolbar that shows on hover stays). */

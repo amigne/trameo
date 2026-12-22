@@ -4947,6 +4947,109 @@
         }
       }
     },
+    "/api/v1/imports/{import_id}/people": {
+      "post": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "Answer Import People",
+        "description": "Members chosen for the people of the source of a waiting import (#26), then the\nimport goes on. A person not answered, or answered null, is not kept.",
+        "operationId": "answerImportPeople",
+        "parameters": [
+          {
+            "name": "import_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Import Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeopleIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "unknown import, or started by another account"
+          },
+          "409": {
+            "description": "the import does not wait for answers"
+          },
+          "422": {
+            "description": "a person or a member that is not part of the import"
+          }
+        }
+      }
+    },
+    "/api/v1/imports/{import_id}/cancel": {
+      "post": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "Cancel Import",
+        "description": "Drops an import waiting for answers (#26): nothing is written.",
+        "operationId": "cancelImport",
+        "parameters": [
+          {
+            "name": "import_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Import Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "unknown import, or started by another account"
+          },
+          "409": {
+            "description": "the import does not wait for answers"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/import-sources": {
       "get": {
         "tags": [
@@ -11681,6 +11784,18 @@
             "format": "uuid",
             "title": "Workspace Id"
           },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          },
           "source": {
             "type": "string",
             "title": "Source"
@@ -11694,9 +11809,11 @@
             "enum": [
               "pending",
               "running",
+              "waiting",
               "done",
               "failed",
-              "interrupted"
+              "interrupted",
+              "cancelled"
             ],
             "title": "Status"
           },
@@ -11778,6 +11895,7 @@
         "required": [
           "id",
           "workspace_id",
+          "user_id",
           "source",
           "archive_name",
           "status",
@@ -14829,6 +14947,23 @@
         ],
         "title": "PdfSettingsOut"
       },
+      "PeopleIn": {
+        "properties": {
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/PersonAnswer"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "People"
+          }
+        },
+        "type": "object",
+        "required": [
+          "people"
+        ],
+        "title": "PeopleIn"
+      },
       "Person": {
         "properties": {
           "name": {
@@ -14846,6 +14981,34 @@
           "email"
         ],
         "title": "Person"
+      },
+      "PersonAnswer": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Key"
+          },
+          "member_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Member Id",
+            "description": "The member chosen; null: not kept."
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "member_id"
+        ],
+        "title": "PersonAnswer"
       },
       "PreferencesIn": {
         "properties": {

@@ -237,6 +237,8 @@ jobs:
           node scripts/e2e/image-icons.mjs
       - name: Gallery of covers in Chromium, Firefox and WebKit (#29)
         run: node scripts/e2e/cover-gallery.mjs
+      - name: People of an import mapped by hand in Chromium, Firefox and WebKit (#26)
+        run: node scripts/e2e/import-people.mjs
       - name: Narrow table columns keep their labels inside (#436)
         run: node scripts/e2e/narrow-columns.mjs
       - name: Title focus after a creation from the sidebar (#434)

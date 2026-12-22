@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field, SecretStr
 
 from trameo.api.bootstrap import Services, create_workspace
 from trameo.api.errors import ApiError
+from trameo.api.importer import NotWaiting
 from trameo.api.security import CurrentUser, ServicesDep
 from trameo.api.storage import ensure_free_space, ensure_quota, import_slots
 from trameo.api.trameo_import import check_archive
@@ -42,9 +43,12 @@ SourceId = Literal["markdown", "obsidian", "notion", "joplin", "affine"]
 class ImportOut(BaseModel):
     id: UUID
     workspace_id: UUID
+    user_id: UUID | None
+    """The account that started it."""
     source: str
     archive_name: str
-    status: Literal["pending", "running", "done", "failed", "interrupted"]
+    status: Literal["pending", "running", "waiting", "done", "failed", "interrupted", "cancelled"]
+    """`waiting`: the people of the source are to be mapped (`report.people`, #26)."""
     phase: str
     done: int
     total: int
@@ -62,6 +66,7 @@ class ImportOut(BaseModel):
         return cls(
             id=job.id,
             workspace_id=job.workspace_id,
+            user_id=job.user_id,
             source=job.source,
             archive_name=job.archive_name,
             status=job.status,  # type: ignore[arg-type]
@@ -264,6 +269,86 @@ async def get_import(import_id: UUID, services: ServicesDep, user: CurrentUser) 
         raise missing
     await require(services, user, job.workspace_id, "read", missing=missing)
     return ImportOut.of(job)
+
+
+class PersonAnswer(BaseModel):
+    key: str = Field(max_length=500)
+    member_id: UUID | None = Field(description="The member chosen; null: not kept.")
+
+
+class PeopleIn(BaseModel):
+    people: list[PersonAnswer] = Field(max_length=1000)
+
+
+async def _waiting_import(services: Services, user: SessionUser, import_id: UUID) -> ImportInfo:
+    """An import waiting for answers, to the account that started it (write right kept)."""
+    missing = ApiError(status.HTTP_404_NOT_FOUND, "import_not_found", "Unknown import")
+    job = await services.imports.get(import_id)
+    if job is None:
+        raise missing
+    await require(services, user, job.workspace_id, "write", missing=missing)
+    if job.user_id != user.user.id:
+        raise missing
+    if job.status != "waiting" or services.importer.questions(job.id) is None:
+        raise ApiError(
+            status.HTTP_409_CONFLICT, "import_not_waiting", "This import does not wait for answers"
+        )
+    return job
+
+
+@router.post(
+    "/imports/{import_id}/people",
+    operation_id="answerImportPeople",
+    responses={
+        404: {"description": "unknown import, or started by another account"},
+        409: {"description": "the import does not wait for answers"},
+        422: {"description": "a person or a member that is not part of the import"},
+    },
+)
+async def answer_import_people(
+    import_id: UUID, body: PeopleIn, services: ServicesDep, user: CurrentUser
+) -> ImportOut:
+    """Members chosen for the people of the source of a waiting import (#26), then the
+    import goes on. A person not answered, or answered null, is not kept."""
+    job = await _waiting_import(services, user, import_id)
+    keys = {q.key for q in services.importer.questions(job.id) or []}
+    members = {m.user_id for m in await services.access.members(job.workspace_id)}
+    answers: dict[str, UUID | None] = {}
+    for answer in body.people:
+        if answer.key not in keys:
+            raise ApiError(422, "import_person_unknown", "This person is not part of the import")
+        if answer.member_id is not None and answer.member_id not in members:
+            raise ApiError(422, "member_unknown", "This account is not a member of the workspace")
+        answers[answer.key] = answer.member_id
+    try:
+        await services.importer.answer(job.id, answers)
+    except NotWaiting:
+        raise ApiError(
+            status.HTTP_409_CONFLICT, "import_not_waiting", "This import does not wait for answers"
+        ) from None
+    found = await services.imports.get(job.id)
+    return ImportOut.of(found or job)
+
+
+@router.post(
+    "/imports/{import_id}/cancel",
+    operation_id="cancelImport",
+    responses={
+        404: {"description": "unknown import, or started by another account"},
+        409: {"description": "the import does not wait for answers"},
+    },
+)
+async def cancel_import(import_id: UUID, services: ServicesDep, user: CurrentUser) -> ImportOut:
+    """Drops an import waiting for answers (#26): nothing is written."""
+    job = await _waiting_import(services, user, import_id)
+    try:
+        await services.importer.cancel(job.id)
+    except NotWaiting:
+        raise ApiError(
+            status.HTTP_409_CONFLICT, "import_not_waiting", "This import does not wait for answers"
+        ) from None
+    found = await services.imports.get(job.id)
+    return ImportOut.of(found or job)
 
 
 @router.get("/workspaces/{workspace_id}/imports", operation_id="listImports")
