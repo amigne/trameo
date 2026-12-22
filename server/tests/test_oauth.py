@@ -264,6 +264,74 @@ async def test_the_whole_flow(client: httpx.AsyncClient, admin: Account, alice: 
     assert [t for t in mine if t["application"]] == []
 
 
+async def _grant(client: httpx.AsyncClient, user: Account, client_id: str, **answer: Any) -> Any:
+    verifier, query = await _consent(client, user, client_id, **answer)
+    [code] = query["code"]
+    response = await _token(
+        client,
+        grant_type="authorization_code",
+        code=code,
+        client_id=client_id,
+        redirect_uri=REDIRECT,
+        code_verifier=verifier,
+    )
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+async def test_a_new_consent_replaces_the_previous_grant(
+    client: httpx.AsyncClient, admin: Account, alice: Account
+) -> None:
+    """A second consent of the same application replaces the first grant (#675)."""
+    await _policy(client, admin, "open")
+    client_id = (await _register(client)).json()["client_id"]
+    first = await _grant(
+        client, alice, client_id, access="read", workspace_ids=[alice.workspace_id]
+    )
+    second = await _grant(
+        client, alice, client_id, access="read", workspace_ids=[alice.workspace_id]
+    )
+
+    mine = (await client.get("/api/v1/me/tokens", headers=alice.headers)).json()
+    assert len([t for t in mine if t["application"]]) == 1
+    # The first grant is gone: its access token no longer works, the second one does.
+    assert (await _mcp(client, first["access_token"])).status_code == 401
+    assert (await _mcp(client, second["access_token"])).status_code == 200
+
+
+async def test_expired_grants_do_not_count(
+    client: httpx.AsyncClient, admin: Account, alice: Account, database_url: str
+) -> None:
+    """A grant whose refresh token has expired is removed and no longer counts toward the
+    account's token limit (#675)."""
+    from sqlalchemy import text
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    await _policy(client, admin, "open")
+    client_id = (await _register(client)).json()["client_id"]
+    await _grant(client, alice, client_id, access="read", workspace_ids=[alice.workspace_id])
+
+    engine = create_async_engine(database_url)
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(
+                    "UPDATE api_tokens SET refresh_expires_at = now() - interval '1 day' "
+                    "WHERE oauth_client_id IS NOT NULL"
+                )
+            )
+    finally:
+        await engine.dispose()
+
+    # Any token creation for the account purges the dead grant beforehand.
+    created = await client.post(
+        "/api/v1/me/tokens", headers=alice.headers, json={"name": "Personal", "access": "read"}
+    )
+    assert created.status_code == 201, created.text
+    mine = (await client.get("/api/v1/me/tokens", headers=alice.headers)).json()
+    assert [t for t in mine if t["application"]] == []
+
+
 async def test_refusal_and_revocation(
     client: httpx.AsyncClient, admin: Account, alice: Account
 ) -> None:
