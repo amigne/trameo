@@ -260,6 +260,14 @@ async def send_device_run(
             "This button cannot be used.",
             {"reason": button.reason or ""},
         )
+    if button.definition is None:
+        # Its automation never runs on a device: no run comes from one (#730).
+        raise ApiError(
+            status.HTTP_403_FORBIDDEN,
+            "button_refused",
+            "This button cannot be used.",
+            {"reason": "online_only"},
+        )
     if len(json.dumps(body.variables)) > MAX_DEVICE_STATE or len(json.dumps(body.log)) > (
         MAX_DEVICE_STATE
     ):

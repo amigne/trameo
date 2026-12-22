@@ -861,14 +861,14 @@ class AutomationService:
                 .returning(*AutomationRun.__table__.c)
             )
 
-        row, state, reason = await self._guarded_insert(automation, state, reason, now, run_row)
+        row, state, reason = await self._guarded_insert(
+            automation, state, reason, now, run_row, device=True
+        )
         if row is None:
             return await self.get_run(run_id), False
         run = _run(row)
-        if state == "failed":
-            await self._failed(automation, run)
-        elif state == "succeeded":
-            await self._succeeded(automation)
+        # A run the device says it finished is its word only: it neither suspends the
+        # automation nor clears its failures (#730).
         if state == "queued" and self.wake is not None:
             self.wake()
         return run, True
@@ -880,14 +880,17 @@ class AutomationService:
         reason: str | None,
         now: datetime,
         statement: Callable[[str, str | None], Any],
+        *,
+        device: bool = False,
     ) -> tuple[Any, str, str | None]:
         """Inserts a run (`statement` for its state and reason), refused when its workspace
         is held or the automation over its rate; the row (None when it existed already),
-        the state and the reason."""
+        the state and the reason. A run a `device` finished counts toward the rate too
+        (#730)."""
         async with self._engine.begin() as conn:
             if state == "queued" and await self._held(conn, automation.workspace_id):
                 state, reason = "refused", "held"
-            if state == "queued":
+            if state == "queued" or (device and state in ("failed", "succeeded")):
                 reason = await self._over_rate(conn, automation.id, now)
                 if reason is not None:
                     state = "refused"
@@ -962,14 +965,22 @@ class AutomationService:
         self, conn: AsyncConnection, automation_id: UUID, now: datetime
     ) -> str | None:
         counted = AutomationRun.state != "refused"
+        # A run reported by a device carries the time it started there, maybe long ago: it
+        # counts from when it reached the server (queued or finished then, #731).
+        seen = func.greatest(
+            AutomationRun.created_at,
+            func.coalesce(
+                AutomationRun.finished_at, AutomationRun.due_at, AutomationRun.created_at
+            ),
+        )
         minute, day = (
             await conn.execute(
                 select(
-                    func.count().filter(AutomationRun.created_at > now - timedelta(minutes=1)),
+                    func.count().filter(seen > now - timedelta(minutes=1)),
                     func.count(),
                 ).where(
                     AutomationRun.automation_id == automation_id,
-                    AutomationRun.created_at > now - timedelta(days=1),
+                    seen > now - timedelta(days=1),
                     counted,
                 )
             )
