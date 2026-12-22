@@ -159,6 +159,15 @@ class TokenService:
         async with self._engine.begin() as conn:
             # One account at a time: two creations cannot both pass the limit.
             await conn.execute(select(User.id).where(User.id == user_id).with_for_update())
+            # Grants of applications whose refresh token has expired are dead; remove them so
+            # they no longer count toward the account's limit (#675).
+            await conn.execute(
+                delete(ApiToken).where(
+                    ApiToken.user_id == user_id,
+                    ApiToken.oauth_client_id.is_not(None),
+                    ApiToken.refresh_expires_at <= datetime.now(UTC),
+                )
+            )
             held = (
                 await conn.execute(
                     select(func.count()).select_from(ApiToken).where(ApiToken.user_id == user_id)

@@ -240,12 +240,16 @@ async def token(request: Request) -> Response:
     try:
         match form.get("grant_type"):
             case "authorization_code":
-                grant = await services.oauth.exchange(
+                grant, replaced_grants = await services.oauth.exchange(
                     client,
                     form.get("code", ""),
                     redirect_uri=form.get("redirect_uri", ""),
                     verifier=form.get("code_verifier", ""),
                 )
+                # A new consent replaces a previous grant of the same application (#675);
+                # its sync connections, if any, close with it.
+                for digest in replaced_grants:
+                    services.revoke_session(digest)
             case "refresh_token":
                 grant, replaced = await services.oauth.refresh(
                     client, form.get("refresh_token", "")

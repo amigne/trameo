@@ -284,6 +284,14 @@ class OAuthService:
                 )
             )
             await conn.execute(delete(OAuthCode).where(OAuthCode.expires_at < now))
+            # Grants whose refresh token has expired are dead; forget them (#675). Kept after
+            # the sweep above, so a client still counts as used while its grant lingers.
+            await conn.execute(
+                delete(ApiToken).where(
+                    ApiToken.oauth_client_id.is_not(None),
+                    ApiToken.refresh_expires_at < now,
+                )
+            )
             await conn.execute(select(func.pg_advisory_xact_lock(0x0A07)))
             count = (await conn.execute(select(func.count()).select_from(OAuthClient))).scalar_one()
             if count >= MAX_CLIENTS:
@@ -380,8 +388,10 @@ class OAuthService:
 
     async def exchange(
         self, client: ClientInfo, code: str, *, redirect_uri: str, verifier: str
-    ) -> Grant:
-        """The token for an authorization code, used once."""
+    ) -> tuple[Grant, list[bytes]]:
+        """The token for an authorization code, used once; and the digests of the grants it
+        replaces, so their sessions close. A new consent of the same application for the
+        person replaces the previous grant (#675)."""
         now = datetime.now(UTC)
         async with self._engine.begin() as conn:
             row = (
@@ -399,6 +409,18 @@ class OAuthService:
             or not _pkce_ok(verifier, row.code_challenge)
         ):
             raise InvalidGrant("Invalid, expired or used authorization code")
+        async with self._engine.begin() as conn:
+            replaced = (
+                await conn.execute(
+                    delete(ApiToken)
+                    .where(
+                        ApiToken.user_id == row.user_id,
+                        ApiToken.oauth_client_id == client.id,
+                    )
+                    .returning(ApiToken.token_hash)
+                )
+            ).scalars()
+            digests = [bytes(d) for d in replaced]
         refresh = REFRESH_PREFIX + secrets.token_urlsafe(32)
         try:
             secret, token = await self._tokens.create(
@@ -411,7 +433,7 @@ class OAuthService:
             )
         except IdentityError as exc:
             raise InvalidGrant(str(exc)) from exc
-        return Grant(secret, refresh, token)
+        return Grant(secret, refresh, token), digests
 
     async def refresh(self, client: ClientInfo, refresh_token: str) -> tuple[Grant, bytes]:
         """A new token and refresh token for a refresh token, which is used up; and the
