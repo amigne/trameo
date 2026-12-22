@@ -6,6 +6,7 @@ import hashlib
 import secrets
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
+from uuid import UUID
 
 import httpx
 import pytest
@@ -378,6 +379,45 @@ async def test_registration_evicts_an_unused_client(
     # The count did not grow: an unused registration was evicted to make room.
     assert len(after) == at_cap
     assert extra.json()["client_id"] in [c["id"] for c in after]
+
+
+async def test_closing_oauth_refuses_tokens_and_removes_grants(
+    client: httpx.AsyncClient, admin: Account, alice: Account
+) -> None:
+    """Turning OAuth off removes the grants of applications and refuses their tokens at
+    once, instead of leaving them live until they expire (#687)."""
+    await _policy(client, admin, "open")
+    client_id = (await _register(client)).json()["client_id"]
+    token = (
+        await _grant(client, alice, client_id, access="read", workspace_ids=[alice.workspace_id])
+    )["access_token"]
+    assert (await _mcp(client, token)).status_code == 200
+
+    await _policy(client, admin, "off")
+    assert (await _mcp(client, token)).status_code == 401
+    mine = (await client.get("/api/v1/me/tokens", headers=alice.headers)).json()
+    assert [t for t in mine if t["application"]] == []
+
+
+async def test_a_disallowed_connector_token_is_refused_before_it_expires(
+    client: httpx.AsyncClient, admin: Account, alice: Account
+) -> None:
+    """Even when its grant has not been swept, a token of an application no longer allowed
+    is refused at request time (#687)."""
+    await _policy(client, admin, "open")
+    client_id = (await _register(client)).json()["client_id"]
+    token = (
+        await _grant(client, alice, client_id, access="read", workspace_ids=[alice.workspace_id])
+    )["access_token"]
+
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    await services.instance.set_oauth("off", (), UUID(admin.user_id))
+
+    assert (await _mcp(client, token)).status_code == 401
+    # The grant itself was not removed (the admin endpoint was bypassed), yet the token is
+    # refused, so an access token does not outlive the application being closed.
+    mine = (await client.get("/api/v1/me/tokens", headers=alice.headers)).json()
+    assert any(t["application"] for t in mine)
 
 
 async def test_refusal_and_revocation(

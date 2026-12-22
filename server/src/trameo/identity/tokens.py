@@ -284,5 +284,6 @@ class TokenService:
             access=row.access,
             workspaces=frozenset(ids) if ids is not None else None,
             connector=row.oauth_client_id is not None,
+            oauth_client_id=row.oauth_client_id,
         )
         return SessionUser(user, digest, scope)

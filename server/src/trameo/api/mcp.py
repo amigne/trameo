@@ -32,7 +32,7 @@ from fastapi.responses import JSONResponse
 
 from trameo import __version__
 from trameo.api.bootstrap import Services
-from trameo.api.oauth import challenge_header, public_base
+from trameo.api.oauth import challenge_header, client_allowed, public_base
 from trameo.api.security import bearer_token, services_of
 from trameo.core.token_scope import reading_for_model
 
@@ -918,6 +918,12 @@ async def mcp(request: Request) -> Response:
     user = await services.tokens.resolve(token, host)
     if user is None or user.token is None:
         return await _unauthorized(request, "Invalid, expired or revoked token")
+    # An application no longer allowed (OAuth turned off, or its host no longer on the
+    # list) is refused at once, before its access token expires (#687).
+    if user.token.oauth_client_id is not None:
+        app = await services.oauth.client(user.token.oauth_client_id)
+        if app is None or not client_allowed(await services.instance.get(), app):
+            return await _unauthorized(request, "This application is no longer allowed")
     tools = tuple(t for t in TOOLS if not (t.writes and user.token.read_only))
     prompts = tuple(p for p in PROMPTS if not (p.writes and user.token.read_only))
 
