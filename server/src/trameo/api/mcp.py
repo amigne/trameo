@@ -31,6 +31,7 @@ from fastapi import APIRouter, Request, Response, status
 from fastapi.responses import JSONResponse
 
 from trameo import __version__
+from trameo.api.bootstrap import Services
 from trameo.api.oauth import challenge_header, public_base
 from trameo.api.security import bearer_token, services_of
 
@@ -493,6 +494,97 @@ RESOURCE_TEMPLATES = (
 )
 
 
+# --- What a model may read (#112, #671) --------------------------------------------------
+
+# Told to the API by the MCP server: what it sends back goes to a model, so what pages show
+# from pages a model may not read is left out (#670). Sent by anyone else, it only narrows.
+READER_HEADER = "X-Trameo-Reader"
+_PATH_ID = re.compile(r"/api/v1/(pages|databases|workspaces)/([0-9a-fA-F-]{36})(?:/|$)")
+# Answers listing pages, filtered to the pages a model may read.
+_LISTS = re.compile(r"/api/v1/workspaces/[0-9a-fA-F-]{36}/(pages|templates)")
+
+
+class ModelGuard:
+    """An MCP client is an outside model: it reads only the pages whose AI access is
+    "All models" (#112), and nothing of a workspace where AI is turned off (#671). The
+    calls it makes through the API are checked here, and lists of pages filtered."""
+
+    def __init__(self, services: Services) -> None:
+        self._services = services
+        self._off: dict[uuid.UUID, bool] = {}
+        self._allowed: dict[uuid.UUID, set[uuid.UUID]] = {}
+
+    async def workspace_off(self, workspace: uuid.UUID) -> bool:
+        if workspace not in self._off:
+            self._off[workspace] = await self._services.ai.workspace_disabled(workspace)
+        return self._off[workspace]
+
+    async def allowed(self, workspace: uuid.UUID) -> set[uuid.UUID]:
+        if workspace not in self._allowed:
+            pages = await self._services.documents.list_pages(workspace)
+            self._allowed[workspace] = {p.id for p in pages if p.ai_access == "all"}
+        return self._allowed[workspace]
+
+    async def _page_refused(self, page_id: uuid.UUID) -> str | None:
+        page = await self._services.documents.get_page(page_id)
+        if page is None:
+            return None  # the API answers: unknown, or not readable
+        if await self.workspace_off(page.workspace_id):
+            return "AI is turned off in this workspace"
+        if page.ai_access != "all":
+            return "AI may not read this page: its AI access is restricted"
+        return None
+
+    async def refusal(self, path: str, body: Any, params: dict[str, Any] | None) -> str | None:
+        """Why the call may not be made for a model, or None."""
+        ids: list[tuple[str, str]] = []
+        if found := _PATH_ID.match(path):
+            ids.append((found[1], found[2]))
+        if params and "workspace_id" in params:
+            ids.append(("workspaces", str(params["workspace_id"])))
+        if isinstance(body, dict):
+            ids.extend(
+                ("pages", str(value))
+                for key, value in body.items()
+                if key.endswith("_id") and isinstance(value, str)
+            )
+        for kind, raw in ids:
+            try:
+                item = uuid.UUID(raw)
+            except ValueError:
+                continue  # the API refuses it
+            if kind == "workspaces":
+                if await self.workspace_off(item):
+                    return "AI is turned off in this workspace"
+            elif reason := await self._page_refused(item):
+                return reason
+        return None
+
+    async def filtered(self, method: str, path: str, response: httpx.Response) -> httpx.Response:
+        """The answer, with the pages and workspaces a model may not read left out."""
+        if method != "GET" or response.status_code >= 400:
+            return response
+        data: Any = None
+        if path == "/api/v1/workspaces":
+            spaces = response.json()
+            data = [s for s in spaces if not await self.workspace_off(uuid.UUID(str(s["id"])))]
+        elif _LISTS.fullmatch(path):
+            workspace = uuid.UUID(path.split("/")[4])
+            allowed = await self.allowed(workspace)
+            data = [p for p in response.json() if uuid.UUID(str(p["id"])) in allowed]
+        elif path in ("/api/v1/search", "/api/v1/search/semantic"):
+            data = response.json()
+            kept = []
+            for hit in data.get("hits", []):
+                allowed = await self.allowed(uuid.UUID(str(hit["workspace_id"])))
+                if uuid.UUID(str(hit["id"])) in allowed:
+                    kept.append(hit)
+            data["hits"] = kept
+        else:
+            return response
+        return httpx.Response(response.status_code, json=data, request=response.request)
+
+
 class ResourceMissing(Exception):
     """An unknown resource, or one the token cannot read."""
 
@@ -826,14 +918,21 @@ async def mcp(request: Request) -> Response:
     if not isinstance(message, dict):
         return JSONResponse(_error(None, -32600, "One message per request"), status_code=400)
 
-    headers = {"Authorization": f"Bearer {token}"}
+    headers = {"Authorization": f"Bearer {token}", READER_HEADER: "model"}
     transport = httpx.ASGITransport(app=request.app, client=(host or "127.0.0.1", 0))
+    guard = ModelGuard(services)
     async with httpx.AsyncClient(transport=transport, base_url="http://trameo") as client:
 
         async def api(
             method: str, path: str, body: Any = None, params: dict[str, Any] | None = None
         ) -> httpx.Response:
-            return await client.request(method, path, headers=headers, json=body, params=params)
+            if reason := await guard.refusal(path, body, params):
+                return httpx.Response(
+                    status.HTTP_403_FORBIDDEN,
+                    json={"code": "ai_access_restricted", "detail": reason},
+                )
+            response = await client.request(method, path, headers=headers, json=body, params=params)
+            return await guard.filtered(method, path, response)
 
         answer = await _handle(message, tools, api, prompts)
     if answer is None:

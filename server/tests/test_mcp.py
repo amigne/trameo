@@ -390,3 +390,65 @@ async def test_prompts(client: httpx.AsyncClient, alice: Account) -> None:
         "prompts/get", {"name": "document_project", "arguments": {"project": "x"}}
     )
     assert refused["error"]["code"] == -32602
+
+
+async def test_ai_access_and_the_workspace_switch(
+    client: httpx.AsyncClient, alice: Account
+) -> None:
+    """An MCP client is an outside model (#671): it reads only "All models" pages (#112),
+    and nothing of a workspace where AI is turned off."""
+    from uuid import UUID
+
+    from tests.test_ai_access import _restrict
+
+    workspace = alice.workspace_id
+    ids = {}
+    for title in ("Open budget", "Secret budget"):
+        created = await client.post(
+            f"/api/v1/workspaces/{workspace}/pages",
+            headers=alice.headers,
+            json={"title": title, "markdown": f"{title}: 42 francs."},
+        )
+        assert created.status_code == 201, created.text
+        ids[title] = created.json()["id"]
+    await _restrict(client, workspace, UUID(ids["Secret budget"]), "local")
+    mcp = Mcp(client, await _token(client, alice, "write"))
+
+    text, _ = await mcp.call("list_pages", workspace_id=workspace)
+    listed = [p["id"] for p in json.loads(text)]
+    assert ids["Open budget"] in listed
+    assert ids["Secret budget"] not in listed
+    text, failed = await mcp.call("read_page", page_id=ids["Open budget"])
+    assert not failed
+    assert "42 francs" in text
+    text, failed = await mcp.call("read_page", page_id=ids["Secret budget"])
+    assert failed
+    assert text.startswith("403")
+    assert "42 francs" not in text
+    text, _ = await mcp.call("search", workspace_id=workspace, query="budget")
+    assert ids["Secret budget"] not in text
+    missing = await mcp.send("resources/read", {"uri": f"trameo://page/{ids['Secret budget']}"})
+    assert missing["error"]["code"] == -32002
+    resources = (await mcp.send("resources/list"))["result"]["resources"]
+    assert ids["Secret budget"] not in json.dumps(resources)
+    text, failed = await mcp.call(
+        "create_page", workspace_id=workspace, title="Under", parent_id=ids["Secret budget"]
+    )
+    assert failed
+    assert text.startswith("403")
+
+    # The workspace's AI switch: nothing is read nor written there.
+    off = await client.put(
+        f"/api/v1/ai/workspaces/{workspace}/settings",
+        headers=alice.headers,
+        json={"disabled": True},
+    )
+    assert off.status_code == 200, off.text
+    text, _ = await mcp.call("list_workspaces")
+    assert workspace not in text
+    text, failed = await mcp.call("read_page", page_id=ids["Open budget"])
+    assert failed
+    assert "turned off" in text
+    text, failed = await mcp.call("list_pages", workspace_id=workspace)
+    assert failed
+    assert "turned off" in text

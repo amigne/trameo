@@ -103,6 +103,8 @@ Les autres outils prennent la même adresse et le même en-tête dans leurs rég
 
 L'outil agit avec vos droits, dans les espaces que le jeton atteint ; ses modifications apparaissent dans l'historique des pages comme les vôtres.
 
+L'outil est un modèle d'IA : il ne lit que les pages que **Tous les modèles** peuvent lire, et rien d'un espace où l'IA est désactivée (voir [Tenir des dossiers et des pages à l'écart de l'IA](ai-assistant.md#tenir-des-dossiers-et-des-pages-à-lécart-de-lia)).
+
 ### Ajouter Trameo comme connecteur
 
 Les assistants qui ajoutent un connecteur par son adresse (Claude, ChatGPT…) n'ont pas besoin de jeton : une fois que l'administrateur a autorisé les [applications connectées](administration.md#applications-connectées), ajoutez un connecteur personnalisé avec l'adresse `https://<votre serveur>/api/mcp`. L'assistant ouvre Trameo : connectez-vous si besoin, choisissez l'accès et les espaces, puis cliquez sur **Autoriser**.

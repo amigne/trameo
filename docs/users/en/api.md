@@ -103,6 +103,8 @@ Other tools take the same address and header in their settings, often in this fo
 
 The tool acts with your rights, in the workspaces the token reaches; its changes show in the page history as yours.
 
+The tool is an AI model: it reads only the pages that **All models** may read, and nothing of a workspace where AI is turned off (see [Keeping folders and pages away from AI](ai-assistant.md#keeping-folders-and-pages-away-from-ai)).
+
 ### Adding Trameo as a connector
 
 Assistants that take a connector by its address (Claude, ChatGPT…) need no token: once the administrator has allowed [connected applications](administration.md#connected-applications), add a custom connector with the address `https://<your server>/api/mcp`. The assistant opens Trameo: sign in if needed, then choose the access and the workspaces, and click **Allow**.
