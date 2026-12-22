@@ -41,6 +41,7 @@ import {
   ArrowDownUp,
   ArrowUp,
   CalendarDays,
+  ChartColumn,
   Columns3,
   Copy,
   Filter,
@@ -68,6 +69,7 @@ const VIEW_ICON: Record<ViewType, ComponentType<{ className?: string }>> = {
   gallery: GalleryVerticalEnd,
   calendar: CalendarDays,
   record: IdCard,
+  chart: ChartColumn,
 };
 
 const VIEW_LABEL: Record<ViewType, string> = {
@@ -85,6 +87,9 @@ const VIEW_LABEL: Record<ViewType, string> = {
   },
   get calendar() {
     return t("Calendar");
+  },
+  get chart() {
+    return t("Chart");
   },
   get record() {
     return t("Record");

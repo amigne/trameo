@@ -2753,6 +2753,21 @@ async function tutorialScene(lang, t, data, out, page) {
     await shot(name);
   }
 
+  // Databases: a chart of the rows (#103), grouped by the first column that groups.
+  await page.getByRole("button", { name: t("Add a view") }).click();
+  await page.getByRole("menuitem", { name: t("Chart") }).click();
+  const chart = page.locator("figure").filter({ has: page.locator("svg rect, svg path") });
+  await chart.first().waitFor();
+  // The sum of the costs, set in the settings of the chart.
+  await page.getByLabel(t("Measure"), { exact: true }).selectOption("sum");
+  await page.getByLabel(t("Of"), { exact: true }).waitFor();
+  await settle(page);
+  const charted = await chart.first().locator("table tbody tr").count();
+  if (charted === 0) throw new Error("the chart shows no group");
+  await page.mouse.move(5, 5);
+  await page.evaluate(() => document.activeElement?.blur());
+  await shot("database-chart");
+
   // Databases: the row templates, next to New row (in the table).
   await page.getByText(t("Table"), { exact: true }).first().click();
   await page.getByRole("button", { name: t("Row templates") }).click();
@@ -3304,6 +3319,29 @@ async function tutorialScene(lang, t, data, out, page) {
   await page.locator(".ProseMirror td").first().click();
   await settle(page);
   await saveShotStill(page, out, lang, "block-table");
+
+  // A Chart block (#103) in a dashboard page: the database chosen, a chart of its own.
+  const dashboard = await ok(
+    await data.api.post(`/api/v1/workspaces/${data.workspace.id}/pages`, {
+      data: { title: fr ? "Tableau de bord" : "Dashboard", markdown: "" },
+    }),
+    "dashboard",
+  );
+  await openPage(dashboard.id);
+  await page.locator(".ProseMirror").first().click();
+  await page.keyboard.type("/chart");
+  await settle(page);
+  await page.keyboard.press("Enter");
+  await page.getByLabel(t("Search a database")).fill(content.database);
+  await page
+    .getByRole("list", { name: t("Databases of the workspace") })
+    .getByText(content.database, { exact: true })
+    .click();
+  await page
+    .locator(".ProseMirror figure")
+    .filter({ has: page.locator("svg rect, svg path") })
+    .first()
+    .waitFor();
 }
 
 /** A screenshot with the pointer left where it is (a toolbar that shows on hover stays). */
