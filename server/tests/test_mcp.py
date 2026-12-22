@@ -3,9 +3,11 @@ a page; a read-only token never writes; a read-write token creates a page."""
 
 import json
 from typing import Any
+from uuid import uuid4
 
 import httpx
 import pytest
+from pycrdt import Map
 
 from tests.conftest import Account, MakeAccount
 
@@ -482,3 +484,70 @@ async def test_database_relations_and_rollups_follow_ai_access(
     assert "Museum" not in text
     assert "Walk" not in text
     assert ",28" not in text
+
+
+async def test_rows_written_and_row_templates_follow_ai_access(
+    client: httpx.AsyncClient, alice: Account
+) -> None:
+    """A row added for a model never links to a row it may not read, and its answer leaves
+    such rows out (#705); a row template computes its rollups on the rows a model may
+    read (#706)."""
+    from pycrdt import Doc, XmlFragment
+
+    from tests.test_ai_access import _restrict
+    from tests.test_rollups import World
+    from trameo.blocks import write_fragment
+    from trameo.documents.tree import CONTENT, PAGES, NewItem, add_items
+
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    world = World()
+    world.rollup("Total", world.plan, world.of_a("Cost"), "sum")
+    template = uuid4()
+    add_items(world.root, [NewItem(template, "page", "Sheet", parent_id=world.t_id)], None)
+    pages = world.root.get(PAGES, type=Map)
+    pages[str(template)]["template"] = True
+    pages[str(world.t_id)]["contentTemplate"] = str(template)
+    sheet: Doc[Any] = Doc()
+    write_fragment(
+        sheet.get(CONTENT, type=XmlFragment),
+        {
+            "type": "doc",
+            "content": [
+                {"type": "paragraph", "content": [{"type": "text", "text": "Sum {{prop:Total}}."}]}
+            ],
+        },
+    )
+    await services.hub.apply_server_update(alice.root_doc_id, world.root.get_update())
+    await services.hub.apply_server_update(str(world.a_id), world.a.get_update())
+    await services.hub.apply_server_update(str(world.t_id), world.t.get_update())
+    await services.hub.apply_server_update(str(template), sheet.get_update())
+    rome: Doc[Any] = Doc()
+    write_fragment(
+        rome.get(CONTENT, type=XmlFragment),
+        {"type": "doc", "content": [{"type": "templateContent"}]},
+    )
+    await services.hub.apply_server_update(str(world.rome), rome.get_update())
+    await services.projector.flush()
+    mcp = Mcp(client, await _token(client, alice, "write"))
+
+    text, failed = await mcp.call("read_page", page_id=str(world.rome))
+    assert not failed, text
+    assert "Sum 28." in text
+    await _restrict(client, alice.workspace_id, world.museum, "off")
+    text, failed = await mcp.call("read_page", page_id=str(world.rome))
+    assert not failed, text
+    assert "Sum 3." in text
+
+    text, failed = await mcp.call(
+        "add_row", database_id=str(world.t_id), title="Linked", values={"Plan": [str(world.museum)]}
+    )
+    assert failed
+    assert text.startswith("403")
+    text, failed = await mcp.call(
+        "add_row",
+        database_id=str(world.t_id),
+        title="Kept",
+        values={"Plan": [str(world.walk)]},
+    )
+    assert not failed, text
+    assert "Museum" not in text

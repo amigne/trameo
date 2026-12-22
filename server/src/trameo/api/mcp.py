@@ -542,12 +542,9 @@ class ModelGuard:
             ids.append((found[1], found[2]))
         if params and "workspace_id" in params:
             ids.append(("workspaces", str(params["workspace_id"])))
-        if isinstance(body, dict):
-            ids.extend(
-                ("pages", str(value))
-                for key, value in body.items()
-                if key.endswith("_id") and isinstance(value, str)
-            )
+        # Every id the body names, at any depth (relation values, #705): a page a model may
+        # not read is never written into nor linked to.
+        ids.extend(("pages", value) for value in _uuids(body))
         for kind, raw in ids:
             try:
                 item = uuid.UUID(raw)
@@ -583,6 +580,22 @@ class ModelGuard:
         else:
             return response
         return httpx.Response(response.status_code, json=data, request=response.request)
+
+
+_ID_TEXT = re.compile(r"[0-9a-fA-F]{8}-?(?:[0-9a-fA-F]{4}-?){3}[0-9a-fA-F]{12}")
+
+
+def _uuids(value: Any, depth: int = 0) -> list[str]:
+    """The strings of `value` (a request body) that read as ids."""
+    if depth > 8:
+        return []
+    if isinstance(value, str):
+        return [value.strip()] if _ID_TEXT.fullmatch(value.strip()) else []
+    if isinstance(value, dict):
+        return [i for v in value.values() for i in _uuids(v, depth + 1)]
+    if isinstance(value, list):
+        return [i for v in value for i in _uuids(v, depth + 1)]
+    return []
 
 
 class ResourceMissing(Exception):
