@@ -120,7 +120,7 @@ export function CoverGallery({
   const found = (images.data?.pages ?? []).flat();
 
   return (
-    <div className="flex max-h-[min(28rem,70vh)] flex-col gap-3 overflow-y-auto p-1">
+    <div className="flex max-h-[min(28rem,70vh)] min-h-0 flex-col gap-3 overflow-y-auto p-1">
       <Section title={t("Colors and gradients")}>
         <div className="grid grid-cols-5 gap-1.5">
           {shipped

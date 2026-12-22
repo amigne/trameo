@@ -62,7 +62,8 @@ function CoverChooser({
     { id: "upload", label: t("Upload") },
   ] as const;
   return (
-    <div className="flex w-96 max-w-[calc(100vw-2rem)] flex-col gap-2">
+    // The room left in the window, under or above the cover: the gallery scrolls within it.
+    <div className="flex max-h-[calc(var(--radix-popover-content-available-height,100vh)-1.25rem)] w-96 max-w-[calc(100vw-2rem)] flex-col gap-2">
       <div
         role="tablist"
         aria-label={t("Page cover")}
