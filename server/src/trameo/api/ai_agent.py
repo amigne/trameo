@@ -136,10 +136,7 @@ class AiAgent:
         pages = await _context_pages(self.services, source)
         # Its subpages that the model may not read (#112) are left out.
         readable = [
-            p
-            for p in pages
-            if ai_context.allowed(p, local)
-            and await self._readable(context, p.id)
+            p for p in pages if ai_context.allowed(p, local) and await self._readable(context, p.id)
         ]
         if source is None or not readable:
             return fit_pages([], context_tokens)
