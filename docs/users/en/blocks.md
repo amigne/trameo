@@ -132,6 +132,23 @@ The table of contents stands in a box headed **Contents**. When the page has man
 
 Exports and printing contain the whole table of contents.
 
+## Lists of pages
+
+These blocks show a list that stays up to date as the workspace changes:
+
+- **Child pages** (`/subpages`): the pages under this page, in the order of the sidebar;
+- **Pages by tag or property** (`/tagged`): the pages with a tag, or with a value of a **Select**, **Multi-select**, **Person** or **Checkbox** property, in the order of the sidebar;
+- **Recent changes** (`/recent`): the pages changed last, the most recent first;
+- **Open tasks** (`/open-tasks`): the tasks neither checked nor cancelled, of the pages changed last first, with their due date and the page that holds them.
+
+Click a page to open it. Pages in the trash and templates are not listed.
+
+The gear of the list opens its settings: the kind of list, then **Pages under** (**This page**, or another page or folder found by its title) for child pages; **With** (**The tag**, or a property) and the **Tag** or **Value** for pages by tag or property; **Number shown** for recent changes and open tasks; and **Pages** (**The whole workspace**, or **This page and the pages under it**) for open tasks.
+
+![A list of child pages and a list of open tasks](images/block-page-lists.png)
+
+Exports, PDF and printing contain the list as it is at that moment, with links to the pages.
+
 ## Buttons
 
 A **Button** (`/button`) runs an automation when clicked. See [Buttons](automations.md#buttons).
@@ -217,5 +234,6 @@ In a row of a database, **Template content** (`/template-content`) shows the tem
 - The other places of a synced block cannot be listed offline.
 - When you hover over the block or select it, a line under it shows who changed it last and when (the full date on hover). This line does not appear in read-only pages or when printing. Editing it does not change the last edited time of the pages that show it.
 - The content of a synced block that no page has shown for 30 days (trash included) is removed. A copy brought back later, by an old version of a page for example, says that its content was removed.
+- Open tasks are shown only when the server can be reached; the other lists also work offline.
 - Images that browsers cannot show (TIFF, HEIC…) are added as files.
 - Your server may set a storage quota for the files each account adds: beyond it, a new file is refused until you remove some.

@@ -163,6 +163,18 @@ export {
   trashPage,
 } from "./ops.ts";
 export {
+  clampListLimit,
+  DEFAULT_LIST_LIMIT,
+  isPageListKind,
+  LIST_PROPERTY_TYPES,
+  listedPages,
+  MAX_LIST_LIMIT,
+  PAGE_LIST_KINDS,
+  type PageListKind,
+  type PageListSpec,
+  TAGS_FILTER,
+} from "./page-lists.ts";
+export {
   addOption,
   addPropertyToPage,
   COMPUTED_TYPES,

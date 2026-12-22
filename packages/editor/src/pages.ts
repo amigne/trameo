@@ -4,7 +4,7 @@
  * `FileHost` of attached files.
  */
 import { type Editor, Extension } from "@tiptap/core";
-import { useSyncExternalStore } from "react";
+import { type ComponentType, useSyncExternalStore } from "react";
 import { t } from "./i18n.ts";
 
 export interface PageRef {
@@ -66,6 +66,31 @@ export interface PageHost {
   open(id: string, anchor?: string | null, options?: { newTab?: boolean }): void;
   /** Headings of a page, to target an anchor. Optional (offline, page never opened). */
   headings?(id: string): Promise<readonly PageHeading[]>;
+  /**
+   * Draws a list block (#93): child pages, pages by tag or property, recent changes, open
+   * tasks, computed live. Without it, the block shows the list written into it on export.
+   */
+  readonly List?: ComponentType<PageListProps>;
+  /** The page being edited, if known (the page of a list's child pages, #93). */
+  currentPage?(): string | null;
+}
+
+/** Settings of a list block (#93), as stored in the block. */
+export interface PageListAttrs {
+  readonly list: string;
+  readonly pageId: string | null;
+  readonly property: string | null;
+  readonly value: string | null;
+  readonly limit: number;
+}
+
+export interface PageListProps {
+  readonly attrs: PageListAttrs;
+  /** The page holding the block (null: not known). */
+  readonly here: string | null;
+  readonly editable: boolean;
+  /** Changes the settings of the block (when it is editable). */
+  onChange(change: Partial<PageListAttrs>): void;
 }
 
 declare module "@tiptap/core" {

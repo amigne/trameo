@@ -288,6 +288,36 @@ def _database_view(node: Node, ctx: MarkdownContext) -> str:
     return f"[{ctx.escape(title)}]({href})"
 
 
+def _list_items(node: Node) -> list[dict[str, Any]]:
+    items = (node.get("attrs") or {}).get("items")
+    if not isinstance(items, list):
+        return []
+    return [i for i in items if isinstance(i, dict) and isinstance(i.get("id"), str)]
+
+
+def _page_list(node: Node, ctx: MarkdownContext) -> str:
+    """A list of pages or tasks (#93): the list as it was when the page was read, its items
+    linking to their pages."""
+    lines = []
+    for item in _list_items(node):
+        page_id = item["id"]
+        title = ctx.page_title(page_id) or str(item.get("title") or "") or tr("Untitled")
+        href = ctx.page_link_target(page_id, None) or page_href(page_id, None)
+        link = f"[{ctx.escape(title)}]({href})"
+        text = item.get("text")
+        if isinstance(text, str) and text:
+            due = item.get("due")
+            when = f" 📅 {due}" if isinstance(due, str) and _DATE.match(due) else ""
+            lines.append(f"- {ctx.escape(text)}{when} — {link}")
+        else:
+            lines.append(f"- {link}")
+    return "\n".join(lines)
+
+
+def _page_list_text(node: Node, _ctx: MarkdownContext) -> str:
+    return "\n".join(str(item.get("text") or item.get("title") or "") for item in _list_items(node))
+
+
 def _page_link_text(node: Node, _ctx: MarkdownContext) -> str:
     return _text_attr(node, "label") or _text_attr(node, "alias") or _text_attr(node, "title") or ""
 
@@ -524,6 +554,7 @@ core_module = BlockModule(
         BlockConverter("tab", lambda node, ctx: ctx.blocks(node.get("content"))),
         BlockConverter("tableOfContents", _toc, lambda _n, _c: ""),
         BlockConverter("databaseView", _database_view, lambda _n, _c: ""),
+        BlockConverter("pageList", _page_list, _page_list_text),
         # A button that runs an automation (#250): its label, as text.
         BlockConverter(
             "automationButton",
