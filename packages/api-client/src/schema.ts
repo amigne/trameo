@@ -3315,7 +3315,7 @@ export interface components {
             button: boolean;
             /**
              * Can Manage
-             * @description Whether the viewer may change, run, pause or delete it: false for an automation of another member when the viewer manages only their own (#211).
+             * @description Whether the viewer may change, run, pause or delete it: false for an automation of another member when the viewer manages only their own (#211); its trigger then holds only its type, and its steps are left out.
              * @default true
              */
             can_manage: boolean;

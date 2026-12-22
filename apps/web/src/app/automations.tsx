@@ -378,25 +378,27 @@ function AutomationList({
                       {t("Become its author")}
                     </MenuItem>
                   )}
-                  <MenuItem
-                    icon={Copy}
-                    onSelect={() =>
-                      act(() =>
-                        api.POST("/api/v1/workspaces/{workspace_id}/automations", {
-                          params: { path: { workspace_id: workspaceId } },
-                          body: {
-                            name: t("Copy of {{name}}", { name: automation.name }).slice(0, 200),
-                            description: automation.description,
-                            trigger: automation.trigger,
-                            steps: withoutSecrets(automation.steps as Step[]),
-                            offline_mode: automation.offline_mode as "online" | "partial",
-                          },
-                        }),
-                      )
-                    }
-                  >
-                    {t("Duplicate")}
-                  </MenuItem>
+                  {mine && (
+                    <MenuItem
+                      icon={Copy}
+                      onSelect={() =>
+                        act(() =>
+                          api.POST("/api/v1/workspaces/{workspace_id}/automations", {
+                            params: { path: { workspace_id: workspaceId } },
+                            body: {
+                              name: t("Copy of {{name}}", { name: automation.name }).slice(0, 200),
+                              description: automation.description,
+                              trigger: automation.trigger,
+                              steps: withoutSecrets(automation.steps as Step[]),
+                              offline_mode: automation.offline_mode as "online" | "partial",
+                            },
+                          }),
+                        )
+                      }
+                    >
+                      {t("Duplicate")}
+                    </MenuItem>
+                  )}
                   {mine && <MenuSeparator />}
                   {mine && (
                     <MenuItem
