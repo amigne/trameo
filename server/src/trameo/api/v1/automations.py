@@ -128,7 +128,8 @@ class AutomationOut(BaseModel):
     can_manage: bool = Field(
         default=True,
         description="Whether the viewer may change, run, pause or delete it: false for an "
-        "automation of another member when the viewer manages only their own (#211).",
+        "automation of another member when the viewer manages only their own (#211); its "
+        "trigger then holds only its type, and its steps are left out.",
     )
 
 
@@ -202,6 +203,11 @@ def _out(
     trigger, steps = without_secrets(
         services.automations.registry, automation.trigger, automation.steps
     )
+    can_manage = viewer is None or viewer[1] == "all" or viewer[0] == automation.author_id
+    if not can_manage:
+        # Another member's automation, for one who manages only their own (#211): its kind
+        # of trigger, never its settings (webhook addresses and headers, prompts…, #717).
+        trigger, steps = {"type": trigger.get("type")}, []
     return AutomationOut(
         id=automation.id,
         workspace_id=automation.workspace_id,
@@ -219,7 +225,7 @@ def _out(
         last_run=RunOut.of(last_run) if last_run is not None else None,
         has_hook=automation.has_hook,
         button=services.automations.personal(automation),
-        can_manage=viewer is None or viewer[1] == "all" or viewer[0] == automation.author_id,
+        can_manage=can_manage,
     )
 
 

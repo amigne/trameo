@@ -851,7 +851,11 @@ async def test_members_allowed_to_manage_their_automations(
         a["name"]: a["can_manage"] for a in (await client.get(url, headers=editor.headers)).json()
     }
     assert seen == {"Mine": True, "Owner's": False}
-    assert (await client.get(theirs, headers=editor.headers)).json()["can_manage"] is False
+    seen = (await client.get(theirs, headers=editor.headers)).json()
+    assert seen["can_manage"] is False
+    # Its kind of trigger, never its settings (#717).
+    assert seen["trigger"] == {"type": "core.manual"}
+    assert seen["steps"] == []
     assert (await client.get(f"{theirs}/runs", headers=editor.headers)).status_code == 200
     for method, path in (
         ("put", theirs),

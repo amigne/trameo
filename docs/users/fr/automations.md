@@ -2,7 +2,7 @@
 
 Une automatisation travaille pour vous quand quelque chose se passe dans un espace : une page est créée dans un dossier, une propriété change, ou vous la démarrez vous-même. Elle exécute alors des étapes l'une après l'autre : créer une page à partir d'un modèle, insérer du contenu, définir des propriétés, cocher des tâches, ajouter des tags, déplacer une page, envoyer une notification.
 
-Les propriétaires d'un espace voient et modifient toutes ses automatisations. Un propriétaire peut aussi permettre à un éditeur de **Gérer les automatisations** ([Espaces et partage](workspaces-and-sharing.md#membres-et-rôles)) : cet éditeur crée des automatisations, et exécute, modifie, met en pause et supprime celles dont il est l'auteur. Il voit les autres et leur journal, et peut les dupliquer, mais pas les modifier.
+Les propriétaires d'un espace voient et modifient toutes ses automatisations. Un propriétaire peut aussi permettre à un éditeur de **Gérer les automatisations** ([Espaces et partage](workspaces-and-sharing.md#membres-et-rôles)) : cet éditeur crée des automatisations, et exécute, modifie, met en pause et supprime celles dont il est l'auteur. Il voit les autres et leur journal, mais pas leurs réglages, et ne peut pas les modifier.
 
 ![Permettre à un éditeur de gérer les automatisations](images/automation-managers.png)
 
