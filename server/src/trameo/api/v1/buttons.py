@@ -171,7 +171,11 @@ async def _button(
         reason = automation.state
     manages = await rights.manages(user_id, page.workspace_id)
     definition: ButtonDefinition | None = None
-    if automation is not None and reason is None and runs_offline(services, automation):
+    if (
+        automation is not None
+        and reason is None
+        and (automation.offline_mode == "partial" or runs_offline(services, automation))
+    ):
         registry = services.automations.registry
         _, steps = without_secrets(registry, automation.trigger, automation.steps)
         definition = ButtonDefinition(
