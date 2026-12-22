@@ -33,7 +33,7 @@ url = "2.5.9"
 [target.'cfg(target_os = "android")'.dependencies]
 webpki-root-certs = "1.0.12"
 # The device token's key, in the Android Keystore (#634): the same versions as Tauri's.
-jni = "0.21.1"
+jni = "0.22.4"
 ndk-context = "0.1.1"
 
 [dev-dependencies]
