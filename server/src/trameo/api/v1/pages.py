@@ -11,7 +11,6 @@ import io
 import os
 import tempfile
 import zipfile
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import quote
@@ -57,6 +56,7 @@ from trameo.documents.properties import (
 )
 from trameo.documents.row_template import TEMPLATE_CONTENT
 from trameo.documents.rows import database_rows
+from trameo.documents.tree import tree_of
 from trameo.identity import SessionUser
 from trameo.jobs.reading import workspace_loader
 from trameo.links import LinkedPage
@@ -263,13 +263,11 @@ def database_csv(
     database_id: UUID,
     people: dict[str, str] | None = None,
     linked: LinkedColumns | None = None,
-    readable: Callable[[UUID], bool] | None = None,
 ) -> str:
     """A database as CSV (#17): "Name", then its columns in order; one line per row in
     the order of the database, trash excluded. Option names, dates as ISO `start/end`.
-    `linked`: its reverse relations (#416) and rollups (#417), left out when not given.
-    `readable`: the rows kept, when not all of them (a model reads it, #671)."""
-    rows = [r for r in database_rows(root, database_id) if readable is None or readable(r.id)]
+    `linked`: its reverse relations (#416) and rollups (#417), left out when not given."""
+    rows = database_rows(root, database_id)
     columns = database_columns(db, linked)
     out = io.StringIO()
     writer = csv.writer(out)
@@ -327,16 +325,17 @@ async def export_csv(
 
     # The databases read are named by the root document: only the workspace's own (#480).
     load = workspace_loader(services.documents, load_any, page.workspace_id)
-    linked = await load_linked(root.doc, page_id, db.doc, load, people)
-    readable: Callable[[UUID], bool] | None = None
+    tree = root.doc
     if (levels := model_levels(request)) is not None:
+        # For a model, the rows, relations and rollups of the pages it may read (#697).
         allowed = {
             p.id
             for p in await services.documents.list_pages(page.workspace_id)
             if p.ai_access in levels
         }
-        readable = allowed.__contains__
-    text = "\ufeff" + database_csv(root.doc, db.doc, page_id, people, linked, readable)
+        tree = tree_of(root.doc, allowed)
+    linked = await load_linked(tree, page_id, db.doc, load, people)
+    text = "\ufeff" + database_csv(tree, db.doc, page_id, people, linked)
     return PlainTextResponse(
         text,
         media_type="text/csv; charset=utf-8",

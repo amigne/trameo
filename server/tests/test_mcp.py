@@ -452,3 +452,33 @@ async def test_ai_access_and_the_workspace_switch(
     text, failed = await mcp.call("list_pages", workspace_id=workspace)
     assert failed
     assert "turned off" in text
+
+
+async def test_database_relations_and_rollups_follow_ai_access(
+    client: httpx.AsyncClient, alice: Account
+) -> None:
+    """A database read for a model shows nothing of the rows it may not read, not even
+    through relations and rollups (#697)."""
+    from tests.test_ai_access import _restrict
+    from tests.test_rollups import World
+
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    world = World()
+    world.rollup("Total", world.plan, world.of_a("Cost"), "sum")
+    await services.hub.apply_server_update(alice.root_doc_id, world.root.get_update())
+    await services.hub.apply_server_update(str(world.a_id), world.a.get_update())
+    await services.hub.apply_server_update(str(world.t_id), world.t.get_update())
+    await services.projector.flush()
+    mcp = Mcp(client, await _token(client, alice, "read"))
+
+    text, failed = await mcp.call("read_database", database_id=str(world.t_id))
+    assert not failed, text
+    assert "Museum" in text
+    assert ",28" in text
+    await _restrict(client, alice.workspace_id, world.a_id, "off")
+    text, failed = await mcp.call("read_database", database_id=str(world.t_id))
+    assert not failed, text
+    assert "Rome" in text
+    assert "Museum" not in text
+    assert "Walk" not in text
+    assert ",28" not in text
