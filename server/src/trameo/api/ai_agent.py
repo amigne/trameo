@@ -120,7 +120,7 @@ class AiAgent:
         ]
         if source is None or not readable:
             return fit_pages([], context_tokens)
-        return fit_pages(await _markdown(self.services, source, readable), context_tokens)
+        return fit_pages(await _markdown(self.services, source, readable, local), context_tokens)
 
     async def _ask(
         self, context: Context, settings: Any, key: KeyInfo, model: Any, system: str, prompt: str

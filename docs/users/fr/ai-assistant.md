@@ -247,7 +247,7 @@ Toute personne qui peut modifier un dossier, une page ou une base de données pe
 
 Le choix s'applique à tout ce qu'il contient : ses sous-pages, les lignes d'une base de données, les passages de la recherche sémantique. Une sous-page peut être restreinte davantage, jamais moins : les choix que ses parents interdisent sont grisés, avec **Restreint par un dossier parent**.
 
-Les pages que l'IA ne peut pas lire sont aussi écartées de ce qui part depuis d'autres pages (sous-pages, passages, modèles, consignes pour l'IA), et de ce qu'une [automatisation](automations.md) confie à l'IA.
+Les pages que l'IA ne peut pas lire sont aussi écartées de ce qui part depuis d'autres pages (sous-pages, passages, modèles, consignes pour l'IA, listes de pages et tâches ouvertes, blocs synchronisés), et de ce qu'une [automatisation](automations.md) confie à l'IA.
 
 ## Pour l'administrateur
 

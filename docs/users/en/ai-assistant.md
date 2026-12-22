@@ -247,7 +247,7 @@ Anyone who may edit a folder, a page or a database can choose which models may r
 
 The choice applies to everything inside: its subpages, the rows of a database, the passages of semantic search. A subpage can be restricted further, never less: the choices its parents forbid are greyed out, with **Restricted by a parent folder**.
 
-Pages AI may not read are left out of what is sent from other pages too (subpages, passages, templates, AI guidelines), and out of what an [automation](automations.md) gives to AI.
+Pages AI may not read are left out of what is sent from other pages too (subpages, passages, templates, AI guidelines, lists of pages and open tasks, synced blocks), and out of what an [automation](automations.md) gives to AI.
 
 ## For the administrator
 

@@ -1164,7 +1164,11 @@ async def _context_pages(services: Services, page: Page | None) -> list[Page]:
     return found
 
 
-async def _markdown(services: Services, page: Page, pages: list[Page]) -> list[ContextPage]:
+async def _markdown(
+    services: Services, page: Page, pages: list[Page], local: bool
+) -> list[ContextPage]:
+    """The pages sent to a model, as Markdown, with what they show from elsewhere limited
+    to the pages it may read (#112, #670)."""
     root = await services.load_doc(root_doc_id(page.workspace_id))
     every = await services.documents.list_pages(page.workspace_id)
     titles = {str(p.id): p.title.strip() or tr("Untitled") for p in every}
@@ -1175,7 +1179,7 @@ async def _markdown(services: Services, page: Page, pages: list[Page]) -> list[C
         entry = root_entry(root, UUID(other))
         return clean_aliases(entry.get("aliases")) if entry is not None else []
 
-    expand = services.page_expander(page.workspace_id)
+    expand = services.page_expander(page.workspace_id, ai_context.levels_for(local))
     out: list[ContextPage] = []
     for item in pages:
         title = item.title.strip() or tr("Untitled")
@@ -1391,7 +1395,7 @@ async def _chat(
     query = await ai_context.question(services, user, body.workspace_id, body.message, settings)
     share = PAGES_SHARE - PASSAGES_SHARE if query is not None else PAGES_SHARE
     context = fit_pages(
-        await _markdown(services, page, pages) if page else [], model.context, share
+        await _markdown(services, page, pages, local) if page else [], model.context, share
     )
     passages: list[ContextPassage] | None = None
     if query is not None:
@@ -1835,7 +1839,9 @@ async def _write(
     page = await _write_target(services, body.workspace_id, body.page_id)
     local = await ai_context.key_is_local(key)
     pages = _readable(await _write_context(services, page), local) if body.context else []
-    context = fit_pages(await _markdown(services, page, pages) if pages else [], model.context)
+    context = fit_pages(
+        await _markdown(services, page, pages, local) if pages else [], model.context
+    )
     template = await ai_context.location_template(
         services, body.workspace_id, page.parent_id, local
     )

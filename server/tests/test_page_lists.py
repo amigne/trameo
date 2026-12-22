@@ -194,3 +194,61 @@ async def test_lists_in_exports_and_the_tasks_api(
     )
     assert other.status_code == 404
     assert UUID(listed.json()["tasks"][0]["page_id"]) == C
+
+
+async def test_lists_read_by_a_model_follow_ai_access() -> None:
+    """A model reads only what it may read (#112, #670): "Off" pages and, for a model that
+    is not local, "Local models only" pages are left out of lists and open tasks."""
+    root = _root()
+    pages = root.get("pages", type=Map)
+    pages[str(FOLDER)]["aiAccess"] = "off"  # Delta inherits it
+    pages[str(C)]["aiAccess"] = "local"
+    docs = {
+        str(A): _page_doc(_tasks(_task("A1"))),
+        str(C): _page_doc(_tasks(_task("C1"))),
+        str(D): _page_doc(_tasks(_task("D1"))),
+    }
+
+    async def load(doc_id: str) -> Doc[Any]:
+        return docs.get(doc_id) or Doc()
+
+    [tag] = read_tags(root).tags
+    tagged = {"prop": "tags", "value": str(tag.id)}
+    assert _titles(listed_pages(root, "tagged", HOME, **tagged)) == ["Alpha", "Gamma", "Delta"]
+    cloud = ("all",)
+    local = ("all", "local")
+    assert _titles(listed_pages(root, "tagged", HOME, levels=cloud, **tagged)) == ["Alpha"]
+    assert _titles(listed_pages(root, "tagged", HOME, levels=local, **tagged)) == [
+        "Alpha",
+        "Gamma",
+    ]
+    assert _titles(listed_pages(root, "children", B, levels=cloud)) == []
+    assert [t.text for t in await open_tasks(root, load, limit=10, levels=cloud)] == ["A1"]
+    assert [t.text for t in await open_tasks(root, load, limit=10, levels=local)] == [
+        "A1",
+        "C1",
+    ]
+
+
+async def test_documents_read_by_a_model_follow_ai_access() -> None:
+    """Content shown from another page (synced, row templates) is read through a loader
+    that gives an empty document for a page the model may not read (#670)."""
+    from trameo.documents.tree import read_tree
+    from trameo.jobs.reading import ai_loader
+    from trameo.workspaces import root_doc_id
+
+    workspace = uuid4()
+    root = _root()
+    root.get("pages", type=Map)[str(FOLDER)]["aiAccess"] = "off"
+    docs = {root_doc_id(workspace): root, str(A): _page_doc(_tasks(_task("A1")))}
+    docs[str(D)] = _page_doc(_tasks(_task("D1")))
+
+    async def load(doc_id: str) -> Doc[Any]:
+        return docs.get(doc_id) or Doc()
+
+    read = ai_loader(load, workspace, ("all",))
+    assert await read(str(A)) is docs[str(A)]
+    assert await read(str(D)) is not docs[str(D)]  # under an "Off" folder
+    assert await read(str(uuid4())) is not None  # unknown to the tree: empty
+    assert await read(root_doc_id(workspace)) is root
+    assert {n.id for n in read_tree(root)} >= {A, D}
