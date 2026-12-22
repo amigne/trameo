@@ -431,8 +431,8 @@ def test_redirect_host_of_private_schemes() -> None:
     """A private-use scheme is shown and allow-listed as itself, whatever follows (#669)."""
     from trameo.identity.oauth import check_redirect_uri, redirect_host
 
-    assert redirect_host(check_redirect_uri("com.evil.app://client.example/cb")) == "com.evil.app"
-    assert redirect_host(check_redirect_uri("com.example.app:/oauth")) == "com.example.app"
+    assert redirect_host(check_redirect_uri("com.evil.app://client.example/cb")) == "com.evil.app:"
+    assert redirect_host(check_redirect_uri("com.example.app:/oauth")) == "com.example.app:"
     assert redirect_host(check_redirect_uri("https://Client.Example:8443/cb")) == "client.example"
     assert redirect_host(check_redirect_uri("http://[::1]:5000/cb")) == "::1"
 
@@ -455,3 +455,15 @@ def test_loopback_redirect_given_is_checked() -> None:
         "http://127.0.0.1/other",
     ):
         assert not redirect_matches(registered, given), given
+
+
+def test_private_schemes_are_not_hosts() -> None:
+    """A private-use scheme shaped like a host is never allowed by that host (#724)."""
+    from trameo.identity.oauth import check_redirect_uri, host_allowed, redirect_host
+
+    allowed = ("claude.ai", "*.anthropic.com", "com.example.app:")
+    for uri in ("claude.ai:/cb", "x.anthropic.com:/cb", "claude.ai://claude.ai/cb"):
+        assert not host_allowed(redirect_host(check_redirect_uri(uri)), allowed), uri
+    assert host_allowed(redirect_host(check_redirect_uri("com.example.app:/cb")), allowed)
+    assert host_allowed(redirect_host(check_redirect_uri("https://claude.ai/cb")), allowed)
+    assert host_allowed(redirect_host(check_redirect_uri("https://x.anthropic.com/cb")), allowed)

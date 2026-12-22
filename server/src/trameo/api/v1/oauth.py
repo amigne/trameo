@@ -220,7 +220,8 @@ class OAuthSettingsIn(BaseModel):
 
 def _host(value: str) -> str:
     host = value.strip().lower()
-    bare = host.removeprefix("*.")
+    # A private-use scheme is written with its colon (`com.example.app:`), never a wildcard.
+    bare = host.removesuffix(":") if not host.startswith("*.") else host.removeprefix("*.")
     if (
         not bare
         or len(host) > 253
