@@ -107,7 +107,7 @@ The tool is an AI model: it reads only the pages that **All models** may read, a
 
 ### Adding Trameo as a connector
 
-Assistants that take a connector by its address (Claude, ChatGPT…) need no token: once the administrator has allowed [connected applications](administration.md#connected-applications), add a custom connector with the address `https://<your server>/api/mcp`. The assistant opens Trameo: sign in if needed, then choose the access and the workspaces, and click **Allow**.
+Assistants that take a connector by its address (Claude, ChatGPT…) need no token: once the administrator has allowed [connected applications](administration.md#connected-applications), add a custom connector with the address `https://<your server>/api/mcp`. The assistant opens Trameo: sign in if needed, then choose the access and the workspaces, and click **Allow**. The access given to a connector works only through this address, not with the rest of the API.
 
 ![The consent page of a connector](images/oauth-consent.png)
 

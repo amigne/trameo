@@ -34,6 +34,7 @@ from trameo import __version__
 from trameo.api.bootstrap import Services
 from trameo.api.oauth import challenge_header, public_base
 from trameo.api.security import bearer_token, services_of
+from trameo.core.token_scope import reading_for_model
 
 router = APIRouter()
 
@@ -498,7 +499,6 @@ RESOURCE_TEMPLATES = (
 
 # Told to the API by the MCP server: what it sends back goes to a model, so what pages show
 # from pages a model may not read is left out (#670). Sent by anyone else, it only narrows.
-READER_HEADER = "X-Trameo-Reader"
 _PATH_ID = re.compile(r"/api/v1/(pages|databases|workspaces)/([0-9a-fA-F-]{36})(?:/|$)")
 # Answers listing pages, filtered to the pages a model may read.
 _LISTS = re.compile(r"/api/v1/workspaces/[0-9a-fA-F-]{36}/(pages|templates)")
@@ -918,7 +918,7 @@ async def mcp(request: Request) -> Response:
     if not isinstance(message, dict):
         return JSONResponse(_error(None, -32600, "One message per request"), status_code=400)
 
-    headers = {"Authorization": f"Bearer {token}", READER_HEADER: "model"}
+    headers = {"Authorization": f"Bearer {token}"}
     transport = httpx.ASGITransport(app=request.app, client=(host or "127.0.0.1", 0))
     guard = ModelGuard(services)
     async with httpx.AsyncClient(transport=transport, base_url="http://trameo") as client:
@@ -931,7 +931,10 @@ async def mcp(request: Request) -> Response:
                     status.HTTP_403_FORBIDDEN,
                     json={"code": "ai_access_restricted", "detail": reason},
                 )
-            response = await client.request(method, path, headers=headers, json=body, params=params)
+            with reading_for_model():
+                response = await client.request(
+                    method, path, headers=headers, json=body, params=params
+                )
             return await guard.filtered(method, path, response)
 
         answer = await _handle(message, tools, api, prompts)

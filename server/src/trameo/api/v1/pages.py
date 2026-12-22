@@ -39,6 +39,7 @@ from trameo.blocks import (
 )
 from trameo.core.attributes import clean_aliases
 from trameo.core.i18n import tr
+from trameo.core.token_scope import for_model
 from trameo.documents import CONTENT, SYNCED_KIND
 from trameo.documents.cover_gallery import gallery_export_path, gallery_path
 from trameo.documents.covers import page_cover
@@ -179,9 +180,9 @@ async def page_links(page_id: UUID, services: ServicesDep, user: CurrentUser) ->
 
 
 def model_levels(request: Request) -> tuple[str, ...] | None:
-    """The AI levels a model may read when the MCP server asks for a model (#671): what a
+    """The AI levels a model may read when the MCP server reads for it (#671): what a
     page shows from more restricted pages is left out (#670). None for anyone else."""
-    return ("all",) if request.headers.get("x-trameo-reader") == "model" else None
+    return ("all",) if for_model() else None
 
 
 async def _page_markdown(

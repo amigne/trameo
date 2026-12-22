@@ -185,6 +185,24 @@ async def test_the_whole_flow(client: httpx.AsyncClient, admin: Account, alice: 
     listed = await _mcp(client, tokens["access_token"])
     assert listed.status_code == 200, listed.text
     assert "create_page" in {t["name"] for t in listed.json()["result"]["tools"]}
+    # The token reaches Trameo through the MCP server only (#696).
+    bearer = {"Authorization": f"Bearer {tokens['access_token']}"}
+    direct = await client.get("/api/v1/workspaces", headers=bearer)
+    assert direct.status_code == 403
+    assert direct.json()["code"] == "token_for_mcp"
+    called = await client.post(
+        "/api/mcp",
+        headers={**bearer, "Accept": "application/json"},
+        json={
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {"name": "list_workspaces", "arguments": {}},
+        },
+    )
+    assert called.status_code == 200, called.text
+    assert not called.json()["result"].get("isError"), called.text
+    assert alice.workspace_id in called.json()["result"]["content"][0]["text"]
     mine = (await client.get("/api/v1/me/tokens", headers=alice.headers)).json()
     [app] = [t for t in mine if t["application"]]
     assert app["name"] == "Assistant Example"

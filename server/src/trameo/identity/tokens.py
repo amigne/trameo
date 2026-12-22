@@ -246,6 +246,7 @@ class TokenService:
                         ApiToken.access,
                         ApiToken.workspace_ids,
                         ApiToken.last_used_at,
+                        ApiToken.oauth_client_id,
                     )
                     .join(ApiToken, ApiToken.user_id == User.id)
                     .where(
@@ -273,5 +274,6 @@ class TokenService:
             user_id=user.id,
             access=row.access,
             workspaces=frozenset(ids) if ids is not None else None,
+            connector=row.oauth_client_id is not None,
         )
         return SessionUser(user, digest, scope)
