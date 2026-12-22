@@ -27,6 +27,7 @@ from trameo.identity.oauth import (
     ClientInfo,
     OAuthError,
     check_challenge,
+    redirect_host,
     redirect_matches,
 )
 from trameo.instance import MAX_OAUTH_HOSTS, OAuthPolicy
@@ -130,7 +131,7 @@ async def get_authorization(
     )
     return AuthorizationOut(
         client_name=client.name,
-        redirect_host=urlsplit(redirect_uri).hostname or urlsplit(redirect_uri).scheme,
+        redirect_host=redirect_host(redirect_uri),
         access="write" if "write" in scope.split() else "read",
     )
 

@@ -295,6 +295,15 @@ async def test_refusal_and_revocation(
         "https://client.example/callback#x",
         "javascript:alert(1)",
         "ftp://client.example/",
+        # Read differently by browsers and by Python (#669).
+        "https://evil.example\\@client.example/callback",
+        "https://evil.example%5C@client.example/callback",
+        "https://user@client.example/callback",
+        "https://client%2Eexample/callback",
+        "https://client.example /callback",
+        "https://clïent.example/callback",
+        "https://client.example\t/callback",
+        "https:client.example/callback",
     ],
 )
 async def test_redirect_addresses_refused(
@@ -396,3 +405,13 @@ async def test_a_token_never_authorises(
         "/api/v1/oauth/authorization", headers=bearer, params=_request(client_id, _pkce()[1])
     )
     assert refused.status_code in (401, 403)
+
+
+def test_redirect_host_of_private_schemes() -> None:
+    """A private-use scheme is shown and allow-listed as itself, whatever follows (#669)."""
+    from trameo.identity.oauth import check_redirect_uri, redirect_host
+
+    assert redirect_host(check_redirect_uri("com.evil.app://client.example/cb")) == "com.evil.app"
+    assert redirect_host(check_redirect_uri("com.example.app:/oauth")) == "com.example.app"
+    assert redirect_host(check_redirect_uri("https://Client.Example:8443/cb")) == "client.example"
+    assert redirect_host(check_redirect_uri("http://[::1]:5000/cb")) == "::1"

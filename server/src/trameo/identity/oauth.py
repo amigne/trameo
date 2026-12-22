@@ -15,7 +15,7 @@ import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Final
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 from uuid import UUID
 
 from sqlalchemy import delete, exists, func, insert, select, update
@@ -42,6 +42,14 @@ _VERIFIER = re.compile(r"[A-Za-z0-9\-._~]{43,128}")
 _CHALLENGE = re.compile(r"[A-Za-z0-9\-_]{43}")
 # A private-use scheme (RFC 8252, 7.1): a reversed domain name, e.g. com.example.app.
 _PRIVATE_SCHEME = re.compile(r"[a-z][a-z0-9+\-]*(\.[a-z0-9+\-]+)+")
+# The authority of a web redirect address: a host name or an address, and a port. Nothing
+# else (user part, backslash, escapes) that browsers and Python could read differently (#669).
+_AUTHORITY = re.compile(
+    r"(?:[A-Za-z0-9](?:[A-Za-z0-9\-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9\-]*[A-Za-z0-9])?)*"
+    r"|\[[0-9A-Fa-f:.]+\])(?::[0-9]{1,5})?"
+)
+# What a redirect address may hold at all: printable ASCII without spaces nor backslashes.
+_URI_CHARS = re.compile(r"[!-\[\]-~]+")
 
 
 class OAuthError(IdentityError):
@@ -102,15 +110,21 @@ def _loopback(host: str | None) -> bool:
 
 def redirect_host(uri: str) -> str:
     """The host a redirect address leads to, as shown to the person and checked against
-    the administrator's list; the scheme for a private-use scheme without a host."""
+    the administrator's list; the scheme for a private-use scheme, whatever follows it:
+    the application that owns the scheme is the one that receives the code (#669)."""
     parts = urlsplit(uri)
-    return (parts.hostname or parts.scheme).lower()
+    scheme = parts.scheme.lower()
+    if scheme in ("http", "https"):
+        return (parts.hostname or scheme).lower()
+    return scheme
 
 
 def check_redirect_uri(uri: object) -> str:
     """A redirect address an application may register: https, http on the loopback
     interface only, or a private-use scheme (native applications); never a fragment."""
     if not isinstance(uri, str) or not uri or len(uri) > MAX_REDIRECT_URI:
+        raise InvalidRedirectUri("A redirect address is a URL")
+    if not _URI_CHARS.fullmatch(uri):
         raise InvalidRedirectUri("A redirect address is a URL")
     try:
         parts = urlsplit(uri)
@@ -119,7 +133,12 @@ def check_redirect_uri(uri: object) -> str:
         raise InvalidRedirectUri("A redirect address is a URL") from None
     if parts.fragment or "#" in uri:
         raise InvalidRedirectUri("A redirect address has no fragment")
+    # Read back unchanged, so that what is checked is what a browser opens (#669).
+    if urlunsplit(parts) != uri:
+        raise InvalidRedirectUri("A redirect address is a URL")
     scheme = parts.scheme.lower()
+    if scheme in ("http", "https") and not _AUTHORITY.fullmatch(parts.netloc):
+        raise InvalidRedirectUri("A redirect address is a URL")
     if scheme == "https" and parts.hostname:
         return uri
     if scheme == "http" and _loopback(parts.hostname):

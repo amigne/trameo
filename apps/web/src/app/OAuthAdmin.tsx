@@ -156,7 +156,7 @@ export function OAuthAdminSection({ open }: { open: boolean }) {
                   </p>
                   <p className="truncate text-[12px] text-fg-muted">
                     {[
-                      client.hosts.join(", "),
+                      client.redirect_uris.join(", "),
                       t("registered on {{date}}", { date: date(client.created_at) }),
                       t("{{count}} connections", { count: client.grants }),
                     ].join(" · ")}
