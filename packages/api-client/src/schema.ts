@@ -953,6 +953,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Open Tasks
+         * @description Open tasks (neither checked nor cancelled) of the workspace's pages, those changed
+         *     last first; trash and templates are left out.
+         */
+        get: operations["listOpenTasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pages/{page_id}/content": {
         parameters: {
             query?: never;
@@ -5208,6 +5229,27 @@ export interface components {
             /** Clients */
             clients: components["schemas"]["OAuthClientOut"][];
         };
+        /** OpenTaskOut */
+        OpenTaskOut: {
+            /**
+             * Page Id
+             * Format: uuid
+             */
+            page_id: string;
+            /** Page Title */
+            page_title: string;
+            /** Text */
+            text: string;
+            /** Due */
+            due: string | null;
+            /** Assignee */
+            assignee: string | null;
+        };
+        /** OpenTasksOut */
+        OpenTasksOut: {
+            /** Tasks */
+            tasks: components["schemas"]["OpenTaskOut"][];
+        };
         /** OptionOut */
         OptionOut: {
             /** Id */
@@ -8521,6 +8563,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    listOpenTasks: {
+        parameters: {
+            query?: {
+                /** @description Only the pages under this one. */
+                page_id?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenTasksOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

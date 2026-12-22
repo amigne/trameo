@@ -132,6 +132,23 @@ Le sommaire est présenté dans un cadre intitulé **Sommaire**. Quand la page a
 
 Les exports et l'impression contiennent le sommaire complet.
 
+## Listes de pages
+
+Ces blocs affichent une liste qui reste à jour quand l'espace change :
+
+- **Sous-pages** (`/subpages`) : les pages sous cette page, dans l'ordre de la barre latérale ;
+- **Pages par tag ou propriété** (`/tagged`) : les pages qui ont un tag, ou une valeur d'une propriété **Sélection**, **Sélection multiple**, **Personne** ou **Case à cocher**, dans l'ordre de la barre latérale ;
+- **Modifications récentes** (`/recent`) : les dernières pages modifiées, la plus récente d'abord ;
+- **Tâches ouvertes** (`/open-tasks`) : les tâches ni cochées ni annulées, des pages modifiées le plus récemment d'abord, avec leur échéance et la page qui les contient.
+
+Cliquez sur une page pour l'ouvrir. Les pages de la corbeille et les modèles ne sont pas listés.
+
+La roue dentée de la liste ouvre ses réglages : le type de liste, puis **Pages sous** (**Cette page**, ou une autre page ou un dossier cherché par son titre) pour les sous-pages ; **Avec** (**Le tag**, ou une propriété) et le **Tag** ou la **Valeur** pour les pages par tag ou propriété ; **Nombre affiché** pour les modifications récentes et les tâches ouvertes ; et **Pages** (**Tout l'espace**, ou **Cette page et les pages en dessous**) pour les tâches ouvertes.
+
+![Une liste de sous-pages et une liste de tâches ouvertes](images/block-page-lists.png)
+
+Les exports, le PDF et l'impression contiennent la liste telle qu'elle est à ce moment, avec des liens vers les pages.
+
 ## Boutons
 
 Un **Bouton** (`/button`) exécute une automatisation au clic. Voir [Boutons](automations.md#boutons).
@@ -217,5 +234,6 @@ Dans une ligne de base de données, **Contenu du modèle** (`/template-content`)
 - Les autres emplacements d'un bloc synchronisé ne se listent pas hors ligne.
 - Quand vous survolez le bloc ou le sélectionnez, une ligne sous lui indique qui l'a modifié en dernier et quand (la date complète au survol). Cette ligne n'apparaît ni en lecture seule ni à l'impression. Le modifier ne change pas la date de dernière modification des pages qui l'affichent.
 - Le contenu d'un bloc synchronisé qu'aucune page n'affiche plus depuis 30 jours (corbeille comprise) est supprimé. Une copie qui revient plus tard, par une ancienne version d'une page par exemple, indique que son contenu a été supprimé.
+- Les tâches ouvertes ne s'affichent que lorsque le serveur est joignable ; les autres listes fonctionnent aussi hors ligne.
 - Les images que les navigateurs ne savent pas afficher (TIFF, HEIC…) sont ajoutées comme fichiers.
 - Votre serveur peut fixer un quota de stockage pour les fichiers que chaque compte ajoute : au-delà, un nouveau fichier est refusé tant que vous n'en supprimez pas.

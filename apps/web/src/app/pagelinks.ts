@@ -14,6 +14,7 @@ import { useEffect, useMemo, useRef } from "react";
 import * as Y from "yjs";
 import { t } from "./i18n.ts";
 import { navigateToPage, useHash } from "./navigation.ts";
+import { PageList } from "./page-list.tsx";
 import { linkMatches, pathOf } from "./search-results.ts";
 import { readDocument } from "./sync.ts";
 import { openPageInNewTab } from "./tabs.tsx";
@@ -100,6 +101,9 @@ export function usePageHost(from: string | null = null): PageHost | null {
       },
       headings: (id) =>
         readDocument(id, (pageDoc) => headingsOfFragment(pageDoc.getXmlFragment("content"))),
+      // Lists of pages (#93), for the page being edited.
+      List: PageList,
+      currentPage: () => origin.current,
     } satisfies PageHost;
   }, [doc]);
 }

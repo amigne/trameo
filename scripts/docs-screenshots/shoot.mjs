@@ -3342,6 +3342,45 @@ async function tutorialScene(lang, t, data, out, page) {
     .filter({ has: page.locator("svg rect, svg path") })
     .first()
     .waitFor();
+
+  // Lists of pages (#93): the child pages of the trip, then the open tasks.
+  const listsPage = await ok(
+    await data.api.post(`/api/v1/workspaces/${data.workspace.id}/pages`, {
+      data: { title: fr ? "Suivi du voyage" : "Trip overview", markdown: "" },
+    }),
+    "lists page",
+  );
+  await openPage(listsPage.id);
+  await page.locator(".ProseMirror").first().click();
+  await page.keyboard.type("/subpages");
+  await settle(page);
+  await page.keyboard.press("Enter");
+  const childList = page.locator(".trameo-page-list").first();
+  await childList.getByText(t("No page.")).waitFor();
+  await childList.getByRole("button", { name: t("Settings of the list") }).click();
+  const tripName = fr ? "Voyage à Lisbonne" : "Trip to Lisbon";
+  await page.getByLabel(t("Search a page or a folder")).fill(tripName);
+  await page
+    .locator("[data-radix-popper-content-wrapper]")
+    .getByRole("button", { name: new RegExp(`^${tripName}`) })
+    .first()
+    .click();
+  await page.keyboard.press("Escape");
+  await childList.getByRole("link", { name: "Budget" }).waitFor();
+  const listTitle = await childList.locator("header").textContent();
+  if (!listTitle?.includes(tripName)) throw new Error(`the list is not titled: ${listTitle}`);
+  await page.locator(".ProseMirror > p").last().click();
+  await page.keyboard.type("/open-tasks");
+  await settle(page);
+  await page.keyboard.press("Enter");
+  const taskList = page.locator(".trameo-page-list").nth(1);
+  const hotel = fr ? "Trouver un hôtel près de la Baixa" : "Find a hotel near Baixa";
+  await taskList.getByText(hotel).waitFor({ timeout: 30_000 });
+  if (await taskList.getByText(fr ? "Réserver les vols" : "Book the flights").count()) {
+    throw new Error("a checked task is listed");
+  }
+  await page.mouse.move(5, 5);
+  await bandShot("block-page-lists", childList, taskList);
 }
 
 /** A screenshot with the pointer left where it is (a toolbar that shows on hover stays). */

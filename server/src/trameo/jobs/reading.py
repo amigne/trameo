@@ -11,6 +11,7 @@ from trameo.blocks import LoadSynced, Node, expand_synced
 from trameo.documents import SYNCED_KIND, DocumentService
 from trameo.documents.automation_ops import TEMPLATE_PARENT, expand_template, template_chain
 from trameo.documents.linked import load_linked
+from trameo.documents.page_lists import expand_page_lists, has_page_list
 from trameo.documents.properties import (
     database_columns,
     former_member,
@@ -210,7 +211,12 @@ def page_expander(
                 return await render_row_template_of(load_owned, workspace, page_id, people)
 
             content = await expand_template_content(content, render)
-        return await expand_synced(content, load_synced)
+        content = await expand_synced(content, load_synced)
+        if workspace_id is not None and has_page_list(content):
+            # Lists of pages (#93) as they are now, for the reads that do not compute them.
+            root = await load_doc(root_doc_id(workspace_id))
+            content = await expand_page_lists(content, page_id, root, load_owned)
+        return content
 
     return expand
 

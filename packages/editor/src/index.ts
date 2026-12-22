@@ -156,6 +156,8 @@ export {
   linkText,
   type PageHeading,
   type PageHost,
+  type PageListAttrs,
+  type PageListProps,
   type PageRef,
   PageSupport,
   pageHostOf,
