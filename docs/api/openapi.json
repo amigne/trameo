@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Trameo public API",
-    "version": "0.3.6",
+    "version": "0.4.0",
     "description": "The public API of Trameo: workspaces, their tree, pages read and written as\nMarkdown, page properties, database rows, tags, files and search.\n\n**Authentication**: a personal access token, created in the account settings, sent as\n`Authorization: Bearer <token>`. A read-only token can only read. The token acts with the\nrights of its owner, within its workspaces.\n\n**Errors**: a JSON body `{\"detail\": \"...\", \"code\": \"...\"}`; `code` is stable, `detail` is a\nmessage for people. 401: missing or invalid token; 403: not allowed (role, read-only token);\n404: unknown or not visible; 422: invalid input; 429: too many requests, retry after the\n`Retry-After` header.\n\n**Lists** return all their items, except searches, limited by `limit`.\n\n**Writes** are changes to the page made by the token's owner, as in the editor: they show\nin the page history and can be undone there.\n\n**Versions**: within `/api/v1`, these operations keep their paths, parameters and fields;\nnew optional parameters and fields may appear. An operation that must change is first\nmarked deprecated and kept for at least two minor versions."
   },
   "servers": [
