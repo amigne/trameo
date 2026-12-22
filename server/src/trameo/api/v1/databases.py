@@ -15,6 +15,7 @@ from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, ServicesDep
 from trameo.api.v1.pages import page_access
+from trameo.core.token_scope import for_model
 from trameo.documents.linked import load_linked
 from trameo.documents.models import Page
 from trameo.documents.properties import (
@@ -33,6 +34,7 @@ from trameo.documents.rows import (
     trash_row,
     update_row,
 )
+from trameo.documents.tree import tree_of
 from trameo.identity import SessionUser
 from trameo.jobs.reading import workspace_loader
 from trameo.workspaces import root_doc_id
@@ -180,14 +182,24 @@ async def _linked(services: Services, page: Page, root: Doc[Any], db: Doc[Any]) 
     return await load_linked(root, page.id, db, load, people)
 
 
+async def _tree(services: Services, page: Page) -> Doc[Any]:
+    """The tree of the database's workspace; for a model (MCP server), only the pages it
+    may read: relations and rollups then leave the others out (#705)."""
+    root = (await services.store.load(root_doc_id(page.workspace_id))).doc
+    if not for_model():
+        return root
+    pages = await services.documents.list_pages(page.workspace_id)
+    return tree_of(root, {p.id for p in pages if p.ai_access == "all"})
+
+
 async def _row(services: Services, page: Page, row_id: UUID) -> RowOut:
-    root = await services.store.load(root_doc_id(page.workspace_id))
+    root = await _tree(services, page)
     db = await services.store.load(str(page.id))
-    node = next((n for n in database_rows(root.doc, page.id) if n.id == row_id), None)
+    node = next((n for n in database_rows(root, page.id) if n.id == row_id), None)
     if node is None:
         raise ApiError(status.HTTP_404_NOT_FOUND, "row_not_found", "Row not found in this database")
-    linked = await _linked(services, page, root.doc, db.doc)
-    return RowOut.of(read_row(root.doc, db.doc, node, linked))
+    linked = await _linked(services, page, root, db.doc)
+    return RowOut.of(read_row(root, db.doc, node, linked))
 
 
 @router.get(
@@ -198,17 +210,17 @@ async def _row(services: Services, page: Page, row_id: UUID) -> RowOut:
 async def get_database(database_id: UUID, services: ServicesDep, user: CurrentUser) -> DatabaseOut:
     """Columns and rows of a database, in their order; trashed rows left out."""
     page = await _database(services, user, database_id, "read")
-    root = await services.store.load(root_doc_id(page.workspace_id))
+    root = await _tree(services, page)
     db = await services.store.load(str(database_id))
-    linked = await _linked(services, page, root.doc, db.doc)
+    linked = await _linked(services, page, root, db.doc)
     return DatabaseOut(
         id=page.id,
         workspace_id=page.workspace_id,
         title=page.title,
         columns=[ColumnOut.of(p) for p in database_columns(db.doc, linked)],
         rows=[
-            RowOut.of(read_row(root.doc, db.doc, node, linked))
-            for node in database_rows(root.doc, database_id)
+            RowOut.of(read_row(root, db.doc, node, linked))
+            for node in database_rows(root, database_id)
         ],
     )
 

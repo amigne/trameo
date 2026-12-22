@@ -29,7 +29,7 @@ from trameo.documents.row_template import (
     row_variables,
 )
 from trameo.documents.search_text import page_content
-from trameo.documents.tree import ai_levels, effective_parents, read_synced, read_tree
+from trameo.documents.tree import ai_levels, effective_parents, read_synced, read_tree, tree_of
 from trameo.files import AttachmentInfo, FileService
 from trameo.identity import IdentityService, UserInfo
 from trameo.workspaces import root_doc_id
@@ -128,11 +128,21 @@ async def member_names(
 
 
 async def render_row_template_of(
-    load_doc: LoadDoc, workspace_id: UUID, page_id: UUID, people: People
+    load_doc: LoadDoc,
+    workspace_id: UUID,
+    page_id: UUID,
+    people: People,
+    levels: tuple[str, ...] | None = None,
 ) -> RenderedRowTemplate | None:
     """The template content of a row page (#347), filled with its values; None when the
-    page is not a row of a database showing a template of the same workspace."""
+    page is not a row of a database showing a template of the same workspace. With
+    `levels` (a model reads it), computed on the pages whose AI access is one of them:
+    relations, rollups and titles leave the others out (#706)."""
     root = await load_doc(root_doc_id(workspace_id))
+    if levels is not None:
+        tree = read_tree(root)
+        found = ai_levels(tree, effective_parents(tree))
+        root = tree_of(root, {page for page, level in found.items() if level in levels})
     nodes = {node.id: node for node in read_tree(root)}
     row = nodes.get(page_id)
     database = nodes.get(row.parent_id) if row is not None and row.parent_id else None
@@ -240,7 +250,7 @@ def page_expander(
             workspace = workspace_id
 
             async def render() -> RenderedRowTemplate | None:
-                return await render_row_template_of(load_owned, workspace, page_id, people)
+                return await render_row_template_of(load_owned, workspace, page_id, people, levels)
 
             content = await expand_template_content(content, render)
         content = await expand_synced(content, load_synced)
