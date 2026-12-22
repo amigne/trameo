@@ -1387,6 +1387,14 @@ async def _chat(
         conversation = await services.ai.conversation(user.user.id, body.conversation_id)
         if conversation is None or conversation.workspace_id != body.workspace_id:
             raise ApiError(404, "ai_conversation_not_found", "Conversation not found")
+        # A conversation started with a local model only stays local (#683): its history may
+        # hold content from pages limited to local models, never sent to an online provider.
+        if conversation.local_only and not local:
+            raise ApiError(
+                status.HTTP_409_CONFLICT,
+                "ai_conversation_local_only",
+                "This conversation can only be continued with a local model",
+            )
         history = [
             Message("assistant" if m.role == "assistant" else "user", m.content)
             for m in await services.ai.messages(conversation.id)
@@ -1423,7 +1431,7 @@ async def _chat(
     messages = fit_history(history, body.message, model.context)
     if conversation is None:
         conversation = await services.ai.start_conversation(
-            user.user.id, body.workspace_id, page.id if page else None, body.message
+            user.user.id, body.workspace_id, page.id if page else None, body.message, local
         )
     sent = [p.id for p in context.pages]
     sources: dict[UUID, str] = {}

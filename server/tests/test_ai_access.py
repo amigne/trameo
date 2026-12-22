@@ -168,3 +168,58 @@ async def test_local_models_only(
         key_id=online.json()["id"],
     )
     assert "42" not in fake.chats[-1]["body"]["messages"][0]["content"]
+
+
+async def test_a_local_conversation_refuses_an_online_key(
+    client: httpx.AsyncClient,
+    fake: FakeProvider,  # noqa: F811
+    alice: Account,
+    admin: Account,
+) -> None:
+    """A conversation started with a local model only cannot be continued with an online key
+    (#683): its history may hold the content of pages limited to local models."""
+    workspace, (projet, _tache, _) = await _team(client, alice)
+    online = await _add(client, alice, label="Online")
+    assert online.status_code == 201, online.text
+    local = await _add(
+        client,
+        admin,
+        level="global",
+        provider="custom",
+        base_url="http://127.0.0.1:11434/v1",
+        secret=None,
+        label="Local",
+    )
+    assert local.status_code == 201, local.text
+    await _restrict(client, workspace, projet, "local")
+
+    # Started under a page limited to local models: the conversation is local only.
+    events = await _chat(
+        client, alice, workspace_id=workspace, page_id=str(projet), message="Budget ?"
+    )
+    conversation = events[0][1]["conversation_id"]
+
+    # It cannot be continued with an online key.
+    refused = await client.post(
+        "/api/v1/ai/chat",
+        headers=alice.headers,
+        json={
+            "workspace_id": workspace,
+            "conversation_id": conversation,
+            "message": "Et après ?",
+            "key_id": online.json()["id"],
+        },
+    )
+    assert refused.status_code == 409
+    assert refused.json()["code"] == "ai_conversation_local_only"
+
+    # A local key still continues it.
+    await _chat(
+        client,
+        alice,
+        workspace_id=workspace,
+        conversation_id=conversation,
+        message="Et après ?",
+        key_id=local.json()["id"],
+    )
+    assert fake.chats[-1]["url"].startswith("http://127.0.0.1:11434/v1")
