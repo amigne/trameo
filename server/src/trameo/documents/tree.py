@@ -49,7 +49,7 @@ import re
 import time
 import unicodedata
 import uuid
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Any
@@ -672,3 +672,15 @@ def _write_collections(
         if collection.match == "any":
             fields["match"] = "any"
         target[str(uuid.uuid4())] = Map(fields)
+
+
+def tree_of(doc: Doc[Any], kept: Collection[UUID]) -> Doc[Any]:
+    """A copy of the root document `doc` whose tree holds only the items `kept`: what
+    reads the tree (rows of databases, titles, relations, rollups) then sees no other item
+    (a model reads a database, #697). `doc` is unchanged."""
+    copy: Doc[Any] = Doc()
+    copy.apply_update(doc.get_update())
+    pages = copy.get(PAGES, type=Map)
+    for key in [k for k in pages if _uuid(k) not in kept]:
+        del pages[key]
+    return copy
