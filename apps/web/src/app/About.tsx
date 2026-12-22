@@ -66,19 +66,20 @@ export function AboutDialog({
           <h3 className="mb-2 text-[12px] font-semibold tracking-wide text-fg-faint uppercase">
             {t("Release history")}
           </h3>
-          <ol className="flex flex-col gap-1">
-            {[...releases].reverse().map((release) => (
-              <li key={release.version} className="flex justify-between gap-4">
-                <span className="font-medium">v{release.version}</span>
-                <span className="text-fg-muted">{journalTitle(release.day)}</span>
-              </li>
-            ))}
+          {/* About seven lines, the latest first; the older ones further down. */}
+          <ol className="flex max-h-[10.5rem] flex-col gap-1 overflow-y-auto pr-2">
             {version && !releases.some((release) => version.startsWith(release.version)) && (
-              <li className="flex justify-between gap-4">
+              <li className="flex shrink-0 justify-between gap-4">
                 <span className="font-medium">v{version}</span>
                 <span className="text-fg-muted">{t("Being woven")}</span>
               </li>
             )}
+            {[...releases].reverse().map((release) => (
+              <li key={release.version} className="flex shrink-0 justify-between gap-4">
+                <span className="font-medium">v{release.version}</span>
+                <span className="text-fg-muted">{journalTitle(release.day)}</span>
+              </li>
+            ))}
           </ol>
           <p className="mt-3 text-[12px] text-fg-faint">
             {t("Woven thread by thread since {{day}}.", { day: journalTitle(FIRST_RELEASE_DAY) })}
