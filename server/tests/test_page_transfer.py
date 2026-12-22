@@ -504,3 +504,22 @@ async def test_copied_database_leaves_out_the_values_of_rows_in_the_trash(
     assert set(rows.keys()) == {under["Kept"]}
     assert rows[under["Kept"]]["note"] == "visible"
     assert "left behind" not in str(rows.to_py())
+
+
+def test_ai_access_goes_along() -> None:
+    """A page moved or copied out of a folder kept away from AI keeps that access (#734)."""
+    source: Doc[Any] = Doc()
+    folder, page, sub, free = _id(), _id(), _id(), _id()
+    _page(source, folder, None, "Private", kind="folder", aiAccess="off")
+    _page(source, page, folder, "Payroll")
+    _page(source, sub, page, "Details", aiAccess="local")
+    _page(source, free, None, "Free")
+    for mode in ("move", "copy"):
+        dest: Doc[Any] = Doc()
+        selection = select_items(read_tree(source), [UUID(page), UUID(free)])
+        ids = {page: _id(), sub: _id(), free: _id()}
+        write_entries(source, dest, selection, ids, None, ALICE, mode)  # type: ignore[arg-type]
+        entries = dest.get(PAGES, type=Map)
+        assert entries[ids[page]]["aiAccess"] == "off"
+        assert entries[ids[sub]]["aiAccess"] == "off"
+        assert "aiAccess" not in entries[ids[free]]
