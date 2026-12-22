@@ -1024,6 +1024,42 @@ async def test_provider_error_is_kept_in_the_history(
 
 
 @pytest.mark.db
+async def test_deleting_a_conversation_follows_the_token_workspaces(
+    client: httpx.AsyncClient, fake: FakeProvider, alice: Account
+) -> None:
+    """A token limited to some workspaces cannot delete a conversation of another (#721)."""
+    await _add(client, alice)
+    events = await _chat(client, alice, workspace_id=alice.workspace_id, message="Bonjour")
+    conversation = events[0][1]["conversation_id"]
+
+    other = await client.post("/api/v1/workspaces", headers=alice.headers, json={"name": "Autre"})
+    assert other.status_code == 201, other.text
+
+    async def token(workspace_ids: list[str]) -> dict[str, str]:
+        created = await client.post(
+            "/api/v1/me/tokens",
+            headers=alice.headers,
+            json={"name": "Script", "access": "write", "workspace_ids": workspace_ids},
+        )
+        assert created.status_code == 201, created.text
+        return {"Authorization": f"Bearer {created.json()['token']}"}
+
+    # Limited to the other workspace: the conversation is out of reach and still there.
+    elsewhere = await token([other.json()["id"]])
+    refused = await client.delete(f"/api/v1/ai/conversations/{conversation}", headers=elsewhere)
+    assert refused.status_code == 404, refused.text
+    assert (
+        await client.get(f"/api/v1/ai/conversations/{conversation}", headers=alice.headers)
+    ).status_code == 200
+
+    # Covering the conversation's workspace, it deletes it.
+    here = await token([alice.workspace_id])
+    assert (
+        await client.delete(f"/api/v1/ai/conversations/{conversation}", headers=here)
+    ).status_code == 204
+
+
+@pytest.mark.db
 async def test_workspace_key_levels_roles_and_order(
     client: httpx.AsyncClient,
     fake: FakeProvider,

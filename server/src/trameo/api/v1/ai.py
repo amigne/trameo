@@ -2311,5 +2311,10 @@ async def get_conversation(
 async def delete_conversation(
     conversation_id: UUID, services: ServicesDep, user: CurrentUser
 ) -> None:
-    if not await services.ai.delete_conversation(user.user.id, conversation_id):
+    # Follow the workspaces a token is limited to, as the other endpoints do (#721): find
+    # the conversation, check the workspace, then delete it.
+    found = await services.ai.conversation(user.user.id, conversation_id)
+    if found is None:
         raise ApiError(404, "ai_conversation_not_found", "Conversation not found")
+    await require(services, user, found.workspace_id, "read")
+    await services.ai.delete_conversation(user.user.id, conversation_id)
