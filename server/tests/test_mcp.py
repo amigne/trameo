@@ -10,8 +10,24 @@ import pytest
 from pycrdt import Doc, Map
 
 from tests.conftest import Account, MakeAccount
+from trameo.documents.tree import PAGES
+from trameo.workspaces import root_doc_id
 
 pytestmark = pytest.mark.db
+
+
+async def _trash(client: httpx.AsyncClient, workspace: str, page: str) -> None:
+    """Move a page to the trash through sync, as the client does, and project it."""
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    doc_id = root_doc_id(UUID(workspace))
+    source = await services.load_doc(doc_id)
+    doc: Doc[Any] = Doc()
+    doc.apply_update(source.get_update())
+    before = doc.get_state()
+    with doc.transaction():
+        doc.get(PAGES, type=Map)[page]["trashedAt"] = 1.0
+    await services.hub.apply_server_update(doc_id, doc.get_update(before), None)
+    await services.projector.flush()
 
 
 async def _token(client: httpx.AsyncClient, owner: Account, access: str) -> dict[str, str]:
@@ -99,6 +115,34 @@ async def test_connect_search_and_read(client: httpx.AsyncClient, alice: Account
     unknown, failed = await mcp.call("read_page", page_id="00000000-0000-0000-0000-000000000000")
     assert failed
     assert unknown.startswith("404")
+
+
+async def test_a_trashed_page_is_not_read_by_its_id(
+    client: httpx.AsyncClient, alice: Account
+) -> None:
+    """A page in the trash is left out of the tree and cannot be read by its id (#739)."""
+    created = await client.post(
+        f"/api/v1/workspaces/{alice.workspace_id}/pages",
+        headers=alice.headers,
+        json={"title": "Secret", "markdown": "The password is **hunter2**."},
+    )
+    assert created.status_code == 201, created.text
+    page = created.json()["id"]
+    await _trash(client, alice.workspace_id, page)
+
+    headers = await _token(client, alice, "read")
+    mcp = Mcp(client, headers)
+    await mcp.send(
+        "initialize",
+        {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t"}},
+    )
+
+    text, _ = await mcp.call("list_pages", workspace_id=alice.workspace_id)
+    assert page not in [p["id"] for p in json.loads(text)]
+
+    refused, failed = await mcp.call("read_page", page_id=page)
+    assert failed
+    assert refused.startswith("404")
 
 
 async def test_search(client: httpx.AsyncClient, alice: Account) -> None:
