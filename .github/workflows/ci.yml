@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [master, dev, dev-0.3.1, dev-0.3.5]
+    branches: [master, dev, dev-0.3.5, dev-0.3.6]
   pull_request:
   # Run again by hand, e.g. when GitHub lost the push event: the release workflow needs a
   # successful CI run on the tagged commit.
@@ -200,6 +200,8 @@ jobs:
         run: |
           curl -fsS http://localhost:8080/ | grep -q '<div id="root">'
           curl -fsS http://localhost:8080/api/v1/instance | grep -q '"name":"Trameo"'
+          # No source map is served with the application.
+          test -z "$(docker compose exec -T caddy find /srv -name '*.map')"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

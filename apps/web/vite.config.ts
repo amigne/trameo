@@ -18,6 +18,8 @@ export default defineConfig({
   },
   build: {
     target: "es2023",
-    sourcemap: true,
+    // No source maps in a build that is served: they would name the exact version of every
+    // dependency. TRAMEO_SOURCEMAP=1 makes them for a local build being debugged.
+    sourcemap: process.env.TRAMEO_SOURCEMAP === "1",
   },
 });
