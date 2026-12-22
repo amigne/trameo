@@ -48,7 +48,7 @@ Les autres comptes se créent par lien d'invitation (menu du compte, « Administ
 
 ## Développer
 
-Prérequis : [uv](https://docs.astral.sh/uv/) (installe Python 3.15 et gère `.venv`), Node 22+, pnpm et Docker.
+Prérequis : [uv](https://docs.astral.sh/uv/) (installe Python 3.15 et gère `.venv`), Node 26+, pnpm et Docker.
 
 ```bash
 cp .env.example .env
