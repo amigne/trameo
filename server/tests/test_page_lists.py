@@ -246,7 +246,11 @@ async def test_documents_read_by_a_model_follow_ai_access() -> None:
     async def load(doc_id: str) -> Doc[Any]:
         return docs.get(doc_id) or Doc()
 
+    sync_id = uuid4()
+    root.get("synced", type=Map)[str(sync_id)] = Map({"createdAt": 1.0})
+    docs[str(sync_id)] = _page_doc(_tasks(_task("S1")))
     read = ai_loader(load, workspace, ("all",))
+    assert await read(str(sync_id)) is docs[str(sync_id)]  # a synced content
     assert await read(str(A)) is docs[str(A)]
     assert await read(str(D)) is not docs[str(D)]  # under an "Off" folder
     assert await read(str(uuid4())) is not None  # unknown to the tree: empty

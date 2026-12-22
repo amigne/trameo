@@ -195,8 +195,10 @@ async def render_row_template_of(
 
 def ai_loader(load_doc: LoadDoc, workspace_id: UUID, levels: tuple[str, ...]) -> LoadDoc:
     """`load_doc` for what a model reads (#670): a page whose AI access (#112) is not one of
-    `levels` reads as an empty document, and so does an id the tree does not name. Other
-    documents (the root, comments) are left to `load_doc`."""
+    `levels` reads as an empty document, and so does an id the tree does not name. The
+    content of a synced block (ADR 0028) has no level of its own: it is part of each page
+    that shows it, whose level applies. Other documents (the root, comments) are left to
+    `load_doc`."""
     allowed: dict[UUID, str] | None = None
 
     async def load(doc_id: str) -> Doc[Any]:
@@ -206,8 +208,11 @@ def ai_loader(load_doc: LoadDoc, workspace_id: UUID, levels: tuple[str, ...]) ->
         except ValueError:
             return await load_doc(doc_id)
         if allowed is None:
-            nodes = read_tree(await load_doc(root_doc_id(workspace_id)))
+            root = await load_doc(root_doc_id(workspace_id))
+            nodes = read_tree(root)
             allowed = ai_levels(nodes, effective_parents(nodes))
+            for synced in read_synced(root):
+                allowed.setdefault(synced.id, "all")
         return await load_doc(doc_id) if allowed.get(item, "off") in levels else Doc()
 
     return load
