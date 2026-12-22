@@ -14,6 +14,14 @@ Les pages arrivent dans un nouveau dossier de l'espace, nommé d'après la sourc
 
 ![La fenêtre d'import de notes](images/import-notes.png)
 
+### Personnes de l'archive
+
+Quand l'archive nomme, dans des colonnes de personnes, des personnes que Trameo ne reconnaît pas parmi les membres de l'espace (un compte AFFiNE, ou une personne Notion dont ni l'e-mail ni le nom ne correspondent à un membre), l'import attend avant d'écrire quoi que ce soit. La fenêtre liste chaque personne, avec le nombre de valeurs qui la nomment et les colonnes où elles se trouvent. Pour chacune, choisissez un membre de l'espace, ou **Ne pas reprendre**. Pour une sauvegarde AFFiNE qui ne nomme qu'un seul compte, c'est vous qui êtes proposé.
+
+**Continuer** poursuit l'import : les valeurs vont aux membres choisis, et les personnes non reprises sont listées dans le rapport. **Annuler l'import** l'abandonne, et rien n'est écrit. Si vous fermez la fenêtre ou rechargez la page, **Importer des notes…** pose de nouveau la question. Un import laissé sans réponse pendant un jour est abandonné.
+
+![Les personnes d'une archive, pour choisir un membre pour chacune](images/import-people.png)
+
 ## Obsidian
 
 Compressez le dossier du coffre en `.zip` (clic droit sur le dossier, « Compresser »), puis importez-le.
@@ -59,6 +67,6 @@ Importez un `.zip` de fichiers `.md` venant de n'importe quel autre outil. Les d
 - Le contenu que Trameo ne sait pas encore afficher est gardé dans un bloc importé, qui peut être copié, transformé en bloc de code ou supprimé.
 - Les images hébergées ailleurs que dans l'export ne sont pas téléchargées. Avec la connexion Notion, les icônes des pages le sont : une image externe utilisée comme icône devient une icône image.
 - Les commentaires, et les formules des bases Notion, ne sont pas importés (les formules gardent leur résultat).
-- Les mentions de personnes venant de Notion gardent leur nom mais ne sont reliées à aucun compte Trameo.
+- Les mentions de personnes venant de Notion, dans le texte, gardent leur nom mais ne sont reliées à aucun compte Trameo.
 - Une relation Notion vers une base qui n'est pas importée garde les titres de ses pages, en texte ; une agrégation Notion que Trameo ne sait pas calculer (une fonction non proposée, ou qui lit le titre, une formule ou une autre agrégation) garde son résultat. Avec une archive d'export, relations et agrégations gardent leur texte.
 - Confluence ne peut pas encore être importé.

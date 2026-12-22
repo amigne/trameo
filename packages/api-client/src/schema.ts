@@ -1815,6 +1815,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/imports/{import_id}/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer Import People
+         * @description Members chosen for the people of the source of a waiting import (#26), then the
+         *     import goes on. A person not answered, or answered null, is not kept.
+         */
+        post: operations["answerImportPeople"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/{import_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Import
+         * @description Drops an import waiting for answers (#26): nothing is written.
+         */
+        post: operations["cancelImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/import-sources": {
         parameters: {
             query?: never;
@@ -4300,6 +4341,8 @@ export interface components {
              * Format: uuid
              */
             workspace_id: string;
+            /** User Id */
+            user_id: string | null;
             /** Source */
             source: string;
             /** Archive Name */
@@ -4308,7 +4351,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "pending" | "running" | "done" | "failed" | "interrupted";
+            status: "pending" | "running" | "waiting" | "done" | "failed" | "interrupted" | "cancelled";
             /** Phase */
             phase: string;
             /** Done */
@@ -5483,12 +5526,27 @@ export interface components {
             /** Renderer Available */
             renderer_available: boolean;
         };
+        /** PeopleIn */
+        PeopleIn: {
+            /** People */
+            people: components["schemas"]["PersonAnswer"][];
+        };
         /** Person */
         Person: {
             /** Name */
             name: string;
             /** Email */
             email: string;
+        };
+        /** PersonAnswer */
+        PersonAnswer: {
+            /** Key */
+            key: string;
+            /**
+             * Member Id
+             * @description The member chosen; null: not kept.
+             */
+            member_id: string | null;
         };
         /**
          * PreferencesIn
@@ -10458,6 +10516,98 @@ export interface operations {
             };
             /** @description unknown import */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answerImportPeople: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                import_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PeopleIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportOut"];
+                };
+            };
+            /** @description unknown import, or started by another account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description the import does not wait for answers */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description a person or a member that is not part of the import */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    cancelImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                import_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportOut"];
+                };
+            };
+            /** @description unknown import, or started by another account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description the import does not wait for answers */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

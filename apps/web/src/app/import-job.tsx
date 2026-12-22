@@ -2,10 +2,11 @@
 import type { Schemas } from "@trameo/api-client";
 import { Button, cn } from "@trameo/ui";
 import { CheckCircle2, TriangleAlert } from "lucide-react";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { api } from "./api.ts";
 import { serverMessage } from "./errors.ts";
 import { t } from "./i18n.ts";
+import { useMembers } from "./people.ts";
 import { errorMessage } from "./session.tsx";
 import type { Uploaded } from "./upload.ts";
 
@@ -172,6 +173,125 @@ export function JobDone({
         </details>
       )}
       <div className="flex justify-end gap-2">{actions}</div>
+    </div>
+  );
+}
+
+/** A person of the source the import asks about (#26), from `report.people`. */
+interface PersonQuestion {
+  key: string;
+  label: string;
+  email: string | null;
+  count: number;
+  columns: string[];
+  suggested: string | null;
+}
+
+function questionsOf(job: ImportJob): PersonQuestion[] {
+  const people = (job.report as { people?: unknown }).people;
+  return Array.isArray(people) ? (people as PersonQuestion[]) : [];
+}
+
+/**
+ * An import waiting for the people of the source (#26): a member for each, or none; then
+ * the import goes on, or is dropped.
+ */
+export function PeopleStep({
+  job,
+  onJob,
+  onCancelled,
+}: {
+  job: ImportJob;
+  onJob: (job: ImportJob) => void;
+  onCancelled: () => void;
+}) {
+  const members = useMembers();
+  const questions = questionsOf(job);
+  const [chosen, setChosen] = useState<Record<string, string>>(() =>
+    Object.fromEntries(questions.map((q) => [q.key, q.suggested ?? ""])),
+  );
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const path = { params: { path: { import_id: job.id } } };
+
+  const answer = async () => {
+    setBusy(true);
+    setError(null);
+    const { data, error: refused } = await api.POST("/api/v1/imports/{import_id}/people", {
+      ...path,
+      body: {
+        people: questions.map((q) => ({ key: q.key, member_id: chosen[q.key] || null })),
+      },
+    });
+    setBusy(false);
+    if (data) onJob(data);
+    else setError(errorMessage(refused, t("The answers could not be sent.")));
+  };
+  const cancel = async () => {
+    setBusy(true);
+    setError(null);
+    const { data, error: refused } = await api.POST("/api/v1/imports/{import_id}/cancel", path);
+    setBusy(false);
+    if (data) onCancelled();
+    else setError(errorMessage(refused, t("The import could not be cancelled.")));
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      <p>
+        {t(
+          "The archive names people who are not recognized as members of this workspace. Choose who each one is: their values in person columns go to that member.",
+        )}
+      </p>
+      <ul
+        className="flex max-h-72 flex-col gap-2 overflow-y-auto"
+        aria-label={t("People of the archive")}
+      >
+        {questions.map((q) => (
+          <li key={q.key} className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="truncate font-medium">
+                {q.label}
+                {q.email && q.email !== q.label && (
+                  <span className="ml-1.5 font-normal text-fg-muted">{q.email}</span>
+                )}
+              </div>
+              <div className="truncate text-[12px] text-fg-faint">
+                {t("{{count}} values, in {{columns}}", {
+                  count: q.count,
+                  columns: q.columns.join(", "),
+                })}
+              </div>
+            </div>
+            <select
+              aria-label={t("Member for {{name}}", { name: q.label })}
+              value={chosen[q.key] ?? ""}
+              onChange={(event) => setChosen({ ...chosen, [q.key]: event.target.value })}
+              className="h-8 w-48 shrink-0 rounded-md border border-border bg-bg px-1.5 outline-none focus:border-accent"
+            >
+              <option value="">{t("Do not keep")}</option>
+              {members.people.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          </li>
+        ))}
+      </ul>
+      {error && (
+        <p role="alert" className="text-danger">
+          {error}
+        </p>
+      )}
+      <div className="flex justify-end gap-2">
+        <Button variant="ghost" disabled={busy} onClick={() => void cancel()}>
+          {t("Cancel the import")}
+        </Button>
+        <Button disabled={busy} onClick={() => void answer()}>
+          {t("Continue")}
+        </Button>
+      </div>
     </div>
   );
 }

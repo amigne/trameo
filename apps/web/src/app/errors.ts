@@ -119,6 +119,10 @@ const MESSAGES: Record<string, (params: Params) => string> = {
   too_many_imports: () => t("Wait for your imports in progress to finish"),
   import_interrupted: () => t("The server restarted during the import: send the archive again."),
   import_failed: () => t("Unexpected error during the import (see the log)."),
+  import_expired: () => t("The import waited too long for an answer: send the archive again."),
+  import_not_waiting: () => t("This import does not wait for answers"),
+  import_person_unknown: () => t("This person is not part of the import"),
+  member_unknown: () => t("This account is not a member of the workspace"),
   workspace_gone: () => t("The workspace no longer exists"),
   archive_empty: () => t("Empty archive"),
   upload_lost: () =>

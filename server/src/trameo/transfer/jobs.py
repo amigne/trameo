@@ -23,7 +23,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from trameo.db.models import Base
 
-Status = Literal["pending", "running", "done", "failed", "interrupted"]
+Status = Literal["pending", "running", "waiting", "done", "failed", "interrupted", "cancelled"]
 
 
 class ImportJob(Base):
@@ -131,12 +131,15 @@ class ImportJobs:
             count = await conn.execute(
                 select(func.count())
                 .select_from(ImportJob)
-                .where(ImportJob.user_id == user_id, ImportJob.status.in_(("pending", "running")))
+                .where(
+                    ImportJob.user_id == user_id,
+                    ImportJob.status.in_(("pending", "running", "waiting")),
+                )
             )
             return int(count.scalar_one())
 
     async def update(self, job_id: UUID, **values: Any) -> None:
-        if values.get("status") in ("done", "failed", "interrupted"):
+        if values.get("status") in ("done", "failed", "interrupted", "cancelled"):
             values.setdefault("finished_at", func.now())
         async with self._engine.begin() as conn:
             await conn.execute(update(ImportJob).where(ImportJob.id == job_id).values(**values))
@@ -146,7 +149,7 @@ class ImportJobs:
         async with self._engine.begin() as conn:
             result = await conn.execute(
                 update(ImportJob)
-                .where(ImportJob.status.in_(("pending", "running")))
+                .where(ImportJob.status.in_(("pending", "running", "waiting")))
                 .values(
                     status="interrupted",
                     error="The server restarted during the import: send the archive again.",

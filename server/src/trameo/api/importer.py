@@ -9,7 +9,9 @@ import asyncio
 import contextlib
 import logging
 import shutil
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
@@ -38,7 +40,7 @@ from trameo.transfer import (
 from trameo.transfer.affine_backup import Backup, is_backup
 from trameo.transfer.images import image_size
 from trameo.transfer.notion import NotionClient, NotionReader
-from trameo.transfer.people import Member, resolve_people
+from trameo.transfer.people import Member, PersonQuestion, people_questions, resolve_people
 
 if TYPE_CHECKING:
     from trameo.api.bootstrap import Services
@@ -120,10 +122,50 @@ class _NotionTask:
         await asyncio.to_thread(shutil.rmtree, self.files_dir, True)
 
 
+# An import waiting for the people of the source to be mapped (#26) is dropped after this.
+WAITING_SECONDS = 24 * 3600
+# How often waiting imports are checked for expiry.
+SWEEP_SECONDS = 300
+
+
+@dataclass(slots=True)
+class _Paused:
+    """An import read but not written, waiting for answers about people (#26): the plan
+    and what it reads files from stay in memory."""
+
+    task: _Task
+    plan: Plan
+    root_title: str | None
+    questions: list[PersonQuestion]
+    since: float
+
+
+class _Resume:
+    """A paused import, answered: written from its plan with the people chosen."""
+
+    def __init__(self, paused: _Paused, answers: dict[str, UUID | None]) -> None:
+        self.paused = paused
+        self.answers = answers
+
+    async def plan(
+        self, job: ImportInfo, max_file: int | None, progress: Progress
+    ) -> tuple[Plan, str | None]:
+        del job, max_file, progress
+        return self.paused.plan, self.paused.root_title
+
+    async def close(self) -> None:
+        await self.paused.task.close()
+
+
+class NotWaiting(Exception):
+    """The import is not waiting for answers (any more)."""
+
+
 class Importer:
     def __init__(self, services: Services) -> None:
         self.services = services
         self._queue: asyncio.Queue[tuple[UUID, _Task | TrameoTask]] = asyncio.Queue()
+        self._paused: dict[UUID, _Paused] = {}
         self._task: asyncio.Task[None] | None = None
         # Tests replace Notion with a simulated server.
         self.notion_transport: httpx.AsyncBaseTransport | None = None
@@ -155,7 +197,11 @@ class Importer:
 
     async def _loop(self) -> None:
         while True:
-            job_id, task = await self._queue.get()
+            try:
+                job_id, task = await asyncio.wait_for(self._queue.get(), SWEEP_SECONDS)
+            except TimeoutError:
+                await self.expire()
+                continue
             try:
                 job = await self.services.imports.get(job_id)
                 if job is not None and job.status == "pending":
@@ -163,11 +209,55 @@ class Importer:
             except Exception:
                 logger.exception("import %s: unexpected failure", job_id)
             finally:
-                try:
-                    await task.close()
-                except Exception:
-                    logger.exception("import %s: cleanup failed", job_id)
+                # A paused import keeps its archive until it is answered or dropped.
+                if job_id not in self._paused:
+                    try:
+                        await task.close()
+                    except Exception:
+                        logger.exception("import %s: cleanup failed", job_id)
                 self._queue.task_done()
+
+    def questions(self, job_id: UUID) -> list[PersonQuestion] | None:
+        paused = self._paused.get(job_id)
+        return paused.questions if paused is not None else None
+
+    async def answer(self, job_id: UUID, answers: dict[str, UUID | None]) -> None:
+        """Writes a paused import (#26) with the members chosen for the people of the
+        source; a person not answered is not kept."""
+        paused = self._paused.pop(job_id, None)
+        if paused is None:
+            raise NotWaiting
+        await self.services.imports.update(job_id, status="pending", phase="")
+        self._queue.put_nowait((job_id, _Resume(paused, answers)))
+
+    async def cancel(self, job_id: UUID) -> None:
+        """Drops a paused import: nothing was written; its archive is deleted."""
+        paused = self._paused.pop(job_id, None)
+        if paused is None:
+            raise NotWaiting
+        await self.services.imports.update(job_id, status="cancelled", phase="", report={})
+        await paused.task.close()
+
+    async def expire(self, now: float | None = None) -> None:
+        """Drops the imports that waited for answers too long."""
+        current = time.monotonic() if now is None else now
+        for job_id, paused in list(self._paused.items()):
+            if current - paused.since < WAITING_SECONDS:
+                continue
+            del self._paused[job_id]
+            await self.services.imports.update(
+                job_id,
+                status="interrupted",
+                phase="",
+                report={},
+                error="The import waited too long for an answer: send the archive again.",
+                error_code="import_expired",
+                error_params={},
+            )
+            try:
+                await paused.task.close()
+            except Exception:
+                logger.exception("import %s: cleanup failed", job_id)
 
     async def run(self, job: ImportInfo, task: _Task | TrameoTask) -> None:
         jobs = self.services.imports
@@ -175,11 +265,14 @@ class Importer:
         try:
             # What the import writes (warnings, default titles) is in the language of the
             # person who started it (ADR 0027).
+            report: dict[str, Any] | None
             with speaking(await self._language(job.user_id)):
                 if isinstance(task, TrameoTask):
                     report = await task.write(self.services, job, self._progress(job))
                 else:
                     report = await self._run(job, task)
+                    if report is None:
+                        return
         except ArchiveError as exc:
             await jobs.update(
                 job.id,
@@ -217,12 +310,28 @@ class Importer:
 
         return progress
 
-    async def _run(self, job: ImportInfo, task: _Task) -> dict[str, Any]:
+    async def _run(self, job: ImportInfo, task: _Task) -> dict[str, Any] | None:
+        """The report of the import; None when it waits for answers about people (#26)."""
         services = self.services
         settings = services.settings
         progress = self._progress(job)
 
         plan, root_title = await task.plan(job, settings.max_upload_bytes, progress)
+        members = await _members(services, job.workspace_id)
+        if isinstance(task, _Resume):
+            answers = task.answers
+        else:
+            questions = people_questions(plan, members, job.user_id)
+            if questions:
+                self._paused[job.id] = _Paused(task, plan, root_title, questions, time.monotonic())
+                await services.imports.update(
+                    job.id,
+                    status="waiting",
+                    phase="people",
+                    report={"people": [_question_json(q) for q in questions]},
+                )
+                return None
+            answers = {}
         pages = [i for i in plan.items if i.kind == "page"]
         databases = [i for i in plan.items if i.kind == "database"]
         # Rows of a database keep their properties in its document (ADR 0016, #4).
@@ -236,7 +345,7 @@ class Importer:
         workspace = await services.workspaces.get(job.workspace_id)
         if workspace is None:
             raise ArchiveError("The workspace no longer exists", code="workspace_gone")
-        resolve_people(plan, await _members(services, job.workspace_id), job.user_id)
+        resolve_people(plan, members, answers)
 
         done = 0
         uploaded = 0
@@ -369,6 +478,17 @@ class Importer:
             "tags": tags[:200],
             "warnings": plan.warnings,
         }
+
+
+def _question_json(question: PersonQuestion) -> dict[str, Any]:
+    return {
+        "key": question.key,
+        "label": question.label,
+        "email": question.email,
+        "count": question.count,
+        "columns": question.columns[:20],
+        "suggested": str(question.suggested) if question.suggested else None,
+    }
 
 
 _EMPTY: dict[str, Any] = {"type": "doc", "content": [{"type": "paragraph"}]}

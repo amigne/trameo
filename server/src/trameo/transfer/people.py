@@ -5,12 +5,13 @@ A source names a person by e-mail and name (Notion), or only by its own user id
 member has it (accents and case ignored). A person not found is left out of the value and
 named in the report, once per property.
 
-A source known only by its own ids (AFFiNE backups): when the whole import names a single
-such account, it is the account running the import (a personal workspace), and the report
-says so. With several, they stay unmatched (mapping them by hand: #26).
+People no member matches, and every account of a source known only by its own ids
+(AFFiNE backups), are asked to the person who imports before anything is written (#26):
+they choose a member for each, or leave it out.
 """
 
 import unicodedata
+from collections.abc import Mapping
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -52,29 +53,77 @@ def _anonymous(person: PlannedPerson) -> bool:
     return not person.name and not person.email and person.source_id is not None
 
 
-def resolve_people(plan: Plan, members: list[Member], importer: UUID | None = None) -> None:
-    """Replaces the planned people of every person value by account ids, in place.
-    `importer`: the account running the import, given a lone anonymous account."""
-    matcher = PeopleMatcher(members)
-    missing: dict[str, dict[str, None]] = {}
-    anonymous = {
-        person.source_id
+def person_key(person: PlannedPerson) -> str:
+    """Identifies a person of the source across the values of an import."""
+    if person.source_id:
+        return person.source_id
+    if person.email:
+        return "email:" + _fold(person.email)
+    return "name:" + _fold(person.name or "")
+
+
+@dataclass(slots=True)
+class PersonQuestion:
+    """A person of the source no member matches, to be mapped by hand (#26)."""
+
+    key: str
+    label: str
+    email: str | None
+    count: int
+    columns: list[str]
+    # The member proposed: the account that imports, for the only account of a source
+    # that names people by its own ids.
+    suggested: UUID | None = None
+
+
+def _person_values(plan: Plan) -> list[tuple[PlannedValue, PlannedPerson]]:
+    return [
+        (value, person)
         for item in plan.items
         for value in item.properties
         if value.type == "person" and isinstance(value.value, list)
         for person in value.value
-        if isinstance(person, PlannedPerson) and _anonymous(person)
-    }
-    sole: UUID | None = None
+        if isinstance(person, PlannedPerson)
+    ]
+
+
+def people_questions(
+    plan: Plan, members: list[Member], importer: UUID | None = None
+) -> list[PersonQuestion]:
+    """The people of the source that match no member (by e-mail, then name), with how
+    many values name them and in which properties; the most named first. A source known
+    only by its own ids is always asked: with a single account, the account that imports
+    is proposed."""
+    matcher = PeopleMatcher(members)
+    found: dict[str, PersonQuestion] = {}
+    anonymous: set[str] = set()
+    for value, person in _person_values(plan):
+        if not _anonymous(person) and matcher.match(person) is not None:
+            continue
+        key = person_key(person)
+        if _anonymous(person):
+            anonymous.add(key)
+        question = found.get(key)
+        if question is None:
+            question = found[key] = PersonQuestion(key, person.label, person.email, 0, [])
+        question.count += 1
+        if value.name not in question.columns:
+            question.columns.append(value.name)
     if len(anonymous) == 1 and importer is not None and any(m.user_id == importer for m in members):
-        sole = importer
-        plan.warn(
-            tr(
-                "People: the only account of the source ({account}) goes to the account that"
-                " imports",
-                account=next(iter(anonymous)),
-            )
-        )
+        found[next(iter(anonymous))].suggested = importer
+    return sorted(found.values(), key=lambda q: (-q.count, q.label.casefold()))
+
+
+def resolve_people(
+    plan: Plan, members: list[Member], answers: Mapping[str, UUID | None] | None = None
+) -> None:
+    """Replaces the planned people of every person value by account ids, in place: the
+    member chosen for them (`answers`, by `person_key`; None: not kept), else the member
+    matched by e-mail or name. A person left out is named in the report, once per
+    property."""
+    matcher = PeopleMatcher(members)
+    chosen = dict(answers or {})
+    missing: dict[str, dict[str, None]] = {}
 
     def resolve(value: PlannedValue) -> None:
         if value.type != "person" or not isinstance(value.value, list):
@@ -83,7 +132,11 @@ def resolve_people(plan: Plan, members: list[Member], importer: UUID | None = No
         for person in value.value:
             if not isinstance(person, PlannedPerson):
                 continue
-            found = sole if sole is not None and _anonymous(person) else matcher.match(person)
+            key = person_key(person)
+            if key in chosen:
+                found = chosen[key]
+            else:
+                found = None if _anonymous(person) else matcher.match(person)
             if found is None:
                 missing.setdefault(value.name, {})[person.label] = None
             elif str(found) not in ids:
