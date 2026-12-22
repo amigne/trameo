@@ -66,21 +66,42 @@ class AiAgent:
         self.services = services
         self.pages = pages
 
+    async def _delegate(self, context: Context) -> UUID | None:
+        """The author of an automation run for someone else, when the author is not an owner
+        of the workspace (an automation manager, #211): the agent then spends the author's
+        keys and quota, and reads only what the author may read too (#709)."""
+        if context.acting_id == context.author_id:
+            return None
+        role = await self.services.access.workspace_role(context.author_id, context.workspace_id)
+        return None if role == "owner" else context.author_id
+
+    async def _payer(self, context: Context) -> UUID:
+        return await self._delegate(context) or context.acting_id
+
+    async def _readable(self, context: Context, page: UUID) -> bool:
+        rights = self.services.automations.rights
+        if not await rights.can(context.acting_id, page, "read"):
+            return False
+        author = await self._delegate(context)
+        return author is None or await rights.can(author, page, "read")
+
     async def _key(self, context: Context) -> tuple[Any, KeyInfo, Any]:
-        """The settings, key and model the acting account may use here."""
+        """The settings, key and model the acting account (or the author, see `_delegate`)
+        may use here."""
         from trameo.api.v1.ai import _workspace_owners
 
+        payer = await self._payer(context)
         ai = self.services.ai
         settings = await ai.settings()
         if not ai.available or not settings.enabled:
             raise StepError("AI is not available on this server.")
         if await ai.workspace_disabled(context.workspace_id):
             raise StepError("AI is turned off in this workspace.")
-        role = await self.services.access.workspace_role(context.acting_id, context.workspace_id)
+        role = await self.services.access.workspace_role(payer, context.workspace_id)
         if role is None:
             raise StepError("The account the automation acts for left the workspace.")
         keys = await ai.usable_keys(
-            context.acting_id,
+            payer,
             context.workspace_id,
             role,
             settings,
@@ -89,7 +110,7 @@ class AiAgent:
         )
         if not keys:
             raise StepError("No AI key can be used for this automation.")
-        states = await ai.quota_states(context.acting_id, keys)
+        states = await ai.quota_states(payer, keys)
         for key in keys:
             state = states.get(key.id)
             if state is None or not state.exhausted:
@@ -107,6 +128,8 @@ class AiAgent:
             return fit_pages([], context_tokens)
         source_id = _uuid(raw, "page to read")
         await context.require_page(source_id, "read")
+        if not await self._readable(context, source_id):
+            raise StepError("The page to read cannot be read by the automation's author.")
         source = await self.services.documents.get_page(source_id)
         if source is not None and not ai_context.allowed(source, local):
             raise StepError(_restricted(source.ai_access))
@@ -116,7 +139,7 @@ class AiAgent:
             p
             for p in pages
             if ai_context.allowed(p, local)
-            and await self.services.automations.rights.can(context.acting_id, p.id, "read")
+            and await self._readable(context, p.id)
         ]
         if source is None or not readable:
             return fit_pages([], context_tokens)
@@ -158,7 +181,7 @@ class AiAgent:
             estimated = False
         if in_tokens or out_tokens:
             await self.services.ai.record_usage(
-                user_id=context.acting_id,
+                user_id=await self._payer(context),
                 workspace_id=context.workspace_id,
                 key=key,
                 model=model.id,
@@ -206,14 +229,14 @@ class AiAgent:
         else:
             found = None
             title = str(config.get("title") or "")
+            if config.get("folder"):
+                # The new page takes the setting of the folder it goes into; checked before
+                # the model is asked (#710).
+                folder = _uuid(config["folder"], "folder")
+                await context.require_page(folder, "write")
+                found = await self.services.documents.get_page(folder)
         settings, key, model = await self._key(context)
         local = await ai_context.key_is_local(key)
-        if found is None and mode == "new_page" and config.get("folder"):
-            # The new page takes the setting of the folder it goes into.
-            try:
-                found = await self.services.documents.get_page(UUID(str(config["folder"])))
-            except ValueError:
-                found = None
         if found is not None and not ai_context.allowed(found, local):
             raise StepError(_restricted(found.ai_access))
         sources = await self._sources(context, config.get("sources"), model.context, local)
