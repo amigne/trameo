@@ -191,7 +191,7 @@ Une clé n'est plus jamais affichée une fois ajoutée : seuls ses quatre dernie
 
 - **Modèle par défaut** : le modèle utilisé quand vous laissez le choix sur **Automatique**.
 - **Qui peut l'utiliser** (clés de l'espace et de l'instance) : les rôles autorisés à l'utiliser.
-- **Quota par personne** (clés de l'espace et de l'instance) : ce que chaque personne peut utiliser avec elle **par jour**, **par semaine** ou **par mois**, en jetons, en argent, ou les deux ; le premier atteint bloque. Les deux vides : pas de limite. Les requêtes à un modèle sans prix ne comptent qu'en jetons.
+- **Quota par personne** (clés de l'espace et de l'instance) : ce que chaque personne peut utiliser avec elle **par jour**, **par semaine** ou **par mois**, en jetons, en argent, ou les deux ; le premier atteint bloque. Les deux vides : pas de limite. Les requêtes à un modèle sans prix ne comptent qu'en jetons ; avec un quota en argent seulement, ces modèles ne sont pas proposés.
 - **Lister à nouveau les modèles**, quand le fournisseur propose de nouveaux modèles.
 - **Remplacer la clé**, par exemple quand le fournisseur vous en a donné une nouvelle.
 - **Consommation** : les requêtes, les jetons, les images et leur coût sur les 30 derniers jours, par personne pour une clé de l'espace ou de l'instance. Les requêtes à un modèle sans prix ont un coût inconnu. Pour la clé de la recherche sémantique, **Indexation (recherche sémantique)** compte les pages envoyées pour être indexées.
@@ -286,7 +286,7 @@ Les réglages de l'instance sont dans **Administration** › **Assistant IA** :
 - Les modèles d'images sont reconnus à leur nom : un modèle auto-hébergé dont le nom ne dit pas qu'il dessine n'est pas proposé pour les images.
 - Anthropic, Mistral et DeepSeek ne génèrent pas d'images.
 - Une réponse d'un fournisseur de plus de 32 Mio (60 Mio pour une image) est refusée.
-- Les quotas comptent des jetons, pas de l'argent. Une image ne compte que les jetons indiqués par son fournisseur.
+- Une requête à un modèle sans prix ne compte qu'en jetons. Une image sans prix ne compte que les jetons indiqués par son fournisseur.
 - Les périodes des quotas suivent l'heure UTC.
 - Les clés personnelles n'ont pas de quota.
 - Une proposition est perdue si vous quittez la page avant de l'accepter, avec toutes ses versions.

@@ -5,7 +5,7 @@ of the person and the content to send.
 """
 
 import uuid
-from collections.abc import AsyncIterator, Collection, Sequence
+from collections.abc import AsyncIterator, Collection, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -26,7 +26,7 @@ from trameo.ai.models import (
     AiUsage,
     AiWorkspaceSettings,
 )
-from trameo.ai.prices import cost_of, find_price
+from trameo.ai.prices import Price, cost_of, find_price
 from trameo.ai.providers import (
     PRESETS,
     Embedded,
@@ -121,6 +121,17 @@ class McpServerInfo:
     has_secret: bool
 
 
+def priced(prices: Iterable[Price], provider: str, model: str, feature: Feature) -> bool:
+    """Whether the cost of a request to `model` for `feature` can be known: images need a
+    price per image, text a price for input and output tokens."""
+    price = find_price(prices, provider, model)
+    if price is None:
+        return False
+    if feature == "image":
+        return price.image is not None
+    return price.input is not None and price.output is not None
+
+
 @dataclass(frozen=True, slots=True)
 class KeyInfo:
     """A key as shown: never its secret."""
@@ -145,14 +156,24 @@ class KeyInfo:
     def custom_url(self) -> bool:
         return self.base_url is not None
 
+    @property
+    def money_only(self) -> bool:
+        """A quota in money and none in tokens: a request of unknown cost would not count
+        (#672)."""
+        return (
+            self.quota is not None and self.quota.amount is not None and self.quota.tokens is None
+        )
+
     def models_for(self, settings: AiSettings, feature: Feature) -> list[ModelInfo]:
         """The allowed models of this key that can do a feature: images need a model that
-        generates them, text features one that chats."""
+        generates them, text features one that chats. Under a quota in money only, the
+        models whose price is known for that feature (#672)."""
         return [
             m
             for m in self.models
             if (m.image if feature == "image" else m.chat)
             and settings.model_allowed(self.provider, m.id)
+            and (not self.money_only or priced(settings.price_list, self.provider, m.id, feature))
         ]
 
     def pick_model(
