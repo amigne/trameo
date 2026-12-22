@@ -304,6 +304,8 @@ async def test_refusal_and_revocation(
         "https://clïent.example/callback",
         "https://client.example\t/callback",
         "https:client.example/callback",
+        "https://[fe80::1]/callback",
+        "https://client.example:0/callback",
     ],
 )
 async def test_redirect_addresses_refused(
@@ -415,3 +417,23 @@ def test_redirect_host_of_private_schemes() -> None:
     assert redirect_host(check_redirect_uri("com.example.app:/oauth")) == "com.example.app"
     assert redirect_host(check_redirect_uri("https://Client.Example:8443/cb")) == "client.example"
     assert redirect_host(check_redirect_uri("http://[::1]:5000/cb")) == "::1"
+
+
+def test_loopback_redirect_given_is_checked() -> None:
+    """Any port on the loopback interface, but the address given is read like a browser
+    reads it (#695)."""
+    from trameo.identity.oauth import redirect_matches
+
+    registered = ("http://127.0.0.1/cb", "http://localhost:4000/cb")
+    assert redirect_matches(registered, "http://127.0.0.1:5000/cb")
+    assert redirect_matches(registered, "http://localhost/cb")
+    for given in (
+        "http://evil.example\\@127.0.0.1/cb",
+        "http://evil.example%5C@127.0.0.1/cb",
+        "http://evil.example@127.0.0.1/cb",
+        "http://evil.example\\@localhost/cb",
+        "http://127.0.0.1:5000/cb#x",
+        "http://127.0.0.1:0/cb",
+        "http://127.0.0.1/other",
+    ):
+        assert not redirect_matches(registered, given), given

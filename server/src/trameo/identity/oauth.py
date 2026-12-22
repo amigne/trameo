@@ -108,6 +108,13 @@ def _loopback(host: str | None) -> bool:
         return False
 
 
+def _link_local(host: str | None) -> bool:
+    try:
+        return host is not None and ipaddress.ip_address(host).is_link_local
+    except ValueError:
+        return False
+
+
 def redirect_host(uri: str) -> str:
     """The host a redirect address leads to, as shown to the person and checked against
     the administrator's list; the scheme for a private-use scheme, whatever follows it:
@@ -139,6 +146,8 @@ def check_redirect_uri(uri: object) -> str:
     scheme = parts.scheme.lower()
     if scheme in ("http", "https") and not _AUTHORITY.fullmatch(parts.netloc):
         raise InvalidRedirectUri("A redirect address is a URL")
+    if parts.port == 0 or _link_local(parts.hostname):
+        raise InvalidRedirectUri("A redirect address is a URL")
     if scheme == "https" and parts.hostname:
         return uri
     if scheme == "http" and _loopback(parts.hostname):
@@ -150,10 +159,12 @@ def check_redirect_uri(uri: object) -> str:
 
 def redirect_matches(registered: tuple[str, ...], given: str) -> bool:
     """The address given is one registered; on the loopback interface any port (RFC 8252,
-    7.3: a native application listens on the port it gets)."""
+    7.3: a native application listens on the port it gets). The address given is checked
+    as at registration first: its host is then the one a browser opens (#695)."""
     if given in registered:
         return True
     try:
+        check_redirect_uri(given)
         asked = urlsplit(given)
         if asked.scheme != "http" or not _loopback(asked.hostname):
             return False
@@ -166,7 +177,7 @@ def redirect_matches(registered: tuple[str, ...], given: str) -> bool:
                 and known.query == asked.query
             ):
                 return True
-    except ValueError:
+    except ValueError, InvalidRedirectUri:
         return False
     return False
 
