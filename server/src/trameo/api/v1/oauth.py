@@ -83,6 +83,10 @@ async def _client(
     settings = await services.instance.get()
     if settings.oauth_policy == "off":
         raise _refused("oauth_disabled", "OAuth is turned off on this instance", 403)
+    base = public_base(request)
+    if base is None:
+        # OAuth needs a stable public address; without it, it is not served (#686).
+        raise _refused("oauth_disabled", "OAuth is not fully configured on this instance", 503)
     client = await services.oauth.client(client_id)
     if client is None:
         raise _refused("oauth_unknown_client", "Unknown application")
@@ -100,7 +104,7 @@ async def _client(
         check_challenge(challenge, method)
     except OAuthError as exc:
         raise _refused("oauth_invalid_request", exc.message) from exc
-    if resource and resource.rstrip("/") != mcp_resource(public_base(request)):
+    if resource and resource.rstrip("/") != mcp_resource(base):
         raise _refused("oauth_invalid_request", "Unknown resource")
     return client
 
@@ -187,7 +191,8 @@ async def answer_authorization(
         params["error"] = "access_denied"
     if body.state is not None:
         params["state"] = body.state
-    params["iss"] = public_base(request)
+    # _client above refused the request unless the public address is set (#686).
+    params["iss"] = public_base(request) or ""
     return AnswerOut(redirect_to=_back(body.redirect_uri, params))
 
 
