@@ -743,6 +743,31 @@ async function shoot(page, lang, t, data) {
     await guest.close();
   }
 
+  // Cleaning up the workspace (#114): a second "Budget" at the root, a duplicate and an
+  // orphan. No later screenshot shows this workspace.
+  await ok(
+    await data.api.post(`/api/v1/workspaces/${data.workspace.id}/pages`, {
+      data: { title: "Budget", markdown: lang === "fr" ? "Billets : 120 €" : "Tickets: €120" },
+    }),
+    "duplicate",
+  );
+  await page.goto(`${BASE}/p/${trip}`);
+  await page.locator(".ProseMirror").first().waitFor();
+  await page
+    .getByRole("button", {
+      name: t("Workspace: {{name}}. Switch workspace", { name: data.workspace.name }),
+    })
+    .click();
+  await page.getByRole("menuitem", { name: t("Clean up the workspace…") }).click();
+  const cleanup = page.getByRole("dialog", { name: t("Clean up the workspace") });
+  await cleanup
+    .getByRole("button", { name: t("Merge into the page kept") })
+    .first()
+    .waitFor();
+  await page.evaluate(() => document.activeElement?.blur());
+  await save("cleanup");
+  await page.keyboard.press("Escape");
+
   // The tutorial's steps, in a workspace as the tutorial leaves it: made again, since the
   // other scenes changed this one.
   const tutorial = await prepare(data.api, lang, t, page);

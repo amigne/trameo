@@ -2,6 +2,9 @@
 
 from trameo.links.projector import LinkProjector, LinkReaders
 from trameo.links.service import (
+    Cleanup,
+    CleanupPage,
+    DeadLink,
     GraphEdge,
     GraphNode,
     LinkedPage,
@@ -9,9 +12,15 @@ from trameo.links.service import (
     PageLinks,
     Unprojected,
     WorkspaceGraph,
+    dead_link_key,
+    duplicate_key,
+    orphan_key,
 )
 
 __all__ = [
+    "Cleanup",
+    "CleanupPage",
+    "DeadLink",
     "GraphEdge",
     "GraphNode",
     "LinkProjector",
@@ -21,4 +30,7 @@ __all__ = [
     "PageLinks",
     "Unprojected",
     "WorkspaceGraph",
+    "dead_link_key",
+    "duplicate_key",
+    "orphan_key",
 ]
