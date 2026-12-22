@@ -697,6 +697,12 @@ async def prepare_instance(services: Services) -> None:
     reserved = await services.documents.claim_orphans(orphans)
     if reserved:
         logger.info("%d page id(s) without a workspace reserved", reserved)
+    instance = await services.instance.get()
+    if instance.oauth_policy != "off" and not services.settings.public_url:
+        logger.warning(
+            "OAuth is turned on but TRAMEO_PUBLIC_URL is not set: OAuth connectors cannot "
+            "connect until it is configured (#686)."
+        )
     code = await services.identity.issue_setup_code()
     if code is not None:
         announce_setup_code(code)

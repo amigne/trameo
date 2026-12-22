@@ -34,10 +34,13 @@ MAX_FORM = 16_000
 SCOPES = ["read", "write"]
 
 
-def public_base(request: Request) -> str:
-    """The address of the instance: the configured one, else the one the request reached."""
+def public_base(request: Request) -> str | None:
+    """The configured public address of the instance (`TRAMEO_PUBLIC_URL`), or None when it
+    is not set. OAuth needs a stable public address (#686): without it the discovery
+    documents, the issuer and the resource would be built from the request, whose host the
+    client controls, so OAuth is not served at all until it is configured."""
     configured = services_of(request).settings.public_url
-    return (configured or str(request.base_url)).rstrip("/")
+    return configured.rstrip("/") if configured else None
 
 
 def mcp_resource(base: str) -> str:
@@ -70,6 +73,11 @@ def _oauth_error(error: str, description: str, code: int = 400) -> JSONResponse:
     )
 
 
+def _misconfigured() -> JSONResponse:
+    """OAuth is turned on but TRAMEO_PUBLIC_URL is not set, so it cannot be served (#686)."""
+    return _oauth_error("server_error", "OAuth needs TRAMEO_PUBLIC_URL on this instance", 503)
+
+
 async def _settings(request: Request) -> InstanceSettings:
     return await services_of(request).instance.get()
 
@@ -80,6 +88,8 @@ async def protected_resource(request: Request) -> Response:
     if (await _settings(request)).oauth_policy == "off":
         return Response(status_code=status.HTTP_404_NOT_FOUND)
     base = public_base(request)
+    if base is None:
+        return Response(status_code=status.HTTP_404_NOT_FOUND)
     return JSONResponse(
         {
             "resource": mcp_resource(base),
@@ -96,6 +106,8 @@ async def authorization_server(request: Request) -> Response:
     if (await _settings(request)).oauth_policy == "off":
         return Response(status_code=status.HTTP_404_NOT_FOUND)
     base = public_base(request)
+    if base is None:
+        return Response(status_code=status.HTTP_404_NOT_FOUND)
     return JSONResponse(
         {
             "issuer": base,
@@ -119,6 +131,8 @@ async def register(request: Request) -> Response:
     settings = await _settings(request)
     if settings.oauth_policy == "off":
         return _oauth_error("access_denied", "OAuth is turned off on this instance", 403)
+    if public_base(request) is None:
+        return _misconfigured()
     if register_limiter.attempt(f"ip:{client_ip(request)}") is None:
         return _oauth_error("slow_down", "Too many registrations, try again later", 429)
     raw = await request.body()
@@ -217,8 +231,11 @@ async def token(request: Request) -> Response:
         return _oauth_error("invalid_client", "Unknown client", 401)
     if not client_allowed(settings, client):
         return _oauth_error("unauthorized_client", "This application is not allowed")
+    base = public_base(request)
+    if base is None:
+        return _misconfigured()
     resource = form.get("resource")
-    if resource and resource.rstrip("/") != mcp_resource(public_base(request)):
+    if resource and resource.rstrip("/") != mcp_resource(base):
         return _oauth_error("invalid_target", "Unknown resource")
     try:
         match form.get("grant_type"):

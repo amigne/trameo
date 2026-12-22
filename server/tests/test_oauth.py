@@ -27,6 +27,16 @@ def _fresh_limits() -> None:
         limiter._hits.clear()
 
 
+@pytest.fixture(autouse=True)
+def _public_url(client: httpx.AsyncClient) -> Any:
+    """OAuth needs a configured public address (#686); a deployment sets TRAMEO_PUBLIC_URL."""
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    before = services.settings.public_url
+    services.settings.public_url = "http://test"
+    yield
+    services.settings.public_url = before
+
+
 async def _policy(
     client: httpx.AsyncClient, admin: Account, policy: str, hosts: list[str] | None = None
 ) -> dict[str, Any]:
@@ -103,6 +113,26 @@ async def test_off_by_default(client: httpx.AsyncClient) -> None:
     refused = await client.post("/api/mcp", json=INIT)
     assert refused.status_code == 401
     assert "resource_metadata" not in refused.headers["www-authenticate"]
+
+
+async def test_public_url_required(client: httpx.AsyncClient, admin: Account) -> None:
+    """With OAuth on but TRAMEO_PUBLIC_URL unset, OAuth is not served (#686): the metadata
+    is absent and registration is refused, rather than built from the request's host."""
+    await _policy(client, admin, "open")
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    services.settings.public_url = None
+
+    assert (await client.get("/.well-known/oauth-authorization-server")).status_code == 404
+    assert (await client.get("/.well-known/oauth-protected-resource/api/mcp")).status_code == 404
+
+    refused = await _register(client)
+    assert refused.status_code == 503, refused.text
+    assert refused.json()["error"] == "server_error"
+
+    # The 401 of the MCP server no longer points at metadata that cannot be served.
+    unauthorized = await client.post("/api/mcp", json=INIT)
+    assert unauthorized.status_code == 401
+    assert "resource_metadata" not in unauthorized.headers["www-authenticate"]
 
 
 async def test_the_whole_flow(client: httpx.AsyncClient, admin: Account, alice: Account) -> None:
