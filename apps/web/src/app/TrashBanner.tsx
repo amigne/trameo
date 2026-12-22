@@ -1,8 +1,8 @@
 import { Button } from "@trameo/ui";
 import { RotateCcw } from "lucide-react";
 import { useState } from "react";
-import { useErasing } from "./delete-items.ts";
 import { t } from "./i18n.ts";
+import { useWorkspace } from "./workspace.tsx";
 
 export function TrashBanner({
   id,
@@ -17,7 +17,7 @@ export function TrashBanner({
   what?: string;
 }) {
   const [confirming, setConfirming] = useState(false);
-  const erasing = useErasing().has(id);
+  const erasing = useWorkspace().tree.get(id)?.erasing === true;
   if (erasing) {
     return (
       <div

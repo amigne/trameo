@@ -25,12 +25,14 @@ from trameo.ai import (
     BlockedAddress,
     ContextPassage,
     ContextTemplate,
+    KeyInfo,
     ProviderError,
     Unreadable,
 )
 from trameo.api.bootstrap import Services
 from trameo.blocks import Node, expand_synced, fragment_to_json
 from trameo.core.i18n import tr
+from trameo.core.network import local_url
 from trameo.documents import CONTENT
 from trameo.documents.models import Page
 from trameo.documents.properties import root_entry
@@ -57,6 +59,25 @@ class Query:
     model: str
     vector: list[float] | None
     text: str
+
+
+# --- AI access per folder or page (#112) ------------------------------------------------
+
+
+def levels_for(local: bool) -> tuple[str, ...]:
+    """The AI levels of the pages a model may read: a local model also those restricted to
+    local models."""
+    return ("all", "local") if local else ("all",)
+
+
+def allowed(page: Page, local: bool) -> bool:
+    """Whether a model may read this page (with its local model or not)."""
+    return page.ai_access in levels_for(local)
+
+
+async def key_is_local(key: KeyInfo) -> bool:
+    """A key whose address stays on the local network: its model is local."""
+    return await local_url(key.base_url)
 
 
 def _cached(key: tuple[str, str]) -> list[float] | None:
@@ -128,9 +149,10 @@ async def chat_passages(
     workspace_id: UUID,
     exclude: Iterable[UUID],
     budget_chars: int,
+    local: bool = False,
 ) -> list[ContextPassage]:
     """The passages of the workspace closest to the question, outside the pages already
-    sent, best first, while they fit."""
+    sent and those the model may not read, best first, while they fit."""
     found = await services.semantic.passages(
         model=query.model,
         vector=query.vector,
@@ -138,6 +160,7 @@ async def chat_passages(
         workspaces=[workspace_id],
         exclude=exclude,
         limit=16,
+        levels=levels_for(local),
     )
     kept: list[ContextPassage] = []
     for passage in found:
@@ -196,10 +219,11 @@ def _is_parent_macro(node: Node) -> bool:
 
 
 async def location_template(
-    services: Services, workspace_id: UUID, location_id: UUID | None
+    services: Services, workspace_id: UUID, location_id: UUID | None, local: bool = False
 ) -> ContextTemplate | None:
     """The template a folder or a database gives to its new pages or rows, its `{{PARENT}}`
-    chain expanded (ADR 0026); None when the location has none, or it is trashed."""
+    chain expanded (ADR 0026); None when the location has none, or it is trashed. A
+    template the model may not read (#112) is left out."""
     if location_id is None:
         return None
     root = await services.load_doc(root_doc_id(workspace_id))
@@ -215,6 +239,8 @@ async def location_template(
             return None
         entry = root_entry(root, UUID(item_id))
         if page is None or page.in_trash or page.workspace_id != workspace_id:
+            return None
+        if not allowed(page, local):
             return None
         if entry is None or entry.get("template") is not True:
             return None
@@ -262,3 +288,25 @@ def chat_location(page: Page | None) -> UUID | None:
     if page is None:
         return None
     return page.id if page.kind in ("folder", "database") else page.parent_id
+
+
+# The guidelines given to the assistant (#499), at most.
+MAX_GUIDELINES = 8_000
+
+
+async def guidelines(services: Services, workspace_id: UUID, local: bool = False) -> str | None:
+    """The workspace's AI guidelines page, as Markdown, cut to `MAX_GUIDELINES`; None when
+    the model may not read it (#112)."""
+    page_id = (await services.ai.guidelines_pages([workspace_id])).get(workspace_id)
+    page = await services.documents.get_page(page_id) if page_id is not None else None
+    if page is None or page.in_trash or page.workspace_id != workspace_id or page.kind != "page":
+        return None
+    if not allowed(page, local):
+        return None
+    every = await services.documents.list_pages(workspace_id)
+    titles = {str(p.id): p.title.strip() or tr("Untitled") for p in every}
+    doc = await services.load_doc(str(page.id))
+    content: Node = fragment_to_json(doc.get(CONTENT, type=XmlFragment))
+    content = await services.page_expander(workspace_id, levels_for(local))(content, page.id)
+    text = services.blocks.to_markdown(content, titles.get, lambda _other: None).strip()
+    return text[:MAX_GUIDELINES] or None

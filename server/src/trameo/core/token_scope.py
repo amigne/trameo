@@ -5,6 +5,8 @@ The scope lives in a context variable set when the request's credentials are res
 caps the roles of the token's owner with it.
 """
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Final, Literal
@@ -21,6 +23,8 @@ class TokenScope:
     access: TokenAccess
     # None: every workspace of the owner, now and later.
     workspaces: frozenset[UUID] | None
+    # Given to a connected application (OAuth): for the MCP server only (#696).
+    connector: bool = False
 
     @property
     def read_only(self) -> bool:
@@ -36,3 +40,21 @@ def set_token_scope(scope: TokenScope | None) -> None:
 
 def current_token_scope() -> TokenScope | None:
     return _current.get()
+
+
+_model_reader: ContextVar[bool] = ContextVar("model_reader", default=False)
+
+
+@contextmanager
+def reading_for_model() -> Iterator[None]:
+    """The API calls made inside are the MCP server's (#671, #696): for an outside model.
+    Set in the process, never from a request: a client cannot claim it."""
+    reset = _model_reader.set(True)
+    try:
+        yield
+    finally:
+        _model_reader.reset(reset)
+
+
+def for_model() -> bool:
+    return _model_reader.get()

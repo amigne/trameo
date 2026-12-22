@@ -30,13 +30,20 @@ from trameo.backup.crypto import (
     HEADER,
     TAG,
     CryptoError,
-    Sealer,
+    Sealing,
     new_key_pair,
     new_secret_key,
     sealed_size,
     sealer_from,
 )
-from trameo.backup.layout import DUMP, MANIFEST, SEALED_DUMP, VERIFICATION, write_json
+from trameo.backup.layout import (
+    AGE_DUMP,
+    DUMP,
+    MANIFEST,
+    SEALED_DUMP,
+    VERIFICATION,
+    write_json,
+)
 from trameo.core.config import get_settings
 
 PG_DOCKER = Path(__file__).parent / "bin" / "pg-docker"
@@ -80,7 +87,8 @@ def _service(
     files: Path,
     hook: _Hook,
     keep: int = 14,
-    sealer: Sealer | None = None,
+    sealer: Sealing | None = None,
+    readers: tuple[Sealing, ...] = (),
 ) -> BackupService:
     settings = BackupSettings(
         backup=BackupConfig(
@@ -90,6 +98,7 @@ def _service(
             pg_dump=_tool("pg_dump"),
             pg_restore=_tool("pg_restore"),
             sealer=sealer,
+            readers=readers,
         ),
         alerts=AlertConfig(webhook_url="https://alertes.example/hook"),
         keep=keep,
@@ -245,7 +254,7 @@ def _nothing_clear(root: Path, name: str, sha: str) -> None:
     """A sealed backup keeps no clear copy: no dump, no attached file, no PNG bytes."""
     folder = root / name
     assert not (folder / DUMP).exists()
-    assert (folder / SEALED_DUMP).is_file()
+    assert (folder / SEALED_DUMP).is_file() or (folder / AGE_DUMP).is_file()
     assert not Layout(root).blob(sha).exists()
     for path in root.rglob("*"):
         if path.is_file():
@@ -316,10 +325,10 @@ async def test_sealed_with_a_public_key(
     # Proved again without the private key: sizes and digests of the sealed files only.
     again = await service.verify(info.name)
     assert again.status == "ok", again.checks
-    assert "private key" in next(c["detail"] for c in again.checks if c["name"] == "restore")
+    assert "not given" in next(c["detail"] for c in again.checks if c["name"] == "restore")
     # The restore needs the private key.
     files = tmp_path / "restored-files"
-    with pytest.raises(BackupError, match="private key"):
+    with pytest.raises(BackupError, match="TRAMEO_BACKUP_PRIVATE_KEY"):
         await _service(root, dsn, files, _Hook(), sealer=sealer_from(None, public)).restore(
             info.name
         )

@@ -266,3 +266,165 @@ class LinkService:
         return [Unprojected(row[0], None) for row in roots] + [
             Unprojected(row[0], row[1]) for row in pages
         ]
+
+    # Cleanup (#114) ------------------------------------------------------------------
+
+    async def cleanup(self, workspace_id: UUID) -> Cleanup:
+        """What may clutter a workspace: pages that look like duplicates (same title),
+        links to pages that are gone or in the trash, and pages at the root nothing links
+        to. Items dismissed by a member are left out."""
+        params = {"workspace_id": workspace_id}
+        async with self._engine.connect() as conn:
+            dismissed = {row[0] for row in await conn.execute(_DISMISSED, params)}
+            duplicates: dict[str, list[CleanupPage]] = {}
+            for key, *page in await conn.execute(_DUPLICATES, params):
+                duplicates.setdefault(key, []).append(CleanupPage(*page))
+            dead = [DeadLink(*row) for row in await conn.execute(_DEAD_LINKS, params)]
+            orphans = [CleanupPage(*row) for row in await conn.execute(_ORPHANS, params)]
+        groups = [
+            pages
+            for pages in duplicates.values()
+            if duplicate_key([p.page_id for p in pages]) not in dismissed
+        ]
+        return Cleanup(
+            duplicates=groups,
+            dead_links=[
+                d for d in dead if dead_link_key(d.source_id, d.target_id) not in dismissed
+            ],
+            orphans=[p for p in orphans if orphan_key(p.page_id) not in dismissed],
+        )
+
+    async def dismiss(self, workspace_id: UUID, key: str, user_id: UUID) -> None:
+        """A member says an item is not clutter: it is no longer listed."""
+        async with self._engine.begin() as conn:
+            await conn.execute(
+                _DISMISS, {"workspace_id": workspace_id, "key": key[:MAX_KEY], "user_id": user_id}
+            )
+
+    async def restore_dismissed(self, workspace_id: UUID) -> int:
+        """Lists again every item dismissed in the workspace."""
+        async with self._engine.begin() as conn:
+            result = await conn.execute(_UNDISMISS, {"workspace_id": workspace_id})
+            return int(getattr(result, "rowcount", 0) or 0)
+
+
+MAX_KEY = 2000
+
+
+@dataclass(frozen=True, slots=True)
+class CleanupPage:
+    page_id: UUID
+    title: str
+    icon: str | None
+    parent_id: UUID | None
+
+
+@dataclass(frozen=True, slots=True)
+class DeadLink:
+    source_id: UUID
+    source_title: str
+    source_icon: str | None
+    target_id: UUID
+    # The page in the trash, or None for a page that no longer exists.
+    target_title: str | None
+    excerpt: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class Cleanup:
+    duplicates: list[list[CleanupPage]]
+    dead_links: list[DeadLink]
+    orphans: list[CleanupPage]
+
+
+def duplicate_key(page_ids: Sequence[UUID]) -> str:
+    """A group of duplicates, by its pages: a new page with the same title lists it again."""
+    return "duplicate:" + ",".join(sorted(str(p) for p in page_ids))
+
+
+def dead_link_key(source_id: UUID, target_id: UUID) -> str:
+    return f"dead:{source_id}:{target_id}"
+
+
+def orphan_key(page_id: UUID) -> str:
+    return f"orphan:{page_id}"
+
+
+# Pages a person writes, as opposed to templates, rows of a database, scratchpad notes and
+# synced contents; outside the trash (a page under a trashed one is in the trash, #549).
+_WRITTEN = """
+    p.workspace_id = :workspace_id
+    AND p.kind = 'page'
+    AND NOT p.in_trash
+    AND p.scratchpad_at IS NULL
+    AND NOT EXISTS (
+      SELECT 1 FROM page_search s WHERE s.page_id = p.id AND s.template
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM pages d WHERE d.id = p.parent_id AND d.kind = 'database'
+    )
+"""
+_DUPLICATES = text(
+    f"""
+    WITH written AS (
+      SELECT p.id, p.title, p.icon, p.parent_id,
+             lower(regexp_replace(btrim(p.title), '\\s+', ' ', 'g')) AS norm
+      FROM pages p
+      WHERE {_WRITTEN} AND btrim(p.title) <> ''
+    ),
+    doubled AS (
+      SELECT norm FROM written GROUP BY norm HAVING count(*) > 1
+    )
+    SELECT w.norm, w.id, w.title, w.icon, w.parent_id
+    FROM written w JOIN doubled d ON d.norm = w.norm
+    ORDER BY w.norm, w.id
+    """  # noqa: S608 - only the constant _WRITTEN goes in
+)
+# Links of a page's content to a page that no longer exists or is in the trash, once per
+# pair; the linking page outside the trash.
+_DEAD_LINKS = text(
+    """
+    SELECT DISTINCT ON (s.id, l.target_page_id)
+           s.id, s.title, s.icon, l.target_page_id,
+           CASE WHEN t.id IS NULL THEN NULL ELSE t.title END,
+           l.excerpt
+    FROM page_links l
+    JOIN pages s ON s.id = l.source_page_id
+    LEFT JOIN pages t ON t.id = l.target_page_id
+    WHERE l.workspace_id = :workspace_id
+      AND l.kind = 'content'
+      AND s.workspace_id = :workspace_id
+      AND NOT s.in_trash
+      AND s.kind <> 'synced'
+      AND (t.id IS NULL OR (t.workspace_id = :workspace_id AND t.in_trash))
+    ORDER BY s.id, l.target_page_id, l.position
+    """
+)
+# Pages at the root, without subpages, that no page outside the trash links to.
+_ORPHANS = text(
+    f"""
+    SELECT p.id, p.title, p.icon, p.parent_id
+    FROM pages p
+    WHERE {_WRITTEN}
+      AND p.parent_id IS NULL
+      AND NOT EXISTS (SELECT 1 FROM pages c WHERE c.parent_id = p.id AND NOT c.in_trash)
+      AND NOT EXISTS (
+        SELECT 1 FROM page_links l
+        JOIN pages s ON s.id = l.source_page_id
+        WHERE l.target_page_id = p.id
+          AND l.source_page_id <> p.id
+          AND s.workspace_id = :workspace_id
+          AND NOT s.in_trash
+      )
+    ORDER BY lower(p.title), p.id
+    """  # noqa: S608 - only the constant _WRITTEN goes in
+)
+_DISMISSED = text("SELECT key FROM cleanup_dismissals WHERE workspace_id = :workspace_id")
+_DISMISS = text(
+    """
+    INSERT INTO cleanup_dismissals (workspace_id, key, dismissed_by)
+    VALUES (:workspace_id, :key, :user_id)
+    ON CONFLICT (workspace_id, key) DO NOTHING
+    """
+)
+_UNDISMISS = text("DELETE FROM cleanup_dismissals WHERE workspace_id = :workspace_id")

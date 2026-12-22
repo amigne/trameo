@@ -19,7 +19,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, Protocol
 from uuid import UUID
 
-from sqlalchemy import delete, func, select, text, update
+from sqlalchemy import and_, case, delete, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
@@ -27,6 +27,7 @@ from trameo.automations.models import (
     Automation,
     AutomationCursor,
     AutomationHold,
+    AutomationManager,
     AutomationRun,
 )
 from trameo.automations.module_context import StepContext
@@ -74,6 +75,11 @@ class Limits:
     failures_to_suspend: int = 5
     max_seconds: float = 300
     retention_days: int = 90
+
+
+# How far an account may manage the automations of a workspace: all of them (its owners), or
+# only those it is the author of (a member granted "Manage automations", #211).
+Scope = Literal["all", "own"]
 
 
 class Rights(Protocol):
@@ -588,7 +594,55 @@ class AutomationService:
         )
 
     async def _author_manages(self, automation: AutomationInfo) -> bool:
-        return await self.rights.manages(automation.author_id, automation.workspace_id)
+        return await self.scope(automation.author_id, automation.workspace_id) is not None
+
+    # Members allowed to manage their own automations (#211)
+
+    async def scope(self, user_id: UUID, workspace_id: UUID) -> Scope | None:
+        """All the automations of the workspace (its owners), only the account's own (a
+        member granted the permission, while their role lets them write), or none."""
+        if await self.rights.manages(user_id, workspace_id):
+            return "all"
+        if user_id in await self.managers(workspace_id) and await self.rights.allows(
+            user_id, workspace_id, "write"
+        ):
+            return "own"
+        return None
+
+    async def managers(self, workspace_id: UUID) -> set[UUID]:
+        """The members granted "Manage automations" (owners need no grant)."""
+        async with self._engine.connect() as conn:
+            return set(
+                (
+                    await conn.execute(
+                        select(AutomationManager.user_id).where(
+                            AutomationManager.workspace_id == workspace_id
+                        )
+                    )
+                ).scalars()
+            )
+
+    async def set_manager(
+        self, workspace_id: UUID, user_id: UUID, granted: bool, by: UUID | None = None
+    ) -> None:
+        """Grants or revokes "Manage automations"; once revoked, the member's automations
+        are suspended until someone who manages them becomes their author."""
+        async with self._engine.begin() as conn:
+            if granted:
+                await conn.execute(
+                    insert(AutomationManager)
+                    .values(workspace_id=workspace_id, user_id=user_id, granted_by=by)
+                    .on_conflict_do_nothing()
+                )
+            else:
+                await conn.execute(
+                    delete(AutomationManager).where(
+                        AutomationManager.workspace_id == workspace_id,
+                        AutomationManager.user_id == user_id,
+                    )
+                )
+        if not granted:
+            await self.suspend_authors_who_left(workspace_id, user_id)
 
     # Holds (instance administrators)
 
@@ -797,7 +851,8 @@ class AutomationService:
                         # Stopped inside an error handler: its error.
                         **({"error": device_error} if device_error is not None else {}),
                     },
-                    log=log,
+                    # A run not taken (stopped, refused) keeps no log of the device (#743).
+                    log=log if state in ("queued", "failed", "succeeded") else [],
                     error=error if state in ("failed", "succeeded") else None,
                     due_at=now if state == "queued" else None,
                     finished_at=None if state == "queued" else now,
@@ -807,14 +862,14 @@ class AutomationService:
                 .returning(*AutomationRun.__table__.c)
             )
 
-        row, state, reason = await self._guarded_insert(automation, state, reason, now, run_row)
+        row, state, reason = await self._guarded_insert(
+            automation, state, reason, now, run_row, device=True
+        )
         if row is None:
             return await self.get_run(run_id), False
         run = _run(row)
-        if state == "failed":
-            await self._failed(automation, run)
-        elif state == "succeeded":
-            await self._succeeded(automation)
+        # A run the device says it finished is its word only: it neither suspends the
+        # automation nor clears its failures (#730).
         if state == "queued" and self.wake is not None:
             self.wake()
         return run, True
@@ -826,14 +881,17 @@ class AutomationService:
         reason: str | None,
         now: datetime,
         statement: Callable[[str, str | None], Any],
+        *,
+        device: bool = False,
     ) -> tuple[Any, str, str | None]:
         """Inserts a run (`statement` for its state and reason), refused when its workspace
         is held or the automation over its rate; the row (None when it existed already),
-        the state and the reason."""
+        the state and the reason. A run a `device` finished counts toward the rate too
+        (#730)."""
         async with self._engine.begin() as conn:
             if state == "queued" and await self._held(conn, automation.workspace_id):
                 state, reason = "refused", "held"
-            if state == "queued":
+            if state == "queued" or (device and state in ("failed", "succeeded")):
                 reason = await self._over_rate(conn, automation.id, now)
                 if reason is not None:
                     state = "refused"
@@ -907,15 +965,31 @@ class AutomationService:
     async def _over_rate(
         self, conn: AsyncConnection, automation_id: UUID, now: datetime
     ) -> str | None:
-        counted = AutomationRun.state != "refused"
+        # Neither a refused run nor one a device sent for a definition changed since (#743)
+        # did anything.
+        counted = and_(
+            AutomationRun.state != "refused",
+            or_(AutomationRun.device.is_(None), AutomationRun.state != "stopped"),
+        )
+        # A run reported by a device carries the time it started there, maybe long ago: it
+        # counts from when it reached the server (queued or finished then, #731).
+        seen = case(
+            (AutomationRun.device.is_(None), AutomationRun.created_at),
+            else_=func.greatest(
+                AutomationRun.created_at,
+                func.coalesce(
+                    AutomationRun.finished_at, AutomationRun.due_at, AutomationRun.created_at
+                ),
+            ),
+        )
         minute, day = (
             await conn.execute(
                 select(
-                    func.count().filter(AutomationRun.created_at > now - timedelta(minutes=1)),
+                    func.count().filter(seen > now - timedelta(minutes=1)),
                     func.count(),
                 ).where(
                     AutomationRun.automation_id == automation_id,
-                    AutomationRun.created_at > now - timedelta(days=1),
+                    seen > now - timedelta(days=1),
                     counted,
                 )
             )
@@ -1512,8 +1586,9 @@ class AutomationService:
                 done += 1
 
     async def suspend_authors_who_left(self, workspace_id: UUID, user_id: UUID) -> int:
-        """A member left or lost the role to manage: their automations are suspended."""
-        if await self.rights.manages(user_id, workspace_id):
+        """A member left or lost the role (or the permission, #211) to manage: their
+        automations are suspended."""
+        if await self.scope(user_id, workspace_id) is not None:
             return 0
         suspended = 0
         for automation in await self.list_for(workspace_id):

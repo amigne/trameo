@@ -14,6 +14,14 @@ At the end, a report gives the number of pages, folders, databases, attached fil
 
 ![The window to import notes](images/import-notes.png)
 
+### People of the archive
+
+When the archive names people in person columns that Trameo does not recognize among the members of the workspace (an AFFiNE account, or a Notion person whose e-mail and name match no member), the import waits before writing anything. The window lists each person, with the number of values that name them and the columns they are in. For each, choose a member of the workspace, or **Do not keep**. For an AFFiNE backup that names a single account, you are proposed.
+
+**Continue** goes on with the import: the values go to the members chosen, and the people not kept are listed in the report. **Cancel the import** drops it, and nothing is written. If you close the window or reload the page, **Import notes…** asks again. An import left without an answer for a day is dropped.
+
+![The people of an archive, to choose a member for each](images/import-people.png)
+
 ## Obsidian
 
 Compress the folder of the vault into a `.zip` (right-click on the folder, “Compress”), then import it.
@@ -59,6 +67,6 @@ Import a `.zip` of `.md` files from any other tool. Folders become folders, link
 - Content Trameo cannot show yet is kept as an imported block, which can be copied, turned into a code block or deleted.
 - Images hosted elsewhere than in the export are not downloaded. With the Notion connection, page icons are: an external image used as an icon becomes an image icon.
 - Comments, and the formulas of Notion databases, are not imported (formulas keep their result).
-- Mentions of people from Notion keep their name but are linked to no Trameo account.
+- Mentions of people from Notion, in the text, keep their name but are linked to no Trameo account.
 - A Notion relation to a database that is not imported keeps the titles of its pages, as text; a Notion rollup that Trameo cannot compute (an unsupported function, or one that reads the title, a formula or another rollup) keeps its result. With an export archive, relations and rollups keep their text.
 - Confluence cannot be imported yet.

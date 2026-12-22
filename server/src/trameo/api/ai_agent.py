@@ -25,6 +25,7 @@ from trameo.ai import (
     fit_pages,
 )
 from trameo.ai.providers import estimate_tokens
+from trameo.api import ai_context
 from trameo.automations import Action, Context, Setting, StepError
 from trameo.core.i18n import current_language, language_of
 from trameo.documents.automation_ops import (
@@ -53,26 +54,54 @@ def _uuid(value: object, what: str) -> UUID:
         raise StepError(f"The {what} is not valid.") from exc
 
 
+def _restricted(level: str) -> str:
+    """Why the agent stops at a page restricted for AI (#112)."""
+    if level == "off":
+        return "AI is turned off for this page."
+    return "Only local models may read this page."
+
+
 class AiAgent:
     def __init__(self, services: Services, pages: PageActions) -> None:
         self.services = services
         self.pages = pages
 
+    async def _delegate(self, context: Context) -> UUID | None:
+        """The author of an automation run for someone else, when the author is not an owner
+        of the workspace (an automation manager, #211): the agent then spends the author's
+        keys and quota, and reads only what the author may read too (#709)."""
+        if context.acting_id == context.author_id:
+            return None
+        role = await self.services.access.workspace_role(context.author_id, context.workspace_id)
+        return None if role == "owner" else context.author_id
+
+    async def _payer(self, context: Context) -> UUID:
+        return await self._delegate(context) or context.acting_id
+
+    async def _readable(self, context: Context, page: UUID) -> bool:
+        rights = self.services.automations.rights
+        if not await rights.can(context.acting_id, page, "read"):
+            return False
+        author = await self._delegate(context)
+        return author is None or await rights.can(author, page, "read")
+
     async def _key(self, context: Context) -> tuple[Any, KeyInfo, Any]:
-        """The settings, key and model the acting account may use here."""
+        """The settings, key and model the acting account (or the author, see `_delegate`)
+        may use here."""
         from trameo.api.v1.ai import _workspace_owners
 
+        payer = await self._payer(context)
         ai = self.services.ai
         settings = await ai.settings()
         if not ai.available or not settings.enabled:
             raise StepError("AI is not available on this server.")
         if await ai.workspace_disabled(context.workspace_id):
             raise StepError("AI is turned off in this workspace.")
-        role = await self.services.access.workspace_role(context.acting_id, context.workspace_id)
+        role = await self.services.access.workspace_role(payer, context.workspace_id)
         if role is None:
             raise StepError("The account the automation acts for left the workspace.")
         keys = await ai.usable_keys(
-            context.acting_id,
+            payer,
             context.workspace_id,
             role,
             settings,
@@ -81,32 +110,37 @@ class AiAgent:
         )
         if not keys:
             raise StepError("No AI key can be used for this automation.")
-        states = await ai.quota_states(context.acting_id, keys)
+        states = await ai.quota_states(payer, keys)
         for key in keys:
             state = states.get(key.id)
-            if state is None or state.used < state.tokens:
+            if state is None or not state.exhausted:
                 model = key.pick_model(settings, None, "write")
                 if model is not None:
                     return settings, key, model
         raise StepError("The AI quota is used up.")
 
-    async def _sources(self, context: Context, raw: object, context_tokens: int) -> Any:
+    async def _sources(
+        self, context: Context, raw: object, context_tokens: int, local: bool
+    ) -> Any:
         from trameo.api.v1.ai import _context_pages, _markdown
 
         if not raw:
             return fit_pages([], context_tokens)
         source_id = _uuid(raw, "page to read")
         await context.require_page(source_id, "read")
+        if not await self._readable(context, source_id):
+            raise StepError("The page to read cannot be read by the automation's author.")
         source = await self.services.documents.get_page(source_id)
+        if source is not None and not ai_context.allowed(source, local):
+            raise StepError(_restricted(source.ai_access))
         pages = await _context_pages(self.services, source)
+        # Its subpages that the model may not read (#112) are left out.
         readable = [
-            p
-            for p in pages
-            if await self.services.automations.rights.can(context.acting_id, p.id, "read")
+            p for p in pages if ai_context.allowed(p, local) and await self._readable(context, p.id)
         ]
         if source is None or not readable:
             return fit_pages([], context_tokens)
-        return fit_pages(await _markdown(self.services, source, readable), context_tokens)
+        return fit_pages(await _markdown(self.services, source, readable, local), context_tokens)
 
     async def _ask(
         self, context: Context, settings: Any, key: KeyInfo, model: Any, system: str, prompt: str
@@ -144,7 +178,7 @@ class AiAgent:
             estimated = False
         if in_tokens or out_tokens:
             await self.services.ai.record_usage(
-                user_id=context.acting_id,
+                user_id=await self._payer(context),
                 workspace_id=context.workspace_id,
                 key=key,
                 model=model.id,
@@ -183,6 +217,9 @@ class AiAgent:
         if mode not in MODES:
             raise StepError("Choose where the agent writes.")
         # Where it writes, checked before anything is sent to a provider.
+        # The agent writes: one who may not write never makes the model run, nor spends a
+        # key (#713).
+        await context.require_workspace("write")
         target: UUID | None = None
         if mode != "new_page":
             target = self.pages._page(context, config)
@@ -190,9 +227,19 @@ class AiAgent:
             found = await self.services.documents.get_page(target)
             title = found.title if found is not None else ""
         else:
+            found = None
             title = str(config.get("title") or "")
+            if config.get("folder"):
+                # The new page takes the setting of the folder it goes into; checked before
+                # the model is asked (#710).
+                folder = _uuid(config["folder"], "folder")
+                await context.require_page(folder, "write")
+                found = await self.services.documents.get_page(folder)
         settings, key, model = await self._key(context)
-        sources = await self._sources(context, config.get("sources"), model.context)
+        local = await ai_context.key_is_local(key)
+        if found is not None and not ai_context.allowed(found, local):
+            raise StepError(_restricted(found.ai_access))
+        sources = await self._sources(context, config.get("sources"), model.context, local)
         workspace = await self.services.workspaces.get(context.workspace_id)
         users = await self.services.identity.users_by_ids([context.acting_id])
         acting = users.get(context.acting_id)
@@ -201,7 +248,12 @@ class AiAgent:
         ) or current_language()
         variables = await self.pages._variables(context, title)
         system = agent_prompt(
-            language, sources, workspace.name if workspace else "", title, variables["date"]
+            language,
+            sources,
+            workspace.name if workspace else "",
+            title,
+            variables["date"],
+            await ai_context.guidelines(self.services, context.workspace_id, local),
         )
         text, in_tokens, out_tokens = await self._ask(context, settings, key, model, system, prompt)
         every = await self.services.documents.list_pages(context.workspace_id)

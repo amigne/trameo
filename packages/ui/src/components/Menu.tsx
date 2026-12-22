@@ -19,7 +19,8 @@ export function MenuContent({
         align={align}
         sideOffset={sideOffset}
         className={cn(
-          "z-50 min-w-48 rounded-lg border border-border bg-bg p-1 text-[13px] shadow-pop",
+          // A menu taller than the window scrolls instead of leaving items out of reach.
+          "z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-48 overflow-y-auto rounded-lg border border-border bg-bg p-1 text-[13px] shadow-pop",
           className,
         )}
         {...props}

@@ -10,6 +10,7 @@ from trameo.api.v1 import (
     automations,
     backups,
     buttons,
+    cleanup,
     comments,
     covers,
     databases,
@@ -17,6 +18,7 @@ from trameo.api.v1 import (
     exports,
     extensions,
     files,
+    guidelines,
     history,
     hooks,
     imports,
@@ -25,10 +27,12 @@ from trameo.api.v1 import (
     me,
     meta,
     notifications,
+    oauth,
     page_writes,
     pages,
     search,
     sessions,
+    tasks,
     tokens,
     transfers,
     users,
@@ -48,7 +52,11 @@ router.include_router(users.router)
 router.include_router(workspaces.router)
 router.include_router(deleted_workspaces.router)
 router.include_router(pages.router)
+router.include_router(cleanup.router)
+router.include_router(tasks.router)
 router.include_router(page_writes.router)
+router.include_router(guidelines.router)
+router.include_router(oauth.router)
 router.include_router(transfers.router)
 router.include_router(history.router)
 router.include_router(activity.router)

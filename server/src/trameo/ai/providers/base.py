@@ -48,7 +48,8 @@ PRESETS: Final[dict[Provider, Preset]] = {
     "custom": Preset("Self-hosted", "openai_compatible", None, 8_192, key_required=False),
 }
 
-Shape = Literal["square", "landscape", "portrait"]
+# "cover": a page cover (#650), the widest format the model makes.
+Shape = Literal["square", "landscape", "portrait", "cover"]
 
 # What a text is embedded for: an indexed passage, or a question searched among them.
 Purpose = Literal["document", "query"]

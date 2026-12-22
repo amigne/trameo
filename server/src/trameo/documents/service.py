@@ -18,6 +18,7 @@ from trameo.documents.tree import (
     SYNCED_KIND,
     PageNode,
     TagIndex,
+    ai_levels,
     effective_parents,
     in_trash,
     projected_nodes,
@@ -112,6 +113,7 @@ class DocumentService:
     ) -> None:
         parents = effective_parents(nodes)
         trash = in_trash(nodes, parents)
+        levels = ai_levels(nodes, parents)
         rows = [
             {
                 "id": node.id,
@@ -127,6 +129,7 @@ class DocumentService:
                     else None
                 ),
                 "in_trash": node.id in trash,
+                "ai_access": levels.get(node.id, "all"),
                 "review_at": node.review_at,
                 "review_owner": node.review_owner,
                 # Only a note at the root (of a personal workspace) is a scratchpad note.
@@ -161,6 +164,7 @@ class DocumentService:
                             "icon",
                             "trashed_at",
                             "in_trash",
+                            "ai_access",
                             "review_at",
                             "review_owner",
                             "scratchpad_at",

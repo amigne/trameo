@@ -26,10 +26,21 @@ Survolez le titre et cliquez sur **Ajouter une icône**, ou cliquez sur l'icône
 
 ### Couverture
 
-Survolez le titre et cliquez sur **Ajouter une couverture**. Ensuite :
+Survolez le titre et cliquez sur **Ajouter une couverture**. Dans l'onglet **Galerie**, cliquez sur :
+
+- une couleur ou un dégradé, ou l'une des **Photos** fournies avec Trameo (survolez une photo pour voir son auteur) ;
+- ou l'une des **Images de cet espace** : les images que ses pages affichent déjà, les plus récentes d'abord. **Rechercher dans les images** en trouve une par son nom. L'image est reprise telle quelle, sans être envoyée à nouveau.
+
+![La galerie de couvertures](images/cover-gallery.png)
+
+Dans l'onglet **Envoyer** :
 
 - **Envoyer une image** depuis votre appareil, ou collez ou déposez une image dans la fenêtre (largeur conseillée : au moins 1500 pixels) ;
 - ou saisissez l'adresse d'une image sur le web (elle doit commencer par `https://`) et cliquez sur **Valider**.
+
+Quand l'assistant IA peut générer des images pour vous dans cet espace, l'onglet **Générer avec l'IA** dessine une couverture à partir d'une description. Décrivez seulement l'image, pas son format : Trameo demande une bannière large, sans texte, avec le sujet au milieu. Cliquez sur **Générer** ; l'image s'affiche recadrée comme le sera la couverture. **Utiliser comme couverture** la met sur la page, **Réessayer** en dessine une autre, et **Modifier la description** revient à la description. Rien ne change sur la page avant que vous cliquiez sur **Utiliser comme couverture**. Voir [Générer une image](ai-assistant.md#générer-une-image).
+
+![Une couverture générée par l'assistant](images/cover-ai.png)
 
 Survolez la couverture pour la modifier :
 
@@ -202,6 +213,18 @@ Vous pouvez aussi faire glisser une sélection dans l'arbre.
 
 ![Deux pages sélectionnées, et la barre de la sélection](images/select-pages.png)
 
+## Faire le ménage dans l'espace
+
+Dans le menu de l'espace, choisissez **Faire le ménage dans l'espace…**. Il liste :
+
+- les **Doublons possibles** : des pages de même titre (sans tenir compte des majuscules ni des espaces). Choisissez la page à garder, puis **Fusionner dans la page gardée** : le contenu des autres est ajouté à sa fin, leurs liens, relations et sous-pages mènent à elle, et elles vont à la corbeille. **Pas des doublons** masque le groupe ;
+- les **Liens morts** : des liens vers une page supprimée, ou dans la corbeille. **Ouvrir** mène à la page qui contient le lien ; pour une page dans la corbeille, **Restaurer la page** la fait revenir ;
+- les **Pages orphelines** : des pages à la racine, sans sous-pages, vers lesquelles aucune page ne pointe. **Mettre à la corbeille** en retire une.
+
+![Faire le ménage dans l'espace](images/cleanup.png)
+
+Cliquer sur une page l'ouvre. **Ignorer** masque un élément pour tous les membres ; **Afficher à nouveau les éléments ignorés** les liste tous de nouveau. Les modèles, les lignes des bases de données et les notes du scratchpad sont laissés de côté. Les éditeurs et les propriétaires peuvent faire le ménage dans un espace.
+
 ## La corbeille
 
 **Mettre à la corbeille** (dans **Actions sur la page** ou dans le menu de l'arbre) supprime une page avec ses sous-pages. Une page à la corbeille peut encore être ouverte : un bandeau le signale et propose **Restaurer** et **Supprimer définitivement**.
@@ -226,7 +249,7 @@ Un message confirme la suppression, avec **Annuler** pendant 15 secondes ; l'él
 
 ![Le message d’un élément supprimé définitivement, avec Annuler](images/deleted-for-good.png)
 
-Un élément dont le contenu n'est pas chargé et synchronisé va à la corbeille, hors ligne par exemple. Un élément vide y va aussi quand Trameo est fermé ou rechargé avant la disparition du message.
+Un élément vide est effacé même quand Trameo est fermé ou rechargé avant la disparition du message : au prochain démarrage, ou par un autre appareil d'un membre qui peut modifier l'espace. Supprimé hors ligne, il est effacé quand Trameo retrouve la connexion, s'il est toujours vide ; un élément qui s'avère avoir du contenu reste dans la corbeille. Un élément restauré depuis la corbeille, ou modifié entre-temps, n'est jamais effacé. Tant qu'il n'est pas effacé, un élément vide n'apparaît pas dans la corbeille.
 
 ## Exporter et imprimer une page
 

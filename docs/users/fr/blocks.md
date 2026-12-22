@@ -59,6 +59,16 @@ Un bloc **Code** (`/code`, ou ` ``` ` en début de ligne) affiche du code avec c
 
 ![Un bloc de code et sa barre d'outils](images/block-code.png)
 
+### Diagrammes Mermaid
+
+Un **Diagramme Mermaid** (`/mermaid`) est un bloc de code en langage Mermaid : Trameo dessine le diagramme que décrit sa source (organigrammes, diagrammes de séquence, diagrammes de Gantt, camemberts et les autres types de diagrammes Mermaid). Un bloc de code dont le langage devient Mermaid devient aussi un diagramme, de même qu'un bloc de code Mermaid importé de Markdown ou de Notion.
+
+Sa barre d'outils choisit ce que le bloc affiche : **Code**, **Diagramme** ou **Les deux** (le diagramme au-dessus de sa source). Le diagramme est redessiné au fil de la saisie et suit le thème clair ou sombre. Quand la source contient une erreur, le message indique sa ligne, et le dernier diagramme dessiné reste affiché.
+
+Les liens et scripts écrits dans la source ne sont pas gardés dans le diagramme.
+
+![Un diagramme Mermaid au-dessus de sa source](images/block-mermaid.png)
+
 ## Formules
 
 Les formules s'écrivent en LaTeX.
@@ -116,6 +126,29 @@ Un **Sommaire** (`/toc`) liste les titres de la page, et reste à jour pendant q
 
 ![Une table des matières](images/block-toc.png)
 
+Le sommaire est présenté dans un cadre intitulé **Sommaire**. Quand la page a beaucoup de titres, le cadre en montre une dizaine et défile ; **Tout afficher** montre toute la liste, et **Afficher moins** rétablit le cadre réduit. Ce choix ne vaut que pour vous, pendant la lecture : la page s'ouvre toujours avec le cadre réduit. Les titres de niveau inférieur sont plus serrés. Quand vous faites défiler la page, le titre que vous lisez est mis en évidence dans la liste.
+
+![Un long sommaire](images/block-toc-long.png)
+
+Les exports et l'impression contiennent le sommaire complet.
+
+## Listes de pages
+
+Ces blocs affichent une liste qui reste à jour quand l'espace change :
+
+- **Sous-pages** (`/subpages`) : les pages sous cette page, dans l'ordre de la barre latérale ;
+- **Pages par tag ou propriété** (`/tagged`) : les pages qui ont un tag, ou une valeur d'une propriété **Sélection**, **Sélection multiple**, **Personne** ou **Case à cocher**, dans l'ordre de la barre latérale ;
+- **Modifications récentes** (`/recent`) : les dernières pages modifiées, la plus récente d'abord ;
+- **Tâches ouvertes** (`/open-tasks`) : les tâches ni cochées ni annulées, des pages modifiées le plus récemment d'abord, avec leur échéance et la page qui les contient.
+
+Cliquez sur une page pour l'ouvrir. Les pages de la corbeille et les modèles ne sont pas listés.
+
+La roue dentée de la liste ouvre ses réglages : le type de liste, puis **Pages sous** (**Cette page**, ou une autre page ou un dossier cherché par son titre) pour les sous-pages ; **Avec** (**Le tag**, ou une propriété) et le **Tag** ou la **Valeur** pour les pages par tag ou propriété ; **Nombre affiché** pour les modifications récentes et les tâches ouvertes ; et **Pages** (**Tout l'espace**, ou **Cette page et les pages en dessous**) pour les tâches ouvertes.
+
+![Une liste de sous-pages et une liste de tâches ouvertes](images/block-page-lists.png)
+
+Les exports, le PDF et l'impression contiennent la liste telle qu'elle est à ce moment, avec des liens vers les pages.
+
 ## Boutons
 
 Un **Bouton** (`/button`) exécute une automatisation au clic. Voir [Boutons](automations.md#boutons).
@@ -142,7 +175,7 @@ Cliquez sur une date pour la changer, ajouter une **Heure**, ou une **Date de fi
 
 ## Liens vers des pages
 
-**Lien vers une page** (`/page-link`), ou tapez `[[` dans le texte, puis cherchez la page ou la base de données par son titre ou l'un de ses alias. Tapez `#` après le nom d'une page pour viser l'un de ses titres.
+**Lien vers une page** (`/page-link`), ou tapez `[[` n'importe où dans le texte, même collé à un mot ou à une parenthèse, puis cherchez la page ou la base de données par son titre ou l'un de ses alias. Tapez `#` après le nom d'une page pour viser l'un de ses titres.
 
 Sous chaque suggestion, le menu indique où se trouve la page : ses dossiers et pages parents, ou « Racine de l'espace ». Un chemin trop long est raccourci par le début ; survolez-le pour le lire en entier. Vous distinguez ainsi des pages qui portent le même titre. À correspondance égale, les pages les plus proches de celle que vous modifiez viennent en premier : ses sous-pages, sa page parente et ses voisines, puis les pages plus éloignées dans l'arbre. Les titres proposés après `#` indiquent de la même façon la page et son emplacement.
 
@@ -201,5 +234,6 @@ Dans une ligne de base de données, **Contenu du modèle** (`/template-content`)
 - Les autres emplacements d'un bloc synchronisé ne se listent pas hors ligne.
 - Quand vous survolez le bloc ou le sélectionnez, une ligne sous lui indique qui l'a modifié en dernier et quand (la date complète au survol). Cette ligne n'apparaît ni en lecture seule ni à l'impression. Le modifier ne change pas la date de dernière modification des pages qui l'affichent.
 - Le contenu d'un bloc synchronisé qu'aucune page n'affiche plus depuis 30 jours (corbeille comprise) est supprimé. Une copie qui revient plus tard, par une ancienne version d'une page par exemple, indique que son contenu a été supprimé.
+- Les tâches ouvertes ne s'affichent que lorsque le serveur est joignable ; les autres listes fonctionnent aussi hors ligne.
 - Les images que les navigateurs ne savent pas afficher (TIFF, HEIC…) sont ajoutées comme fichiers.
 - Votre serveur peut fixer un quota de stockage pour les fichiers que chaque compte ajoute : au-delà, un nouveau fichier est refusé tant que vous n'en supprimez pas.

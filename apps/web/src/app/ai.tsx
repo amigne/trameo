@@ -128,17 +128,47 @@ function resetText(resetsAt: string): string {
   );
 }
 
-/** What is left of the quota of a key: "1,200 tokens left today", or when it starts again. */
+/** An amount of money in the instance's currency (#76): "CHF 1.20", "1,20 €"… */
+export function formatMoney(amount: number, currency: string): string {
+  try {
+    return formatNumber(amount, currentFormats(), {
+      style: "currency",
+      currency,
+      maximumFractionDigits: amount !== 0 && Math.abs(amount) < 0.01 ? 4 : 2,
+    });
+  } catch {
+    return `${formatNumber(amount, currentFormats())} ${currency}`;
+  }
+}
+
+/** What is left of the quota of a key: "1,200 tokens left today", "CHF 0.40 left this
+ * month", or when it starts again. */
 function quotaText(key: ChatKey): string | null {
   const quota = key.quota;
   if (!quota) return null;
   if (key.exhausted) return t("quota used up until {{date}}", { date: resetText(quota.resets_at) });
-  const left = formatNumber(quota.left, currentFormats());
-  return quota.period === "day"
-    ? t("{{left}} tokens left today", { left })
-    : quota.period === "week"
-      ? t("{{left}} tokens left this week", { left })
-      : t("{{left}} tokens left this month", { left });
+  const parts: string[] = [];
+  if (quota.left !== null) {
+    const left = formatNumber(quota.left, currentFormats());
+    parts.push(
+      quota.period === "day"
+        ? t("{{left}} tokens left today", { left })
+        : quota.period === "week"
+          ? t("{{left}} tokens left this week", { left })
+          : t("{{left}} tokens left this month", { left }),
+    );
+  }
+  if (quota.amount_left !== null && quota.amount_left !== undefined) {
+    const left = formatMoney(quota.amount_left, quota.currency ?? "USD");
+    parts.push(
+      quota.period === "day"
+        ? t("{{left}} left today", { left })
+        : quota.period === "week"
+          ? t("{{left}} left this week", { left })
+          : t("{{left}} left this month", { left }),
+    );
+  }
+  return parts.join(" · ") || null;
 }
 
 /**
@@ -206,6 +236,10 @@ export function unavailableText(reason: ChatStatus["reason"] | "read_only"): str
       return t("An administrator turned AI off.");
     case "workspace_disabled":
       return t("AI is turned off in this workspace.");
+    case "page_disabled":
+      return t("AI is turned off for this page.");
+    case "no_local_key":
+      return t("Only local models may read this page, and none can be used here.");
     case "read_only":
       return t("Read only: your role in this workspace does not allow changing pages.");
     default:

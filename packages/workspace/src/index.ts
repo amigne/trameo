@@ -1,4 +1,23 @@
 export {
+  bucketOf,
+  CHART_KINDS,
+  CHART_MEASURES,
+  type ChartData,
+  type ChartKey,
+  type ChartKind,
+  type ChartMeasure,
+  type ChartSettings,
+  chartColumns,
+  chartData,
+  DATE_BUCKETS,
+  type DateBucket,
+  DEFAULT_CHART,
+  type GroupKind,
+  groupKind,
+  readChart,
+  setViewChart,
+} from "./charts.ts";
+export {
   addToCollection,
   COLLECTIONS,
   type CollectionMatch,
@@ -63,7 +82,7 @@ export {
   ensureRow,
   readColumns,
 } from "./database.ts";
-export { type DatabaseDraft, fillDatabase } from "./database-draft.ts";
+export { type DatabaseDraft, draftFormulas, fillDatabase } from "./database-draft.ts";
 export { localDay, localMinute, pad2, utcDay, utcMinute } from "./days.ts";
 export {
   canDuplicate,
@@ -74,11 +93,16 @@ export {
   duplicateItem,
 } from "./duplicate.ts";
 export {
+  clearErasure,
   type EmptyCheck,
   type EmptyDocument,
+  ERASE_AFTER,
   emptyCandidate,
   emptyContent,
   emptyDocument,
+  erasureOf,
+  markErasure,
+  pendingErasures,
 } from "./empty-items.ts";
 export {
   FORMULA_FUNCTIONS,
@@ -129,6 +153,7 @@ export {
   purgePage,
   replaceText,
   restorePage,
+  setAiAccess,
   setAliases,
   setDescription,
   setIcon,
@@ -137,6 +162,18 @@ export {
   titleText,
   trashPage,
 } from "./ops.ts";
+export {
+  clampListLimit,
+  DEFAULT_LIST_LIMIT,
+  isPageListKind,
+  LIST_PROPERTY_TYPES,
+  listedPages,
+  MAX_LIST_LIMIT,
+  PAGE_LIST_KINDS,
+  type PageListKind,
+  type PageListSpec,
+  TAGS_FILTER,
+} from "./page-lists.ts";
 export {
   addOption,
   addPropertyToPage,
@@ -260,6 +297,9 @@ export {
   type ValueNames,
 } from "./row-template.ts";
 export {
+  AI_ACCESS,
+  AI_ACCESS_LEVELS,
+  type AiAccess,
   DEFAULT_TEMPLATE,
   defaultWidth,
   type ItemKind,

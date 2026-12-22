@@ -120,7 +120,7 @@ A rollup column computes a value over the rows linked by a relation column: the 
 
 ## Views
 
-The tabs above the rows are the views of the database. Each view has its own type, filters, sorts and shown columns. Click **Add a view** (“+”) and choose its type: **Table**, **List**, **Kanban**, **Gallery**, **Calendar** or **Record**.
+The tabs above the rows are the views of the database. Each view has its own type, filters, sorts and shown columns. Click **Add a view** (“+”) and choose its type: **Table**, **List**, **Kanban**, **Gallery**, **Calendar**, **Record** or **Chart**.
 
 Click the tab of the current view to **Rename the view**, **Duplicate the view** or **Delete the view**. The last view you opened is opened again next time on this device.
 
@@ -173,6 +173,22 @@ One row at a time, as a form: its name, then its shown columns, with values edit
 
 ![A database shown one record at a time](images/database-record.png)
 
+### Chart
+
+The rows of the view, filters applied, drawn as a chart that follows the data as it changes. Choose above it:
+
+- **Chart**: **Bars**, **Lines**, **Pie** or **Key figure** (a single number, for dashboards);
+- **Group by**: a **Select**, **Multi-select**, **Person**, **Checkbox** or **Date** column. A date column is grouped **By day**, **By week**, **By month** or **By year** (in **Period**), the periods without rows included. A row with several options or people counts in each; the rows without a value form their own group;
+- **Split by** (bars and lines): a second column, whose values are stacked on the bars, or drawn as one line each;
+- **Measure**: the **Number of rows**, or the **Sum**, **Average**, **Minimum** or **Maximum** of a **Number** column (in **Of**);
+- **Horizontal** for bars, **Filled** for lines, **Ring** for a pie.
+
+The colours are those of the options of the column, when it has some. Hover a bar, a point or a slice to read its value.
+
+![A database shown as a chart](images/database-chart.png)
+
+A dashboard is a page gathering several charts: add a **Chart** block to it for each.
+
 ## Templates of rows
 
 Next to **New row**, the **Row templates** menu lists the templates of the database:
@@ -217,6 +233,7 @@ The block is read-only and always up to date: a change of a value, of the name o
 
 - **Database** (`/database`) creates a new database and shows it in the page.
 - **View of a database** (`/linked-database`) shows an existing database of the workspace: search it, then choose it.
+- **Chart** (`/chart`) shows an existing database as a [chart](#chart): choose the database, then the settings of the chart. The block has its own filters, like any view of the block (see below).
 
 The database is shown with its views, or those of the block (see below), and can be edited there as on its own page. In a page you can only read, you can still switch views, without saving the choice.
 

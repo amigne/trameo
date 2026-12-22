@@ -33,6 +33,12 @@ FROM debian:trixie-20261123-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e7436
 # PostgreSQL client of the same major version as the server, for the backup
 # (pg_dump, pg_restore; ADR 0012), from PostgreSQL's official repository.
 ARG PG_MAJOR=19
+# age, to seal the backups (#590, ADR 0058): the official release, pinned by version and
+# digest (Debian's is older than the post-quantum keys).
+ARG AGE_VERSION=1.4.0
+ARG AGE_SHA256_AMD64=63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd
+ARG AGE_SHA256_ARM64=2d6f8a8c3eb30f365103993601a71fce71e57eeccf6a4c43c42192f899eab436
+ARG TARGETARCH=amd64
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl \
     && install -d /usr/share/postgresql-common/pgdg \
@@ -42,6 +48,16 @@ RUN apt-get update \
         > /etc/apt/sources.list.d/pgdg.list \
     && apt-get update \
     && apt-get install -y --no-install-recommends postgresql-client-${PG_MAJOR} \
+    && case "$TARGETARCH" in \
+        amd64) age_sha256="$AGE_SHA256_AMD64" ;; \
+        arm64) age_sha256="$AGE_SHA256_ARM64" ;; \
+        *) echo "no age for $TARGETARCH" >&2; exit 1 ;; \
+    esac \
+    && curl -fsSL -o /tmp/age.tgz \
+        "https://github.com/FiloSottile/age/releases/download/v${AGE_VERSION}/age-v${AGE_VERSION}-linux-${TARGETARCH}.tar.gz" \
+    && echo "${age_sha256}  /tmp/age.tgz" | sha256sum -c - \
+    && tar -xzf /tmp/age.tgz -C /usr/local/bin --strip-components=1 age/age age/age-keygen \
+    && rm /tmp/age.tgz \
     && apt-get purge -y curl && apt-get autoremove -y \
     && rm -rf /var/lib/apt/lists/*
 RUN groupadd --system trameo && useradd --system --gid trameo --home /app trameo \

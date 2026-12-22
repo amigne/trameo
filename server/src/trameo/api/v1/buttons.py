@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 
 from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
-from trameo.api.security import CurrentUser, ServicesDep
+from trameo.api.security import CurrentUser, RateLimiter, ServicesDep
 from trameo.automations import NotFound, Refused, without_secrets
 from trameo.automations.service import AutomationInfo
 from trameo.blocks.content import fragment_to_json
@@ -30,6 +30,8 @@ router = APIRouter(tags=["automations"])
 BUTTON = "automationButton"
 # The log and the variables a device may send for one run.
 MAX_DEVICE_STATE = 256 * 1024
+# Runs a device sends at a reconnection, per account: a backlog, never a flood (#743).
+device_run_limiter = RateLimiter(limit=120, window=60)
 Allowed = Literal["editors", "readers"]
 
 
@@ -96,6 +98,28 @@ def _find(node: Any, block_id: str) -> dict[str, Any] | None:
     return None
 
 
+def _device_steps(services: Services, steps: list[Any]) -> list[Any]:
+    """What a device needs of the steps to run its part offline: the settings of the steps
+    only the server runs are left out (webhook addresses and headers, prompts…, #725)."""
+    actions = services.automations.registry.actions
+    out: list[Any] = []
+    for step in steps:
+        if not isinstance(step, dict):
+            continue
+        step = dict(step)
+        if step.get("type") == "if":
+            step["then"] = _device_steps(services, step.get("then") or [])
+            step["else"] = _device_steps(services, step.get("else") or [])
+        else:
+            entry = actions.get(str(step.get("action", "")))
+            if entry is None or entry.where == "server":
+                step["config"] = {}
+            if step.get("catch"):
+                step["catch"] = _device_steps(services, step["catch"])
+        out.append(step)
+    return out
+
+
 def runs_offline(services: Services, automation: AutomationInfo) -> bool:
     """All its actions can run on a device, or the mixed ones may run there (#246)."""
     actions = services.automations.registry.actions
@@ -149,11 +173,15 @@ async def _button(
         reason = automation.state
     manages = await rights.manages(user_id, page.workspace_id)
     definition: ButtonDefinition | None = None
-    if automation is not None and reason is None:
+    if (
+        automation is not None
+        and reason is None
+        and (automation.offline_mode == "partial" or runs_offline(services, automation))
+    ):
         registry = services.automations.registry
         _, steps = without_secrets(registry, automation.trigger, automation.steps)
         definition = ButtonDefinition(
-            steps=steps,
+            steps=_device_steps(services, steps),
             offline_mode=automation.offline_mode,
             updated_at=automation.updated_at,
             local_actions=sorted(
@@ -233,6 +261,20 @@ async def send_device_run(
             "button_refused",
             "This button cannot be used.",
             {"reason": button.reason or ""},
+        )
+    if device_run_limiter.attempt(f"user:{user.user.id}") is None:
+        raise ApiError(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "too_many_requests",
+            "Too many runs sent: try again in a moment",
+        )
+    if button.definition is None:
+        # Its automation never runs on a device: no run comes from one (#730).
+        raise ApiError(
+            status.HTTP_403_FORBIDDEN,
+            "button_refused",
+            "This button cannot be used.",
+            {"reason": "online_only"},
         )
     if len(json.dumps(body.variables)) > MAX_DEVICE_STATE or len(json.dumps(body.log)) > (
         MAX_DEVICE_STATE

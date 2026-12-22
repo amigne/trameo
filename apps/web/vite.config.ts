@@ -13,6 +13,8 @@ export default defineConfig({
       "/api": api,
       "/healthz": api,
       "/readyz": api,
+      "/.well-known/oauth-protected-resource": api,
+      "/.well-known/oauth-authorization-server": api,
       "/sync": { target: api.replace(/^http/, "ws"), ws: true },
     },
   },

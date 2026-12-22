@@ -565,6 +565,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Home
+         * @description Chooses the page Home opens in a workspace (#99), or clears it (owners).
+         */
+        put: operations["setWorkspaceHome"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/members/{user_id}": {
         parameters: {
             query?: never;
@@ -584,6 +604,28 @@ export interface paths {
         head?: never;
         /** Change Role */
         patch: operations["changeMemberRole"];
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/members/{user_id}/automations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Member Automations
+         * @description Grants or revokes "Manage automations" (#211, owners): an editor holding it creates
+         *     and manages their own automations of the workspace. Revoked, their automations are
+         *     suspended until someone who manages them becomes their author.
+         */
+        put: operations["setMemberAutomations"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/workspaces/{workspace_id}/pages": {
@@ -845,6 +887,93 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/cleanup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Cleanup
+         * @description What may clutter the workspace (members who can write): suspected duplicates (same
+         *     title), dead links, orphan pages; items dismissed are left out.
+         */
+        get: operations["getCleanup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/cleanup/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dismiss
+         * @description An item is not clutter: it is no longer listed, for every member.
+         */
+        post: operations["dismissCleanupItem"];
+        /**
+         * Restore Dismissed
+         * @description Lists again every dismissed item.
+         */
+        delete: operations["restoreCleanupItems"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pages/{page_id}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merge
+         * @description Merges `page_id` of the body into this page: its content is added at the end of this
+         *     one, the links to it lead here, its subpages come here, and it goes to the trash.
+         */
+        post: operations["mergePages"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Open Tasks
+         * @description Open tasks (neither checked nor cancelled) of the workspace's pages, those changed
+         *     last first; trash and templates are left out.
+         */
+        get: operations["listOpenTasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pages/{page_id}/content": {
         parameters: {
             query?: never;
@@ -856,7 +985,8 @@ export interface paths {
         put?: never;
         /**
          * Write
-         * @description Adds Markdown at the end of a page, or replaces its content with it.
+         * @description Adds Markdown at the end of a page, or replaces its content with it; with a
+         *     `heading`, the same within the section under that heading.
          */
         post: operations["writePageContent"];
         delete?: never;
@@ -883,6 +1013,171 @@ export interface paths {
          * @description Sets property values of a page or a database row, by property name or id.
          */
         patch: operations["setPageProperties"];
+        trace?: never;
+    };
+    "/api/v1/pages/{page_id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move
+         * @description Files a page (or folder, database) last under a folder or page, or at the root.
+         */
+        post: operations["movePage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pages/{page_id}/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tags
+         * @description Adds tags to a page by name (a new name creates the tag) and removes others.
+         */
+        post: operations["changePageTags"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/ai-guidelines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Guidelines
+         * @description The page that tells AI how the workspace is organised: where things go, the format
+         *     of pages, the templates and properties to use. A page in the trash counts as none.
+         */
+        get: operations["getAiGuidelines"];
+        /**
+         * Set Guidelines
+         * @description Chooses (or clears) the AI guidelines page of a workspace (owners).
+         */
+        put: operations["setAiGuidelines"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Templates
+         * @description The page templates and the row templates of a workspace, trash excluded: pass their
+         *     id to `createPage` (`template_id`).
+         */
+        get: operations["listTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/oauth/authorization": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Authorization
+         * @description What an application asks, for the consent page.
+         */
+        get: operations["getOAuthAuthorization"];
+        put?: never;
+        /**
+         * Answer Authorization
+         * @description The person's answer: a code for the application, or a refusal.
+         */
+        post: operations["answerOAuthAuthorization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/oauth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Oauth Settings */
+        get: operations["getOAuthSettings"];
+        /** Set Oauth Settings */
+        put: operations["setOAuthSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/oauth/clients/{client_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve Client */
+        post: operations["approveOAuthClient"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/oauth/clients/{client_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Client
+         * @description Forgets an application and revokes the tokens given to it.
+         */
+        delete: operations["deleteOAuthClient"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/workspaces/{workspace_id}/transfers": {
@@ -1350,6 +1645,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Images
+         * @description The images the pages of a workspace use (#29), most recent first, their name
+         *     containing `q`: to reuse one as a cover without uploading it again.
+         */
+        get: operations["listWorkspaceImages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/covers/external": {
         parameters: {
             query?: never;
@@ -1362,6 +1678,47 @@ export interface paths {
          * @description The image of a cover given by address, fetched by the server for the reader.
          */
         get: operations["externalCover"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/covers/gallery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Gallery
+         * @description The covers shipped with Trameo (#29): a page takes one as `{"gallery": name}`.
+         */
+        get: operations["listGalleryCovers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/covers/gallery/{name}.jpg": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Gallery Cover
+         * @description The image of a cover shipped with Trameo; the same for everyone, so public and kept
+         *     by the browser.
+         */
+        get: operations["getGalleryCover"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1452,6 +1809,47 @@ export interface paths {
         get: operations["getImport"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/{import_id}/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer Import People
+         * @description Members chosen for the people of the source of a waiting import (#26), then the
+         *     import goes on. A person not answered, or answered null, is not kept.
+         */
+        post: operations["answerImportPeople"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/{import_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Import
+         * @description Drops an import waiting for answers (#26): nothing is written.
+         */
+        post: operations["cancelImport"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2070,7 +2468,8 @@ export interface paths {
         };
         /**
          * Edit Status
-         * @description Whether the person can have pages edited here, and with which keys.
+         * @description Whether the person can have pages edited here (in this page, if given), and with
+         *     which keys.
          */
         get: operations["aiEditStatus"];
         put?: never;
@@ -2095,8 +2494,8 @@ export interface paths {
         };
         /**
          * Image Status
-         * @description Whether the person can have images generated here, and with which keys: only models
-         *     that generate images are offered.
+         * @description Whether the person can have images generated here (in this page, if given), and with
+         *     which keys: only models that generate images are offered.
          */
         get: operations["aiImageStatus"];
         put?: never;
@@ -2104,7 +2503,8 @@ export interface paths {
          * Image
          * @description Generates an image as a proposal. Server-sent events: `meta` (key, model), comments
          *     while the provider draws, then `done` (the image block to insert, its file already
-         *     stored in the workspace) or `error` (reason). Nothing is written to the page.
+         *     stored in the workspace; for the shape `cover`, the image itself in base64, stored by
+         *     nobody until the page uploads it) or `error` (reason). Nothing is written to the page.
          */
         post: operations["aiImage"];
         delete?: never;
@@ -2736,6 +3136,11 @@ export interface components {
             /** @description A database the answer proposes (#278): created instead of the blocks. */
             database?: components["schemas"]["DatabaseSpec"] | null;
         };
+        /** AnswerOut */
+        AnswerOut: {
+            /** Redirect To */
+            redirect_to: string;
+        };
         /** AttachmentOut */
         AttachmentOut: {
             /**
@@ -2769,6 +3174,45 @@ export interface components {
             id: string;
             /** Name */
             name: string | null;
+        };
+        /** AuthorizationIn */
+        AuthorizationIn: {
+            /** Client Id */
+            client_id: string;
+            /** Redirect Uri */
+            redirect_uri: string;
+            /** Response Type */
+            response_type: string;
+            /** Code Challenge */
+            code_challenge: string;
+            /** Code Challenge Method */
+            code_challenge_method: string;
+            /** State */
+            state?: string | null;
+            /** Resource */
+            resource?: string | null;
+            /** Allow */
+            allow: boolean;
+            /**
+             * Access
+             * @default read
+             * @enum {string}
+             */
+            access: "read" | "write";
+            /** Workspace Ids */
+            workspace_ids?: string[] | null;
+        };
+        /** AuthorizationOut */
+        AuthorizationOut: {
+            /** Client Name */
+            client_name: string;
+            /** Redirect Host */
+            redirect_host: string;
+            /**
+             * Access
+             * @enum {string}
+             */
+            access: "read" | "write";
         };
         /** AutomationCatalogOut */
         AutomationCatalogOut: {
@@ -2869,6 +3313,12 @@ export interface components {
              * @default false
              */
             button: boolean;
+            /**
+             * Can Manage
+             * @description Whether the viewer may change, run, pause or delete it: false for an automation of another member when the viewer manages only their own (#211); its trigger then holds only its type, and its steps are left out.
+             * @default true
+             */
+            can_manage: boolean;
         };
         /** AutomationRefOut */
         AutomationRefOut: {
@@ -2879,6 +3329,11 @@ export interface components {
             id: string;
             /** Name */
             name: string | null;
+        };
+        /** AutomationsGrantIn */
+        AutomationsGrantIn: {
+            /** Granted */
+            granted: boolean;
         };
         /** BackupCheckOut */
         BackupCheckOut: {
@@ -3120,7 +3575,7 @@ export interface components {
             /** Available */
             available: boolean;
             /** Reason */
-            reason?: ("no_master_key" | "instance_disabled" | "workspace_disabled" | "no_key") | null;
+            reason?: ("no_master_key" | "instance_disabled" | "workspace_disabled" | "page_disabled" | "no_key" | "no_local_key") | null;
             /** Keys */
             keys: components["schemas"]["ChatKeyOut"][];
             /**
@@ -3136,6 +3591,29 @@ export interface components {
             semantic: boolean;
             /** @description The template of new pages at this location, sent too. */
             template?: components["schemas"]["ContextPageOut"] | null;
+        };
+        /** CleanupOut */
+        CleanupOut: {
+            /** Duplicates */
+            duplicates: components["schemas"]["DuplicatesOut"][];
+            /** Dead Links */
+            dead_links: components["schemas"]["DeadLinkOut"][];
+            /** Orphans */
+            orphans: components["schemas"]["OrphanOut"][];
+        };
+        /** CleanupPageOut */
+        CleanupPageOut: {
+            /**
+             * Page Id
+             * Format: uuid
+             */
+            page_id: string;
+            /** Title */
+            title: string;
+            /** Icon */
+            icon: string | null;
+            /** Parent Id */
+            parent_id: string | null;
         };
         /** ClientModuleOut */
         ClientModuleOut: {
@@ -3196,7 +3674,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "text" | "number" | "checkbox" | "date" | "select" | "multiSelect" | "url" | "email" | "person" | "files" | "createdTime" | "editedTime" | "createdBy" | "editedBy";
+            type: "text" | "formula" | "number" | "checkbox" | "date" | "select" | "multiSelect" | "url" | "email" | "person" | "files" | "createdTime" | "editedTime" | "createdBy" | "editedBy";
             /**
              * Options
              * @description select, multiSelect.
@@ -3207,6 +3685,11 @@ export interface components {
              * @description number: a format other than plain.
              */
             format?: string | null;
+            /**
+             * Formula
+             * @description formula: its expression, in the language of ADR 0040.
+             */
+            formula?: string | null;
         };
         /** CommentBody */
         CommentBody: {
@@ -3300,6 +3783,11 @@ export interface components {
              * @enum {string}
              */
             mode: "append" | "replace";
+            /**
+             * Heading
+             * @description The text of a heading (case ignored): `append` adds at the end of its section, `replace` replaces the section's content and keeps the heading. The section ends at the next heading of the same level or above.
+             */
+            heading?: string | null;
         };
         /** ContextPageOut */
         ContextPageOut: {
@@ -3404,6 +3892,24 @@ export interface components {
             rows: components["schemas"]["RowSpec"][];
             view: components["schemas"]["ViewSpec"];
         };
+        /** DeadLinkOut */
+        DeadLinkOut: {
+            /** Key */
+            key: string;
+            source: components["schemas"]["CleanupPageOut"];
+            /**
+             * Target Id
+             * Format: uuid
+             */
+            target_id: string;
+            /**
+             * Target Title
+             * @description Title of the page in the trash; null for a page that no longer exists.
+             */
+            target_title: string | null;
+            /** Excerpt */
+            excerpt: string | null;
+        };
         /** DeletedWorkspaceOut */
         DeletedWorkspaceOut: {
             /**
@@ -3499,6 +4005,18 @@ export interface components {
             variables?: {
                 [key: string]: unknown;
             };
+        };
+        /** DismissIn */
+        DismissIn: {
+            /** Key */
+            key: string;
+        };
+        /** DuplicatesOut */
+        DuplicatesOut: {
+            /** Key */
+            key: string;
+            /** Pages */
+            pages: components["schemas"]["CleanupPageOut"][];
         };
         /** EditIn */
         EditIn: {
@@ -3649,6 +4167,20 @@ export interface components {
             /** Last Error */
             last_error: string | null;
         };
+        /** GalleryCoverOut */
+        GalleryCoverOut: {
+            /** Name */
+            name: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "color" | "gradient" | "photo";
+            /** Credit */
+            credit: string | null;
+            /** Source */
+            source: string | null;
+        };
         /**
          * GraphEdgeOut
          * @description A link from `source` to `target`: by its content, or by a relation property.
@@ -3691,6 +4223,24 @@ export interface components {
             /** Tags */
             tags: string[];
         };
+        /** GuidelinesIn */
+        GuidelinesIn: {
+            /**
+             * Page Id
+             * @description A page of the workspace; null: none.
+             */
+            page_id: string | null;
+        };
+        /** GuidelinesOut */
+        GuidelinesOut: {
+            /**
+             * Page Id
+             * @description The page holding the guidelines; null: the workspace has none. Read it with `exportPageMarkdown`.
+             */
+            page_id: string | null;
+            /** Title */
+            title: string | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -3727,6 +4277,14 @@ export interface components {
             instance: boolean;
             /** Workspaces */
             workspaces: string[];
+        };
+        /** HomeIn */
+        HomeIn: {
+            /**
+             * Page Id
+             * @description None: Home opens the first page again.
+             */
+            page_id: string | null;
         };
         /** HookAccepted */
         HookAccepted: {
@@ -3765,7 +4323,7 @@ export interface components {
              * @default square
              * @enum {string}
              */
-            shape: "square" | "landscape" | "portrait";
+            shape: "square" | "landscape" | "portrait" | "cover";
             /** Key Id */
             key_id?: string | null;
             /** Model */
@@ -3783,6 +4341,8 @@ export interface components {
              * Format: uuid
              */
             workspace_id: string;
+            /** User Id */
+            user_id: string | null;
             /** Source */
             source: string;
             /** Archive Name */
@@ -3791,7 +4351,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "pending" | "running" | "done" | "failed" | "interrupted";
+            status: "pending" | "running" | "waiting" | "done" | "failed" | "interrupted" | "cancelled";
             /** Phase */
             phase: string;
             /** Done */
@@ -4252,6 +4812,21 @@ export interface components {
              * @enum {string}
              */
             role: "owner" | "editor" | "commenter" | "viewer";
+            /**
+             * Manages Automations
+             * @description Granted "Manage automations" (#211): an editor who manages their own automations of the workspace. Owners manage them all without it.
+             * @default false
+             */
+            manages_automations: boolean;
+        };
+        /** MergeIn */
+        MergeIn: {
+            /**
+             * Page Id
+             * Format: uuid
+             * @description The page merged into the kept one, then trashed.
+             */
+            page_id: string;
         };
         /** MessageOut */
         MessageOut: {
@@ -4294,6 +4869,12 @@ export interface components {
             owners_custom_urls: boolean;
             /** People Custom Urls */
             people_custom_urls: boolean;
+            /**
+             * Currency
+             * @description Of costs and money quotas (#76).
+             * @default USD
+             */
+            currency: string;
         };
         /** ModelOut */
         ModelOut: {
@@ -4369,6 +4950,14 @@ export interface components {
             /** Modules */
             modules: components["schemas"]["ModuleOut"][];
         };
+        /** MoveIn */
+        MoveIn: {
+            /**
+             * Parent Id
+             * @description A folder or page of the same workspace; null: the root.
+             */
+            parent_id: string | null;
+        };
         /** NewTokenOut */
         NewTokenOut: {
             /**
@@ -4400,6 +4989,11 @@ export interface components {
             last_used_at: string | null;
             /** Last Used Ip */
             last_used_ip: string | null;
+            /**
+             * Application
+             * @default false
+             */
+            application: boolean;
             /** Token */
             token: string;
         };
@@ -4629,6 +5223,76 @@ export interface components {
             /** Parent Id */
             parent_id?: string | null;
         };
+        /** OAuthClientOut */
+        OAuthClientOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Redirect Uris */
+            redirect_uris: string[];
+            /** Hosts */
+            hosts: string[];
+            /** Approved */
+            approved: boolean;
+            /** Allowed */
+            allowed: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Last Used At */
+            last_used_at: string | null;
+            /** Grants */
+            grants: number;
+        };
+        /** OAuthSettingsIn */
+        OAuthSettingsIn: {
+            /**
+             * Policy
+             * @enum {string}
+             */
+            policy: "off" | "open" | "allowlist" | "approval";
+            /** Hosts */
+            hosts?: string[];
+        };
+        /** OAuthSettingsOut */
+        OAuthSettingsOut: {
+            /**
+             * Policy
+             * @enum {string}
+             */
+            policy: "off" | "open" | "allowlist" | "approval";
+            /** Hosts */
+            hosts: string[];
+            /** Clients */
+            clients: components["schemas"]["OAuthClientOut"][];
+        };
+        /** OpenTaskOut */
+        OpenTaskOut: {
+            /**
+             * Page Id
+             * Format: uuid
+             */
+            page_id: string;
+            /** Page Title */
+            page_title: string;
+            /** Text */
+            text: string;
+            /** Due */
+            due: string | null;
+            /** Assignee */
+            assignee: string | null;
+        };
+        /** OpenTasksOut */
+        OpenTasksOut: {
+            /** Tasks */
+            tasks: components["schemas"]["OpenTaskOut"][];
+        };
         /** OptionOut */
         OptionOut: {
             /** Id */
@@ -4647,6 +5311,12 @@ export interface components {
              * @enum {string}
              */
             color: "gray" | "red" | "orange" | "yellow" | "green" | "blue" | "purple" | "pink";
+        };
+        /** OrphanOut */
+        OrphanOut: {
+            /** Key */
+            key: string;
+            page: components["schemas"]["CleanupPageOut"];
         };
         /** OwnDeletionIn */
         OwnDeletionIn: {
@@ -4697,6 +5367,11 @@ export interface components {
             last_used_at: string | null;
             /** Last Used Ip */
             last_used_ip: string | null;
+            /**
+             * Application
+             * @default false
+             */
+            application: boolean;
             /**
              * Owner Id
              * Format: uuid
@@ -4851,12 +5526,27 @@ export interface components {
             /** Renderer Available */
             renderer_available: boolean;
         };
+        /** PeopleIn */
+        PeopleIn: {
+            /** People */
+            people: components["schemas"]["PersonAnswer"][];
+        };
         /** Person */
         Person: {
             /** Name */
             name: string;
             /** Email */
             email: string;
+        };
+        /** PersonAnswer */
+        PersonAnswer: {
+            /** Key */
+            key: string;
+            /**
+             * Member Id
+             * @description The member chosen; null: not kept.
+             */
+            member_id: string | null;
         };
         /**
          * PreferencesIn
@@ -4925,6 +5615,47 @@ export interface components {
              * @default 7
              */
             scratchpad_days: number;
+        };
+        /** PriceIn */
+        PriceIn: {
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "anthropic" | "openai" | "gemini" | "mistral" | "deepseek" | "voyage" | "custom";
+            /** Model */
+            model: string;
+            /**
+             * Input
+             * @description Per million.
+             */
+            input?: number | null;
+            /**
+             * Output
+             * @description Per million.
+             */
+            output?: number | null;
+            /**
+             * Image
+             * @description Per image.
+             */
+            image?: number | null;
+        };
+        /** PriceOut */
+        PriceOut: {
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "anthropic" | "openai" | "gemini" | "mistral" | "deepseek" | "voyage" | "custom";
+            /** Model */
+            model: string;
+            /** Input */
+            input: number | null;
+            /** Output */
+            output: number | null;
+            /** Image */
+            image: number | null;
         };
         /** PrintContentOut */
         PrintContentOut: {
@@ -5012,7 +5743,12 @@ export interface components {
              * Tokens
              * @description Tokens per person.
              */
-            tokens: number;
+            tokens?: number | null;
+            /**
+             * Amount
+             * @description Money per person, in the instance's currency (#76).
+             */
+            amount?: number | null;
             /**
              * Period
              * @enum {string}
@@ -5022,7 +5758,9 @@ export interface components {
         /** QuotaOut */
         QuotaOut: {
             /** Tokens */
-            tokens: number;
+            tokens: number | null;
+            /** Amount */
+            amount?: number | null;
             /**
              * Period
              * @enum {string}
@@ -5032,7 +5770,7 @@ export interface components {
         /** QuotaStateOut */
         QuotaStateOut: {
             /** Tokens */
-            tokens: number;
+            tokens: number | null;
             /**
              * Period
              * @enum {string}
@@ -5043,14 +5781,35 @@ export interface components {
              * @description Tokens this person used in the current period.
              */
             used: number;
-            /** Left */
-            left: number;
+            /**
+             * Left
+             * @description Tokens left; None without a quota in tokens.
+             */
+            left: number | null;
             /**
              * Resets At
              * Format: date-time
              * @description Start of the next period (UTC).
              */
             resets_at: string;
+            /**
+             * Amount
+             * @description The quota in money (#76).
+             */
+            amount?: number | null;
+            /**
+             * Spent
+             * @description Money this person spent in the period.
+             * @default 0
+             */
+            spent: number;
+            /** Amount Left */
+            amount_left?: number | null;
+            /**
+             * Currency
+             * @default USD
+             */
+            currency: string;
         };
         /** ReadIn */
         ReadIn: {
@@ -5323,6 +6082,13 @@ export interface components {
              * @default true
              */
             semantic_enabled: boolean;
+            /**
+             * Currency
+             * @default USD
+             */
+            currency: string;
+            /** Prices */
+            prices?: components["schemas"]["PriceIn"][] | null;
         };
         /** SettingsOut */
         SettingsOut: {
@@ -5359,6 +6125,25 @@ export interface components {
             semantic_enabled: boolean;
             /** @description Where the index stands, when semantic search is on. */
             index?: components["schemas"]["IndexStatusOut"] | null;
+            /**
+             * Currency
+             * @description Of prices, costs and money quotas (#76).
+             */
+            currency: string;
+            /**
+             * Prices
+             * @description The administrator's prices; None: the list shipped with Trameo.
+             */
+            prices: components["schemas"]["PriceOut"][] | null;
+            /** Shipped Prices */
+            shipped_prices: components["schemas"]["PriceOut"][];
+            /** Shipped Currency */
+            shipped_currency: string;
+            /**
+             * Shipped Date
+             * @description When the shipped prices were checked.
+             */
+            shipped_date: string;
         };
         /** SetupIn */
         SetupIn: {
@@ -5411,6 +6196,47 @@ export interface components {
             color: string;
             /** Pages */
             pages: number;
+        };
+        /** TagsIn */
+        TagsIn: {
+            /**
+             * Add
+             * @description Tag names; a new name creates the tag.
+             */
+            add?: string[];
+            /**
+             * Remove
+             * @description Tag names.
+             */
+            remove?: string[];
+        };
+        /** TemplateOut */
+        TemplateOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /**
+             * Kind
+             * @description A page template, or a row template of a database (`database_id`).
+             * @enum {string}
+             */
+            kind: "page" | "row";
+            /** Database Id */
+            database_id: string | null;
+            /**
+             * Default For
+             * @description The folders, pages or database whose new items start from it.
+             */
+            default_for: string[];
+            /**
+             * Parent Template Id
+             * @description The template it inherits from.
+             */
+            parent_template_id: string | null;
         };
         /** TemporaryPassword */
         TemporaryPassword: {
@@ -5490,6 +6316,11 @@ export interface components {
             last_used_at: string | null;
             /** Last Used Ip */
             last_used_ip: string | null;
+            /**
+             * Application
+             * @default false
+             */
+            application: boolean;
         };
         /** TransferIn */
         TransferIn: {
@@ -5568,6 +6399,23 @@ export interface components {
              * @default false
              */
             indexing: boolean;
+            /**
+             * Cost
+             * @description What the priced requests cost (#76).
+             * @default 0
+             */
+            cost: number;
+            /**
+             * Unpriced
+             * @description Requests whose cost is unknown.
+             * @default 0
+             */
+            unpriced: number;
+            /**
+             * Currency
+             * @default USD
+             */
+            currency: string;
         };
         /** UserOut */
         UserOut: {
@@ -5699,6 +6547,23 @@ export interface components {
              */
             truncated: boolean;
         };
+        /** WorkspaceImageOut */
+        WorkspaceImageOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Media Type */
+            media_type: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /** WorkspaceIn */
         WorkspaceIn: {
             /** Name */
@@ -5749,6 +6614,11 @@ export interface components {
              * @enum {string}
              */
             role: "owner" | "editor" | "commenter" | "viewer";
+            /**
+             * Home Page Id
+             * @description The page Home opens (#99); None: the first page.
+             */
+            home_page_id?: string | null;
         };
         /** WorkspaceRef */
         WorkspaceRef: {
@@ -5814,7 +6684,7 @@ export interface components {
             /** Available */
             available: boolean;
             /** Reason */
-            reason?: ("no_master_key" | "instance_disabled" | "workspace_disabled" | "no_key" | "read_only") | null;
+            reason?: ("no_master_key" | "instance_disabled" | "workspace_disabled" | "page_disabled" | "no_key" | "no_local_key" | "read_only") | null;
             /** Keys */
             keys: components["schemas"]["ChatKeyOut"][];
             /**
@@ -6946,6 +7816,46 @@ export interface operations {
             };
         };
     };
+    setWorkspaceHome: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HomeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceOut"];
+                };
+            };
+            /** @description only the workspace's owners choose it */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not a page, folder or database of the workspace */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     removeMember: {
         parameters: {
             query?: never;
@@ -7009,6 +7919,54 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    setMemberAutomations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AutomationsGrantIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberOut"];
+                };
+            };
+            /** @description only the workspace's owners grant it */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not a member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description the member is not an editor */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -7528,6 +8486,179 @@ export interface operations {
             };
         };
     };
+    getCleanup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleanupOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dismissCleanupItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DismissIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restoreCleanupItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mergePages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unknown page */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description a locked page */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not two pages of the workspace outside the trash */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listOpenTasks: {
+        parameters: {
+            query?: {
+                /** @description Only the pages under this one. */
+                page_id?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenTasksOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     writePageContent: {
         parameters: {
             query?: never;
@@ -7566,14 +8697,12 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description the heading is not in the page */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
+                content?: never;
             };
         };
     };
@@ -7621,6 +8750,403 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    movePage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageWrittenOut"];
+                };
+            };
+            /** @description the role or the token does not allow writing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unknown page */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unknown parent, or a parent under the page itself */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    changePageTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageWrittenOut"];
+                };
+            };
+            /** @description the role or the token does not allow writing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unknown page */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getAiGuidelines: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuidelinesOut"];
+                };
+            };
+            /** @description unknown workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    setAiGuidelines: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuidelinesIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuidelinesOut"];
+                };
+            };
+            /** @description only the workspace's owners choose it */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not a page of the workspace */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateOut"][];
+                };
+            };
+            /** @description unknown workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getOAuthAuthorization: {
+        parameters: {
+            query?: {
+                client_id?: string;
+                redirect_uri?: string;
+                response_type?: string;
+                code_challenge?: string;
+                code_challenge_method?: string;
+                scope?: string;
+                resource?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthorizationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answerOAuthAuthorization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AuthorizationIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnswerOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getOAuthSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthSettingsOut"];
+                };
+            };
+        };
+    };
+    setOAuthSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OAuthSettingsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approveOAuthClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deleteOAuthClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };
@@ -8621,6 +10147,41 @@ export interface operations {
             };
         };
     };
+    listWorkspaceImages: {
+        parameters: {
+            query?: {
+                q?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceImageOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     externalCover: {
         parameters: {
             query: {
@@ -8663,6 +10224,64 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    listGalleryCovers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GalleryCoverOut"][];
+                };
+            };
+        };
+    };
+    getGalleryCover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                };
+            };
+            /** @description unknown cover */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };
@@ -8897,6 +10516,98 @@ export interface operations {
             };
             /** @description unknown import */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answerImportPeople: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                import_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PeopleIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportOut"];
+                };
+            };
+            /** @description unknown import, or started by another account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description the import does not wait for answers */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description a person or a member that is not part of the import */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    cancelImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                import_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportOut"];
+                };
+            };
+            /** @description unknown import, or started by another account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description the import does not wait for answers */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10047,6 +11758,7 @@ export interface operations {
         parameters: {
             query: {
                 workspace_id: string;
+                page_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -10112,6 +11824,7 @@ export interface operations {
         parameters: {
             query: {
                 workspace_id: string;
+                page_id?: string | null;
             };
             header?: never;
             path?: never;

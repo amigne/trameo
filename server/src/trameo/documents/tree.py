@@ -26,6 +26,8 @@ the tree (projection) and creates the initial state of a workspace.
       contentTemplate str      database: template shown in its rows (#347, `row_template.py`)
       width      str           display width: `wide` or `full`; missing = `narrow`
       trashedAt  float | None  date moved to the trash, in ms since the Unix epoch
+      eraseAt    float         empty item in the trash, erased for good by a client from
+                               then (ms), unless restored (#460, `empty-items.ts`)
       createdAt  float         creation date, in ms
       tag:<id>   True          the page carries this tag (one key per tag)
       prop:<id>  Any           property value (ADR 0014, `properties.py`)
@@ -47,7 +49,7 @@ import re
 import time
 import unicodedata
 import uuid
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Any
@@ -74,6 +76,10 @@ SYNCED_REMOVED_AT = "removedAt"
 TAG_PREFIX = "tag:"
 # Root entry key of a scratchpad note (#413): its reminder day, YYYY-MM-DD.
 SCRATCHPAD = "scratchpad"
+# Who may read a page with AI (#112): "off", "local" (local models only); absent: every
+# model. Inherited: the most restrictive of the page and its ancestors applies.
+AI_ACCESS = "aiAccess"
+AI_LEVELS = ("all", "local", "off")
 TAG_COLORS = ("gray", "red", "orange", "yellow", "green", "blue", "purple", "pink")
 # Field of the page document read by the editor (TipTap, Collaboration extension).
 CONTENT = "content"
@@ -104,6 +110,8 @@ class PageNode:
     review_owner: UUID | None = None
     # Reminder day of a scratchpad note (#413), at the root of a personal workspace.
     scratchpad_at: date | None = None
+    # Its own AI setting (#112): "local", "off", or None (inherits).
+    ai_access: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -209,9 +217,38 @@ def read_tree(doc: Doc[Any]) -> list[PageNode]:
                 review_at=_day(entry.get("reviewAt")),
                 review_owner=_uuid(entry.get("reviewOwner")),
                 scratchpad_at=_day(entry.get(SCRATCHPAD)),
+                ai_access=_ai_access(entry.get(AI_ACCESS)),
             )
         )
     return nodes
+
+
+def _ai_access(value: object) -> str | None:
+    return value if value in ("local", "off") else None
+
+
+def ai_levels(nodes: list[PageNode], parents: dict[UUID, UUID | None]) -> dict[UUID, str]:
+    """The AI level of each page (#112): the most restrictive of its own and its
+    ancestors' settings ("off" > "local" > "all"), with the parents of `effective_parents`."""
+    own = {node.id: node.ai_access or "all" for node in nodes}
+    found: dict[UUID, str] = {}
+
+    def level(start: UUID) -> str:
+        path: list[UUID] = []
+        current: UUID | None = start
+        while current is not None and current not in found:
+            path.append(current)
+            current = parents.get(current)
+        inherited = found[current] if current is not None else "all"
+        for visited in reversed(path):
+            mine = own.get(visited, "all")
+            inherited = max(inherited, mine, key=AI_LEVELS.index)
+            found[visited] = inherited
+        return found[start]
+
+    for node in nodes:
+        level(node.id)
+    return found
 
 
 def _day(value: object) -> date | None:
@@ -635,3 +672,15 @@ def _write_collections(
         if collection.match == "any":
             fields["match"] = "any"
         target[str(uuid.uuid4())] = Map(fields)
+
+
+def tree_of(doc: Doc[Any], kept: Collection[UUID]) -> Doc[Any]:
+    """A copy of the root document `doc` whose tree holds only the items `kept`: what
+    reads the tree (rows of databases, titles, relations, rollups) then sees no other item
+    (a model reads a database, #697). `doc` is unchanged."""
+    copy: Doc[Any] = Doc()
+    copy.apply_update(doc.get_update())
+    pages = copy.get(PAGES, type=Map)
+    for key in [k for k in pages if _uuid(k) not in kept]:
+        del pages[key]
+    return copy

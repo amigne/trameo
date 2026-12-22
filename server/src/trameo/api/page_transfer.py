@@ -38,12 +38,15 @@ from trameo.documents.properties import (
     clean_property_name,
 )
 from trameo.documents.tree import (
+    AI_ACCESS,
     PAGES,
     SYNCED,
     TAG_PREFIX,
     TAGS,
     PageNode,
+    ai_levels,
     clean_tag_name,
+    effective_parents,
     order_after,
     read_tags,
     read_tree,
@@ -69,7 +72,7 @@ DATABASE = "database"
 MAX_ITEMS = 2000
 # Root entry keys never carried over: set anew, or proper to the source workspace.
 NOT_CARRIED = frozenset(
-    {"parent", "order", "trashedAt", "createdAt", "createdBy", "editedAt", "editedBy"}
+    {"parent", "order", "trashedAt", "eraseAt", "createdAt", "createdBy", "editedAt", "editedBy"}
     | {"journal", "journalHome", "scratchpad"}
 )
 # A copy leaves the original's lock and review date to it, as a duplicate does (#44).
@@ -375,6 +378,10 @@ def write_entries(
     order = max((n.order for n in siblings), default=None)
     carried_databases = set(selection.of_kind(DATABASE))
     row_values = row_values or {}
+    # The AI access each item has where it is now, inherited from its folders included:
+    # it goes along, never less restricted than it was (#734).
+    source_nodes = read_tree(source)
+    levels = ai_levels(source_nodes, effective_parents(source_nodes))
 
     before = dest.get_state()
     baseline = dest.get_update(before)
@@ -409,6 +416,8 @@ def write_entries(
                     set_encoded(fresh, key, remap(encode_value(value), ids))
                 else:
                     fresh[key] = remap(value, ids)
+            if levels.get(node.id, "all") != "all":
+                fresh[AI_ACCESS] = levels[node.id]
             if node.id in row_values:
                 columns, values = row_values[node.id]
                 for key, value in values.items() if values is not None else ():

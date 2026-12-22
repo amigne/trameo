@@ -2,6 +2,7 @@
  * A database as a table (#17, slice 1): a title column and the property columns of the
  * database document, cells edited in place, rows opened as pages.
  */
+
 import {
   type DatabaseEmbedProps,
   type DatabaseHost,
@@ -52,8 +53,10 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import * as Y from "yjs";
+import { AiAccessChoice } from "./ai-access.tsx";
 import { useInstance } from "./api.ts";
 import { BlockViewsMenu, startingViews, useBlockViews } from "./block-views.tsx";
+import { ChartView } from "./ChartView.tsx";
 import { copyPageLink } from "./copy-link.ts";
 import { DatabaseViewBar, useViews } from "./DatabaseViewBar.tsx";
 import {
@@ -95,6 +98,7 @@ const VIEW_TYPES_SHOWN: readonly ViewType[] = [
   "gallery",
   "calendar",
   "record",
+  "chart",
 ];
 
 /** A view other than the table, with the rows of the view and its shown columns. */
@@ -154,6 +158,8 @@ function OtherView({
     case "record":
       // A fresh position for each view.
       return <RecordView key={view.id} {...props} />;
+    case "chart":
+      return <ChartView {...props} />;
     default:
       return null;
   }
@@ -1044,6 +1050,7 @@ export function DatabaseView({
                   <MenuSeparator />
                   <PageWidthChoice doc={root} id={databaseId} width={record.width} />
                   <MenuSeparator />
+                  <AiAccessChoice doc={root} tree={tree} id={databaseId} />
                   <MenuItem icon={Copy} onSelect={() => void duplicateAndOpen(root, databaseId)}>
                     {rows.length > 0 ? t("Duplicate without rows") : t("Duplicate")}
                   </MenuItem>

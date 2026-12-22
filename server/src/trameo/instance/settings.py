@@ -20,6 +20,13 @@ from trameo.db.models import Base
 PdfExport = Literal["browser", "server"]
 PDF_EXPORTS: Final[tuple[PdfExport, ...]] = get_args(PdfExport)
 
+# Who may register an application for MCP through OAuth (#498): nobody (OAuth off), any
+# application, those whose redirect addresses are on the administrator's list, or each one
+# once an administrator approved it.
+OAuthPolicy = Literal["off", "open", "allowlist", "approval"]
+OAUTH_POLICIES: Final[tuple[OAuthPolicy, ...]] = get_args(OAuthPolicy)
+MAX_OAUTH_HOSTS: Final = 50
+
 
 class InstanceSettingsRow(Base):
     __tablename__ = "instance_settings"
@@ -36,15 +43,31 @@ class InstanceSettingsRow(Base):
 @dataclass(frozen=True, slots=True)
 class InstanceSettings:
     pdf_export: PdfExport = "browser"
+    oauth_policy: OAuthPolicy = "off"
+    # Hosts of the redirect addresses allowed by the "allowlist" policy; `*.example.org`
+    # for its subdomains.
+    oauth_hosts: tuple[str, ...] = ()
 
     @classmethod
     def of(cls, value: object) -> InstanceSettings:
         stored = value if isinstance(value, dict) else {}
         pdf = stored.get("pdf_export")
-        return cls(pdf_export=pdf if pdf in PDF_EXPORTS else "browser")
+        policy = stored.get("oauth_policy")
+        hosts = stored.get("oauth_hosts")
+        return cls(
+            pdf_export=pdf if pdf in PDF_EXPORTS else "browser",
+            oauth_policy=policy if policy in OAUTH_POLICIES else "off",
+            oauth_hosts=tuple(h for h in hosts if isinstance(h, str))[:MAX_OAUTH_HOSTS]
+            if isinstance(hosts, list)
+            else (),
+        )
 
     def as_json(self) -> dict[str, Any]:
-        return {"pdf_export": self.pdf_export}
+        return {
+            "pdf_export": self.pdf_export,
+            "oauth_policy": self.oauth_policy,
+            "oauth_hosts": list(self.oauth_hosts),
+        }
 
 
 class SettingsService:
@@ -57,11 +80,19 @@ class SettingsService:
         return InstanceSettings.of(value)
 
     async def set_pdf_export(self, mode: PdfExport, by: UUID | None) -> InstanceSettings:
+        return await self._set({"pdf_export": mode}, by)
+
+    async def set_oauth(
+        self, policy: OAuthPolicy, hosts: tuple[str, ...], by: UUID | None
+    ) -> InstanceSettings:
+        return await self._set({"oauth_policy": policy, "oauth_hosts": list(hosts)}, by)
+
+    async def _set(self, changes: dict[str, Any], by: UUID | None) -> InstanceSettings:
         async with self._engine.begin() as conn:
             current = (
                 await conn.execute(select(InstanceSettingsRow.value).with_for_update())
             ).scalar_one_or_none()
-            value = {**(current or {}), "pdf_export": mode}
+            value = {**(current or {}), **changes}
             stmt = insert(InstanceSettingsRow).values(singleton=True, value=value, updated_by=by)
             await conn.execute(
                 stmt.on_conflict_do_update(

@@ -81,6 +81,8 @@ Demandez une base de données à l'assistant, par exemple « une base pour suivr
 
 La proposition montre le nom de la base, ses colonnes avec leur type, quelques lignes d'exemple quand elles sont utiles, et la vue à l'ouverture (un tableau, ou par exemple un kanban groupé par statut).
 
+Il peut aussi proposer des [colonnes formule](databases.md#colonnes-formule) calculées à partir des autres colonnes, par exemple un « Total » égal au prix multiplié par le nombre de personnes : les lignes d'exemple montrent leurs résultats, ou **Erreur** quand une formule ne peut pas donner de valeur (survolez-la pour en lire la raison). Une fois créées, elles fonctionnent comme des formules saisies à la main.
+
 ![Une base de données proposée par l'assistant, en attente de création](images/ai-database.png)
 
 - **Créer la base de données** la crée comme sous-page de la page, et l'affiche dans la page à l'endroit de la proposition. Ses lignes sont des pages comme celles de toute base : vous pouvez ensuite modifier ses colonnes, ses vues et ses lignes.
@@ -91,7 +93,8 @@ La proposition montre le nom de la base, ses colonnes avec leur type, quelques l
 
 Limitations :
 
-- L'assistant ne crée pas de colonnes formule, et ne remplit ni les personnes ni les fichiers.
+- L'assistant ne remplit ni les personnes ni les fichiers.
+- Un kanban ou un calendrier ne peut pas être groupé par une colonne formule : la base s'ouvre alors en tableau.
 - Il crée uniquement de nouvelles bases : il ne modifie pas une base existante.
 
 ## Modifier du texte
@@ -151,6 +154,8 @@ Seules les clés d'un fournisseur qui propose un modèle de génération d'image
 
 Générer une image demande le droit de modifier les pages de l'espace, et une telle clé. L'image est un de vos fichiers : elle compte dans votre quota de stockage, quand votre serveur en fixe un.
 
+L'assistant dessine aussi les couvertures des pages, des bases de données et de leurs lignes : voir [Titre, icône et couverture](pages.md#titre-icône-et-couverture).
+
 ## Outils d'autres services
 
 Quand l'administrateur a déclaré des serveurs MCP (un agenda, un suivi de tickets, la domotique…) et qu'un propriétaire de l'espace les a choisis, l'assistant peut utiliser leurs outils pour répondre : consulter les prochains événements, créer un ticket… Chaque outil utilisé s'affiche au-dessus de la réponse, avec son résultat : **exécuté**, **en échec** ou **non exécuté**.
@@ -186,28 +191,63 @@ Une clé n'est plus jamais affichée une fois ajoutée : seuls ses quatre dernie
 
 - **Modèle par défaut** : le modèle utilisé quand vous laissez le choix sur **Automatique**.
 - **Qui peut l'utiliser** (clés de l'espace et de l'instance) : les rôles autorisés à l'utiliser.
-- **Quota par personne** (clés de l'espace et de l'instance) : les jetons que chaque personne peut utiliser avec elle, en **jetons par jour**, **jetons par semaine** ou **jetons par mois**. Vide : pas de limite.
+- **Quota par personne** (clés de l'espace et de l'instance) : ce que chaque personne peut utiliser avec elle **par jour**, **par semaine** ou **par mois**, en jetons, en argent, ou les deux ; le premier atteint bloque. Les deux vides : pas de limite. Les requêtes à un modèle sans prix ne comptent qu'en jetons ; avec un quota en argent seulement, ces modèles ne sont pas proposés.
 - **Lister à nouveau les modèles**, quand le fournisseur propose de nouveaux modèles.
 - **Remplacer la clé**, par exemple quand le fournisseur vous en a donné une nouvelle.
-- **Consommation** : les requêtes, les jetons et les images des 30 derniers jours, par personne pour une clé de l'espace ou de l'instance. Pour la clé de la recherche sémantique, **Indexation (recherche sémantique)** compte les pages envoyées pour être indexées.
+- **Consommation** : les requêtes, les jetons, les images et leur coût sur les 30 derniers jours, par personne pour une clé de l'espace ou de l'instance. Les requêtes à un modèle sans prix ont un coût inconnu. Pour la clé de la recherche sémantique, **Indexation (recherche sémantique)** compte les pages envoyées pour être indexées.
 - **Supprimer la clé**.
 
 La consommation de toutes les clés que vous avez utilisées, quel que soit celui qui les a ajoutées, figure dans **Mon compte** › **Assistant IA**.
 
 ### Quotas
 
-Quand une clé a un quota, ce qu'il vous reste s'affiche à côté d'elle dans le menu des clés et des modèles, par exemple « 12 000 jetons restants aujourd'hui ». Le compteur repart au début de chaque jour, semaine (à partir du lundi) ou mois.
+Quand une clé a un quota, ce qu'il vous reste s'affiche à côté d'elle dans le menu des clés et des modèles, par exemple « 12 000 jetons restants aujourd'hui » ou « 1,20 CHF restants ce mois-ci ». Le compteur repart au début de chaque jour, semaine (à partir du lundi) ou mois.
 
-![Le quota d'une clé, en jetons par personne et par mois](images/ai-quota.png)
+![Le quota d'une clé, en jetons et en argent par personne et par mois](images/ai-quota.png)
 
 - Quand votre quota sur une clé est épuisé, l'assistant utilise la clé suivante que vous pouvez utiliser.
 - Si vous avez choisi cette clé vous-même, la requête est refusée jusqu'à ce que le quota reparte ; le menu indique quand.
 - Une requête commencée avant l'épuisement du quota va jusqu'au bout, même si elle le dépasse.
 - Quand il reste peu de jetons sur une clé, les requêtes envoyées en même temps (depuis plusieurs onglets ou appareils) ne sont pas toutes acceptées : attendez la première réponse, puis redemandez.
 
+### Consignes pour l'IA
+
+Un propriétaire de l'espace peut choisir une page de l'espace comme **Consignes pour l'IA**, dans **Membres et réglages** › **Assistant IA**. Rédigez-la comme n'importe quelle page, pour l'IA : comment l'espace est organisé, où va chaque type de page, le format des pages, les modèles et propriétés à utiliser. L'assistant la suit quand il écrit ou propose du contenu, de même que les [outils d'IA connectés par MCP](api.md#outils-dia-mcp). Choisissez **Aucune consigne** pour ne plus l'utiliser.
+
+Par exemple :
+
+```markdown
+## Structure
+
+- Les comptes rendus de réunion vont sous **Réunions**, une page par réunion, intitulée `AAAA-MM-JJ Sujet`.
+- Chaque projet a sa page sous **Projets** ; ses tâches vont dans la base **Tâches**.
+
+## Format
+
+- Commencer un compte rendu à partir du modèle **Réunion** ; remplir **Date** et **Participants**.
+- Écrire les décisions sous le titre **Décisions**, les actions en tâches (`- [ ]`).
+- Taguer les pages avec le nom de leur projet.
+```
+
+![La page de consignes pour l'IA d'un espace](images/ai-guidelines.png)
+
 ### Désactiver l'assistant dans un espace
 
 Un propriétaire de l'espace peut cocher **Désactiver l'IA dans cet espace, quelle que soit la clé (personnelles comprises)** dans **Membres et réglages** › **Assistant IA**. Plus personne ne peut alors utiliser l'assistant dans cet espace.
+
+### Tenir des dossiers et des pages à l'écart de l'IA
+
+Toute personne qui peut modifier un dossier, une page ou une base de données peut choisir quels modèles peuvent la lire : ouvrez son menu **Actions sur le dossier**, **Actions sur la page** ou **Actions sur la base**, puis le sous-menu IA :
+
+- **Tous les modèles** : par défaut.
+- **Modèles locaux seulement** : seul un modèle auto-hébergé dont le serveur est sur la même machine que Trameo ou sur votre réseau local peut la lire. L'assistant n'y propose que de telles clés.
+- **Désactivée** : aucun modèle ne la lit, et l'assistant ne peut pas y être utilisé.
+
+![Choisir quels modèles peuvent lire un dossier](images/ai-access.png)
+
+Le choix s'applique à tout ce qu'il contient : ses sous-pages, les lignes d'une base de données, les passages de la recherche sémantique. Une sous-page peut être restreinte davantage, jamais moins : les choix que ses parents interdisent sont grisés, avec **Restreint par un dossier parent**. Une page déplacée ou copiée dans un autre espace garde l'accès qu'elle avait ; une page fusionnée avec une page plus restreinte prend la restriction de celle-ci.
+
+Les pages que l'IA ne peut pas lire sont aussi écartées de ce qui part depuis d'autres pages (sous-pages, passages, modèles, consignes pour l'IA, listes de pages et tâches ouvertes, blocs synchronisés), et de ce qu'une [automatisation](automations.md) confie à l'IA.
 
 ## Pour l'administrateur
 
@@ -223,11 +263,14 @@ Les réglages de l'instance sont dans **Administration** › **Assistant IA** :
 - **Modèle préféré pour les images** : le modèle utilisé pour les images quand une clé y donne accès ; vide, le premier modèle d'images de la clé.
 - Les modèles autorisés de chaque fournisseur, séparés par des virgules : laissez vide pour les autoriser tous.
 - **Recherche sémantique** : choisissez un **Modèle d'embedding** parmi ceux des clés de l'instance pour trouver les pages par le sens dans la recherche et permettre à l'assistant de répondre à partir de tout l'espace. Le texte de chaque page des espaces où l'IA est active est alors envoyé au fournisseur de cette clé pour être indexé, puis tenu à jour ; la ligne en dessous indique combien de pages sont indexées et combien attendent. Changer de modèle réindexe toutes les pages ; **Aucun : pas de recherche sémantique** supprime l'index. **La recherche sémantique est active** la met en pause sans supprimer l'index. Pour une clé ajoutée avant, utilisez **Lister à nouveau les modèles** pour que ses modèles d'embedding apparaissent.
+- **Prix** : la **Devise** des coûts et des quotas en argent, et le prix de chaque modèle, par million de jetons en **Entrée** et en **Sortie**, ou **Par image**. Trameo est livré avec une liste datée des prix publics des fournisseurs, en dollars américains : vérifiez-la, modifiez-la avec **Enregistrer les prix**, complétez-la avec **Ajouter un prix**. Un prix vaut aussi pour les versions de son modèle (`gpt-x` couvre `gpt-x-2026-01-01`). Avec une autre devise, seuls les prix que vous saisissez s'appliquent. **Rétablir les prix fournis avec Trameo** revient à la liste. Le coût de chaque requête est compté au moment où elle est faite : un changement de prix ultérieur ne le modifie pas.
 - **Conserver les conversations de l'assistant (mois)** : 0 les garde pour toujours.
 - **Clés de l'instance** : les clés que vous offrez à toute l'instance.
 - **Serveurs MCP** : cliquez sur **Ajouter un serveur MCP**, donnez un **Nom**, l'**Adresse** de son point d'accès MCP et, s'il en demande un, un **En-tête** et sa **Valeur** (par exemple `Authorization` et `Bearer` suivi d'un jeton). Trameo s'y connecte et liste ses outils, chacun marqué **Lecture seule** ou **Demande confirmation**. La valeur de l'en-tête n'est plus jamais affichée.
 
 ![Les serveurs MCP de l'instance](images/ai-mcp-servers.png)
+
+![Les prix des modèles](images/ai-prices.png)
 
 ## Limitations
 
@@ -243,7 +286,7 @@ Les réglages de l'instance sont dans **Administration** › **Assistant IA** :
 - Les modèles d'images sont reconnus à leur nom : un modèle auto-hébergé dont le nom ne dit pas qu'il dessine n'est pas proposé pour les images.
 - Anthropic, Mistral et DeepSeek ne génèrent pas d'images.
 - Une réponse d'un fournisseur de plus de 32 Mio (60 Mio pour une image) est refusée.
-- Les quotas comptent des jetons, pas de l'argent. Une image ne compte que les jetons indiqués par son fournisseur.
+- Une requête à un modèle sans prix ne compte qu'en jetons. Une image sans prix ne compte que les jetons indiqués par son fournisseur.
 - Les périodes des quotas suivent l'heure UTC.
 - Les clés personnelles n'ont pas de quota.
 - Une proposition est perdue si vous quittez la page avant de l'accepter, avec toutes ses versions.

@@ -13,6 +13,7 @@
  *     widths   Y.Map      property id (or "title") → width in pixels
  *     group    string     property id grouping a board (slice 4)
  *     date     string     date property of a calendar (slice 4)
+ *     chart    JSON       settings of a chart view (#103, `charts.ts`; replaced as a whole)
  *
  * A database without views shows the default view; its settings are written under the
  * fixed id `default`, so two devices changing it offline write the same entry.
@@ -38,7 +39,15 @@ import type { PageRecord } from "./schema.ts";
 export const VIEWS = "views";
 export const DEFAULT_VIEW = "default";
 export const TITLE_COLUMN = "title";
-export const VIEW_TYPES = ["table", "list", "board", "gallery", "calendar", "record"] as const;
+export const VIEW_TYPES = [
+  "table",
+  "list",
+  "board",
+  "gallery",
+  "calendar",
+  "record",
+  "chart",
+] as const;
 export type ViewType = (typeof VIEW_TYPES)[number];
 const MAX_VIEWS = 50;
 export const MIN_WIDTH = 80;
@@ -87,6 +96,8 @@ export interface ViewRecord {
   readonly widths: Readonly<Record<string, number>>;
   readonly group: string | null;
   readonly date: string | null;
+  /** Settings of a chart view (#103) as stored: read with `readChart`. */
+  readonly chart: unknown;
 }
 
 export function viewsOf(db: Y.Doc): Y.Map<Y.Map<unknown>> {
@@ -101,6 +112,7 @@ const DEFAULT_NAME: Record<ViewType, () => string> = {
   gallery: () => t("Gallery"),
   calendar: () => t("Calendar"),
   record: () => t("Record"),
+  chart: () => t("Chart"),
 };
 
 function readSorts(raw: unknown): ViewSort[] {
@@ -171,6 +183,7 @@ function readView(id: string, entry: Y.Map<unknown>): ViewRecord {
     widths: readWidths(entry.get("widths")),
     group: typeof group === "string" ? group : null,
     date: typeof date === "string" ? date : null,
+    chart: entry.get("chart") ?? null,
   };
 }
 
@@ -188,6 +201,7 @@ const IMPLICIT: ViewRecord = {
   widths: {},
   group: null,
   date: null,
+  chart: null,
 };
 
 /** Views in order; the default view when the database has none. */
@@ -268,6 +282,9 @@ export function duplicateView(db: Y.Doc, id: string): string {
     entry.set("widths", widths);
     if (source.group) entry.set("group", source.group);
     if (source.date) entry.set("date", source.date);
+    if (source.chart !== null && typeof source.chart === "object") {
+      entry.set("chart", structuredClone(source.chart));
+    }
   });
   return copy;
 }
@@ -366,7 +383,7 @@ function fold(text: string): string {
 }
 
 /** The value a filter or a sort reads: the title, a computed value or a property value. */
-function cell(
+export function cell(
   row: PageRecord,
   values: ReadonlyMap<string, PropertyValue>,
   property: string,
@@ -393,7 +410,7 @@ function startOf(value: PropertyValue | undefined): string | null {
 }
 
 /** Day of a date value; a date with a time gives its local day, as shown. */
-function dayOf(value: PropertyValue | undefined): string | null {
+export function dayOf(value: PropertyValue | undefined): string | null {
   const start = startOf(value);
   if (start === null) return null;
   if (!start.includes("T")) return start.slice(0, 10);

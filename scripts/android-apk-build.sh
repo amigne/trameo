@@ -31,6 +31,8 @@ test -n "$activity"
 test "$(printf '%s\n' "$activity" | wc -l)" -eq 1
 grep -qx 'package io.github.amigne.trameo' "$activity"
 cp android/MainActivity.kt "$activity"
+# The Keystore vault of the device token (#634), called by the Rust code through JNI.
+cp android/TokenVault.kt "$(dirname "$activity")/TokenVault.kt"
 # No backup nor device transfer of the app's data (#472): the device token and the WebView's
 # copies of documents stay on the device. allowBackup for Android 11 and older, the
 # extraction rules for Android 12 and later (where allowBackup leaves transfers on).

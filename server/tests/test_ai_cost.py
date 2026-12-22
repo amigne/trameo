@@ -1,0 +1,192 @@
+"""AI usage counted in money (#76): prices, the cost stored with each request, quotas in
+money next to quotas in tokens."""
+
+from decimal import Decimal
+from typing import Any
+
+import httpx
+import pytest
+
+from tests.conftest import Account, MakeAccount
+from tests.test_ai import FakeProvider, _add, _chat, _team, fake  # noqa: F401
+from trameo.ai.prices import SHIPPED, Price, cost_of, find_price
+from trameo.ai.settings import AiSettings
+
+
+def test_prices_and_costs() -> None:
+    prices = [
+        Price("openai", "gpt-x", Decimal(2), Decimal(8)),
+        Price("openai", "gpt-x-mini", Decimal("0.5"), Decimal(1)),
+        Price("openai", "draw", image=Decimal("0.04")),
+    ]
+    assert find_price(prices, "openai", "gpt-x") == prices[0]
+    # A dated version takes the price of its model; the longest name wins.
+    assert find_price(prices, "openai", "gpt-x-2026-01-01") == prices[0]
+    assert find_price(prices, "openai", "gpt-x-mini-2026") == prices[1]
+    assert find_price(prices, "openai", "gpt-xl") is None
+    assert find_price(prices, "anthropic", "gpt-x") is None
+    assert cost_of(prices[0], 1_000_000, 500_000) == Decimal(6)
+    assert cost_of(prices[2], 0, 0, 3) == Decimal("0.12")
+    # A part without a price: the cost is unknown.
+    assert cost_of(prices[2], 10, 0) is None
+    assert cost_of(None, 10, 10) is None
+
+
+def test_settings_prices() -> None:
+    default = AiSettings()
+    assert default.currency == "USD"
+    assert default.prices is None
+    assert default.price_list == SHIPPED
+    assert any(p.provider == "anthropic" for p in SHIPPED)
+    # Another currency: the shipped list (in dollars) no longer applies.
+    assert AiSettings.of({"currency": "eur"}).price_list == ()
+    custom = AiSettings.of(
+        {
+            "currency": "CHF",
+            "prices": [
+                {"provider": "openai", "model": "m", "input": 1.5, "output": "3"},
+                {"provider": "openai", "model": "bad", "input": -1},
+                {"provider": "openai", "model": "m", "input": 2},
+                "junk",
+            ],
+        }
+    )
+    assert custom.currency == "CHF"
+    assert custom.price_list == (Price("openai", "m", Decimal(2)),)
+    assert AiSettings.of(custom.as_json()) == custom
+
+
+async def _prices(client: httpx.AsyncClient, admin: Account, prices: Any, currency: str) -> None:
+    settings = (await client.get("/api/v1/admin/ai/settings", headers=admin.headers)).json()
+    assert settings["shipped_currency"] == "USD"
+    assert settings["shipped_prices"]
+    for name in ("available", "index", "shipped_prices", "shipped_currency", "shipped_date"):
+        settings.pop(name)
+    settings |= {"prices": prices, "currency": currency}
+    saved = await client.put("/api/v1/admin/ai/settings", headers=admin.headers, json=settings)
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["currency"] == currency
+
+
+@pytest.mark.db
+async def test_cost_usage_and_money_quota(
+    client: httpx.AsyncClient,
+    fake: FakeProvider,  # noqa: F811
+    alice: Account,
+    admin: Account,
+    make_account: MakeAccount,
+) -> None:
+    # Each answer of the fake provider is 40 input and 4 output tokens: 0.08 CHF here.
+    await _prices(
+        client,
+        admin,
+        [{"provider": "openai", "model": "model-a", "input": 1000, "output": 10000}],
+        "CHF",
+    )
+    workspace, _ = await _team(client, alice)
+    editor = await make_account(workspace, "editor")
+    team = (
+        await _add(client, alice, level="workspace", workspace_id=workspace, label="Team")
+    ).json()
+    path = f"/api/v1/ai/keys/{team['id']}"
+    empty = await client.patch(path, headers=alice.headers, json={"quota": {"period": "day"}})
+    assert empty.status_code == 422
+    patched = await client.patch(
+        path,
+        headers=alice.headers,
+        json={"quota": {"tokens": 1000, "amount": 0.1, "period": "day"}},
+    )
+    assert patched.json()["quota"] == {"tokens": 1000, "amount": 0.1, "period": "day"}
+
+    params = {"workspace_id": workspace}
+
+    async def state() -> dict[str, Any]:
+        status = await client.get("/api/v1/ai/chat", headers=editor.headers, params=params)
+        return {k["label"]: k for k in status.json()["keys"]}["Team"]
+
+    await _chat(client, editor, workspace_id=workspace, message="Un", model="model-a")
+    first = await state()
+    assert first["quota"]["spent"] == pytest.approx(0.08)
+    assert first["quota"]["amount_left"] == pytest.approx(0.02)
+    assert first["quota"]["currency"] == "CHF"
+    assert first["exhausted"] is False
+    # The money quota is reached first, though tokens are left.
+    await _chat(client, editor, workspace_id=workspace, message="Deux", model="model-a")
+    second = await state()
+    assert second["exhausted"] is True
+    assert second["quota"]["left"] == 1000 - 88
+    refused = await client.post(
+        "/api/v1/ai/chat",
+        headers=editor.headers,
+        json={"workspace_id": workspace, "message": "Trois", "key_id": team["id"]},
+    )
+    assert refused.json()["code"] == "ai_quota_exceeded"
+
+    # A model without a price: counted in tokens only.
+    await client.patch(path, headers=alice.headers, json={"quota": None})
+    await _chat(client, editor, workspace_id=workspace, message="Quatre", model="model-b")
+    usage = (await client.get(f"{path}/usage", headers=alice.headers)).json()
+    [line] = [u for u in usage if u["name"]]
+    assert line["requests"] == 3
+    assert line["cost"] == pytest.approx(0.16)
+    assert line["unpriced"] == 1
+    assert line["currency"] == "CHF"
+
+    # A later price change does not rewrite the past.
+    await _prices(
+        client,
+        admin,
+        [{"provider": "openai", "model": "model-a", "input": 0, "output": 0}],
+        "CHF",
+    )
+    again = (await client.get(f"{path}/usage", headers=alice.headers)).json()
+    assert next(u for u in again if u["name"])["cost"] == pytest.approx(0.16)
+
+
+def test_money_only_quota_offers_priced_models() -> None:
+    """A quota in money only cannot count a request of unknown cost: models without a
+    price for the feature are not offered then (#672)."""
+    from datetime import UTC, datetime
+    from uuid import uuid4
+
+    from trameo.ai.providers.base import ModelInfo
+    from trameo.ai.service import KeyInfo, Quota
+
+    settings = AiSettings.of(
+        {
+            "currency": "CHF",
+            "prices": [
+                {"provider": "openai", "model": "gpt-x", "input": 2, "output": 8},
+                {"provider": "openai", "model": "half", "input": 2},
+                {"provider": "openai", "model": "draw", "image": "0.04"},
+            ],
+        }
+    )
+    models = (
+        ModelInfo("gpt-x", "X", 1000),
+        ModelInfo("half", "Half", 1000),
+        ModelInfo("free", "Free", 1000),
+        ModelInfo("draw", "Draw", 0, chat=False, image=True),
+        ModelInfo("paint", "Paint", 0, chat=False, image=True),
+    )
+
+    def key(quota: Quota | None) -> KeyInfo:
+        return KeyInfo(
+            uuid4(), "instance", None, None, "openai", "K", None, "1234", True, True,
+            ("editor",), models, "free", datetime.now(UTC), quota,
+        )  # fmt: skip
+
+    def ids(k: KeyInfo, feature: Any) -> list[str]:
+        return [m.id for m in k.models_for(settings, feature)]
+
+    money = key(Quota(None, "month", Decimal(10)))
+    assert ids(money, "chat") == ["gpt-x"]
+    assert ids(money, "image") == ["draw"]
+    picked = money.pick_model(settings)
+    assert picked is not None
+    assert picked.id == "gpt-x"
+    assert money.pick_model(settings, "free") is None
+    # Tokens count as well, or no quota: every model.
+    both = key(Quota(1000, "month", Decimal(10)))
+    assert ids(both, "chat") == ["gpt-x", "half", "free"]
+    assert ids(key(None), "image") == ["draw", "paint"]

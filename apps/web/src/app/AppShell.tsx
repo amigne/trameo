@@ -1,5 +1,6 @@
+import { DateFieldFormat } from "@trameo/editor";
 import { Button } from "@trameo/ui";
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import {
   ConnectScreen,
   InvitationScreen,
@@ -10,6 +11,8 @@ import {
 import { PaneBoundary } from "./boundaries.tsx";
 import { CollectionView } from "./collections.tsx";
 import { CrashBoundary } from "./crash.tsx";
+import { useDateSettings } from "./dates.ts";
+import { useErasures } from "./delete-items.ts";
 import { WorkspaceIcons } from "./file-values.tsx";
 import { LoomListener, ScriptLinkListener } from "./flourish.tsx";
 import { GenerationDialog } from "./generation.tsx";
@@ -22,6 +25,7 @@ import { MoveDialog } from "./moves.tsx";
 import { useNarrow } from "./narrow.ts";
 import { native } from "./native.ts";
 import { navigateToPage, onNavigate, useRoute } from "./navigation.ts";
+import { OAuthConsent } from "./OAuthConsent.tsx";
 import { createAndOpen } from "./PageTree.tsx";
 import { PageView } from "./PageView.tsx";
 import { PropertiesView } from "./PropertiesView.tsx";
@@ -70,20 +74,37 @@ function Gate() {
       return native ? <ConnectScreen /> : <LoginScreen />;
     case "user":
       if (state.user.must_change_password && !state.offline) return <PasswordChangeScreen />;
+      if (route.kind === "oauth") return <OAuthConsent />;
       return (
         <WorkspaceProvider key={state.user.id}>
           <WorkspaceIcons>
-            <SessionWatcher />
-            <TabsKeeper />
-            <JournalOpener />
-            <Layout />
-            <Toaster />
-            <MoveDialog />
-            <RetypeDialog />
+            <DateFields>
+              <SessionWatcher />
+              <Erasures />
+              <TabsKeeper />
+              <JournalOpener />
+              <Layout />
+              <Toaster />
+              <MoveDialog />
+              <RetypeDialog />
+            </DateFields>
           </WorkspaceIcons>
         </WorkspaceProvider>
       );
   }
+}
+
+/** Completes the erases of empty items of the open workspace (#460). */
+function Erasures() {
+  const { doc, canWrite, settled } = useWorkspace();
+  useErasures(doc, canWrite, settled);
+  return null;
+}
+
+/** Date fields show and read dates in the account's Date format (#476). */
+function DateFields({ children }: { children: ReactNode }) {
+  const { format } = useDateSettings();
+  return <DateFieldFormat.Provider value={format}>{children}</DateFieldFormat.Provider>;
 }
 
 /** Sync was refused for lack of a session (expired, closed elsewhere): read the session again. */
@@ -200,8 +221,10 @@ function Layout() {
 
 /** Home: opens the first page, or offers to create one. */
 function HomeView({ onExpand }: { onExpand?: (() => void) | undefined }) {
-  const { doc, tree, settled, loaded, failed, canWrite } = useWorkspace();
-  const first = tree.first();
+  const { doc, tree, settled, loaded, failed, canWrite, info } = useWorkspace();
+  // The home page an owner chose (#99), while it is in the tree; else the first page.
+  const chosen = info?.home_page_id ? tree.get(info.home_page_id) : undefined;
+  const first = chosen && !chosen.isTemplate && !tree.isInTrash(chosen.id) ? chosen : tree.first();
   // Today's journal is opening in the personal workspace: it goes there instead.
   const journalPending = useJournalPending() !== null;
 

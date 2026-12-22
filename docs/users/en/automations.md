@@ -2,7 +2,9 @@
 
 An automation does work for you when something happens in a workspace: a page is created in a folder, a property changes, or you start it yourself. It then runs steps one after another: create a page from a template, insert content, set properties, check tasks, add tags, move a page, send a notification.
 
-Only the owner of a workspace sees and changes its automations.
+The owners of a workspace see and change all its automations. An owner can also allow an editor to **Manage automations** ([Workspaces and sharing](workspaces-and-sharing.md#members-and-roles)): that editor creates automations, and runs, changes, pauses and deletes those they are the author of. They see the others and their run log, but not their settings, and cannot change them.
+
+![Allowing an editor to manage automations](images/automation-managers.png)
 
 ## The list
 
@@ -18,7 +20,7 @@ Each automation shows its trigger, its state and its last run. Its menu offers:
 - **Become its author**: the automation then acts with your rights when nobody is behind a run.
 - **Duplicate** and **Delete**.
 
-An automation is **Suspended** when it failed too many times in a row, when it was started too often, or when its author can no longer manage the workspace. The list says why. **Resume** starts it again; for an author who left, **Become its author**.
+An automation is **Suspended** when it failed too many times in a row, when it was started too often, or when its author can no longer manage it (they left, changed role, or lost **Manage automations**). The list says why. **Resume** starts it again; for an author who left, **Become its author**.
 
 ## Building an automation
 
@@ -68,7 +70,7 @@ The **Run an AI agent** action gives a task to the AI and writes its answer in a
 
 ![A step that runs an AI agent](images/automation-ai-agent.png)
 
-The answer is written as is, without review; the page history shows it as written by the automation. The agent uses the AI keys and quota of the person the automation acts as, and reads only what that person can read. The steps after it get the page (`page_id`) and the answer (`text`); the run log shows the tokens used. A provider that is busy or unreachable is tried again a few times.
+The answer is written as is, without review; the page history shows it as written by the automation. The agent uses the AI keys and quota of the person the automation acts as, and reads only what that person can read. When an automation written by a member who manages automations acts for someone else, the agent uses the keys and quota of its author instead, and reads only what both can read. The steps after it get the page (`page_id`) and the answer (`text`); the run log shows the tokens used. A provider that is busy or unreachable is tried again a few times.
 
 ### Schedules and dates
 

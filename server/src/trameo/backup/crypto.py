@@ -1,4 +1,7 @@
-"""Encryption of backups at rest (#295, ADR 0047).
+"""Encryption of backups at rest (#295, ADR 0047): the former format.
+
+New backups are sealed with age (`backup/age.py`, #590, ADR 0058). This format is kept to
+read the backups it sealed, and to seal while the former settings are still used.
 
 Two ways, chosen by the instance's settings:
 
@@ -21,7 +24,7 @@ import os
 import secrets
 from dataclasses import dataclass
 from pathlib import Path
-from typing import BinaryIO
+from typing import BinaryIO, Protocol
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives import hashes, serialization
@@ -46,6 +49,27 @@ PRIVATE_PREFIX = "tbk-private-"
 
 class CryptoError(RuntimeError):
     pass
+
+
+class Sealing(Protocol):
+    """What the backup needs from a way of sealing: this format, or age."""
+
+    @property
+    def key_id(self) -> str: ...
+
+    @property
+    def can_open(self) -> bool: ...
+
+    @property
+    def mode_name(self) -> str: ...
+
+    def sealed_size(self, size: int) -> int: ...
+
+    def dump_name(self, clear: str) -> str: ...
+
+    def seal_file(self, source: Path, target: Path) -> str: ...
+
+    def open_file(self, source: Path, target: Path | None) -> str: ...
 
 
 def _b64(data: bytes) -> str:
@@ -127,6 +151,12 @@ class Sealer:
     @property
     def mode_name(self) -> str:
         return "secret" if self.mode == SECRET else "public"
+
+    def sealed_size(self, size: int) -> int:
+        return sealed_size(size)
+
+    def dump_name(self, clear: str) -> str:
+        return clear + ".sealed"
 
     def _file_key(self, salt: bytes) -> tuple[AESGCM, bytes]:
         if self.mode == SECRET:

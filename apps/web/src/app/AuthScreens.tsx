@@ -11,7 +11,7 @@ import { connectNative, native } from "./native.ts";
 import { navigate } from "./navigation.ts";
 import { errorMessage, useSession } from "./session.tsx";
 
-function AuthCard({
+export function AuthCard({
   title,
   intro,
   pullable = false,

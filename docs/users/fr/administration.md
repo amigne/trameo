@@ -45,6 +45,17 @@ L'onglet **Jetons d'API** liste tous les jetons d'accès du serveur, avec le nom
 
 Désactiver un compte révoque ses jetons : une fois le compte réactivé, la personne en crée de nouveaux. Ceux d'un compte supprimé sont supprimés avec lui.
 
+## Applications connectées
+
+Les assistants d'IA qui ajoutent Trameo comme connecteur (Claude, ChatGPT…) se connectent par OAuth. Dans **Applications connectées**, choisissez les **Applications autorisées à se connecter** :
+
+- **Désactivé : aucune application ne peut se connecter** (par défaut) ;
+- **Toute application** ;
+- **Les applications qui redirigent vers les hôtes ci-dessous** : listez-les, un par ligne, par exemple `claude.ai`, `chatgpt.com`, ou `localhost` pour les applications installées sur l'ordinateur de la personne ; une application qui ouvre son propre schéma d'adresse (`com.example.app:/…`) se liste par ce schéma suivi de deux-points (`com.example.app:`) ; `*.example.org` autorise ses sous-domaines ;
+- **Chaque application, une fois approuvée par un administrateur** : une nouvelle application affiche **En attente d'approbation** jusqu'à ce que vous cliquiez sur **Approuver**.
+
+La liste des **Applications inscrites** montre chacune avec les adresses vers lesquelles elle redirige et son nombre de connexions. Supprimer une application la déconnecte de tous les comptes. Revenir à **Désactivé : aucune application ne peut se connecter** arrête aussitôt les nouvelles connexions, et les applications connectées dans l'heure.
+
 ## Espaces supprimés
 
 L'onglet **Espaces supprimés** liste les espaces partagés que leurs propriétaires ont supprimés, et les espaces personnels des personnes qui ont supprimé leur propre compte, avec qui les a supprimés, quand, et la date à laquelle ils seront effacés définitivement, 30 jours après leur suppression.

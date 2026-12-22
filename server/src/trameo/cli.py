@@ -66,7 +66,7 @@ def _worker() -> None:
 
     # Backup keys that do not fit stop the worker at once, not at the night's backup.
     try:
-        settings_from_env()
+        settings_from_env(check=True)
     except CryptoError as exc:
         sys.exit(str(exc))
     # Extension modules (#108): the same as the server's; a change restarts the worker.
@@ -133,17 +133,18 @@ def _with_identity(action: str, email: str | None = None) -> None:
 
 def _backup(action: str, name: str | None, *, yes: bool) -> None:
     from trameo.backup import BackupBusy, BackupError, BackupInfo, BackupService, settings_from_env
-    from trameo.backup.crypto import CryptoError, new_key_pair, new_secret_key
+    from trameo.backup.age import new_identity
+    from trameo.backup.crypto import CryptoError
 
     if action == "keys":
-        # New keys for TRAMEO_BACKUP_KEY, or for TRAMEO_BACKUP_PUBLIC_KEY and the private key
-        # kept away from the server (#295).
-        if yes:
-            print(f"TRAMEO_BACKUP_KEY={new_secret_key()}")
-        else:
-            private, public = new_key_pair()
-            print(f"TRAMEO_BACKUP_PUBLIC_KEY={public}")
-            print(f"TRAMEO_BACKUP_PRIVATE_KEY={private}")
+        # A post-quantum age identity and its recipient (#590): the recipient for the
+        # server, the identity kept away from it, or given to it to read the backups back.
+        try:
+            identity, recipient = new_identity(get_settings().age_keygen)
+        except CryptoError as exc:
+            sys.exit(str(exc))
+        print(f"TRAMEO_BACKUP_RECIPIENTS={recipient}")
+        print(f"TRAMEO_BACKUP_IDENTITY={identity}")
         return
     try:
         service = BackupService(settings_from_env())
@@ -287,12 +288,7 @@ def main(argv: list[str] | None = None) -> None:
     restore = backup_sub.add_parser("restore", help="restore a backup (API stopped)")
     restore.add_argument("name")
     restore.add_argument("--yes", action="store_true", help="confirm the replacement")
-    keys = backup_sub.add_parser(
-        "keys", help="print new encryption keys: a public and a private key, or --secret"
-    )
-    keys.add_argument(
-        "--secret", dest="yes", action="store_true", help="a secret key (TRAMEO_BACKUP_KEY)"
-    )
+    backup_sub.add_parser("keys", help="print a new post-quantum age identity and its recipient")
     sub.add_parser(
         "generate-secrets-key",
         help="print a new master key for TRAMEO_SECRETS_KEY",

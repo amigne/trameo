@@ -10,6 +10,9 @@ import { rawValues } from "./properties.ts";
 import { type Review, readReview } from "./review.ts";
 import { CONTENT_TEMPLATE } from "./row-template.ts";
 import {
+  AI_ACCESS,
+  AI_ACCESS_LEVELS,
+  type AiAccess,
   DEFAULT_TEMPLATE,
   defaultWidth,
   type ItemKind,
@@ -39,6 +42,7 @@ interface RawPage {
   description: string;
   width: PageWidth;
   trashedAt: number | null;
+  erasing: boolean;
   createdAt: number;
   createdBy: string | null;
   editedAt: number | null;
@@ -55,6 +59,7 @@ interface RawPage {
   templateParent: string | null;
   /** Reminder day of a scratchpad note (#413), null for any other page. */
   scratchpad: string | null;
+  aiAccess: AiAccess;
 }
 
 /** Root entry key of a scratchpad note (#413): its reminder day, `YYYY-MM-DD`. */
@@ -127,6 +132,7 @@ function readRaw(doc: Y.Doc): RawPage[] {
           : "",
       width: isPageWidth(width) ? width : defaultWidth(itemKind),
       trashedAt: timeOf(trashedAt),
+      erasing: timeOf(trashedAt) !== null && typeof entry.get("eraseAt") === "number",
       createdAt: timeOf(createdAt) ?? 0,
       createdBy:
         typeof createdBy === "string" && PAGE_ID_PATTERN.test(createdBy) ? createdBy : null,
@@ -155,6 +161,10 @@ function readRaw(doc: Y.Doc): RawPage[] {
           ? (entry.get(TEMPLATE_PARENT) as string)
           : null,
       scratchpad: readScratchpad(entry as Y.Map<unknown>),
+      aiAccess:
+        entry.get(AI_ACCESS) === "local" || entry.get(AI_ACCESS) === "off"
+          ? (entry.get(AI_ACCESS) as AiAccess)
+          : "all",
     });
   });
   return raw;
@@ -285,6 +295,17 @@ export class TreeSnapshot {
     return this.pages.get(id);
   }
 
+  /** The AI setting that applies to an item (#112): the most restrictive of its own and
+   * its ancestors'. */
+  aiAccess(id: string): AiAccess {
+    return mostRestrictive([this.pages.get(id), ...this.ancestors(id)]);
+  }
+
+  /** The AI setting its ancestors impose on an item: it can only restrict it further. */
+  inheritedAiAccess(id: string): AiAccess {
+    return mostRestrictive(this.ancestors(id));
+  }
+
   /** True if the page, or one of its parents, is in the trash. */
   isInTrash(id: string): boolean {
     return this.#inTrash.has(id);
@@ -346,4 +367,12 @@ export function readTree(doc: Y.Doc): TreeSnapshot {
   const raw = readRaw(doc);
   const parents = effectiveParents(raw);
   return new TreeSnapshot(raw.map((page) => ({ ...page, parent: parents.get(page.id) ?? null })));
+}
+
+function mostRestrictive(records: ReadonlyArray<PageRecord | undefined>): AiAccess {
+  let level = 0;
+  for (const record of records) {
+    level = Math.max(level, AI_ACCESS_LEVELS.indexOf(record?.aiAccess ?? "all"));
+  }
+  return AI_ACCESS_LEVELS[level] ?? "all";
 }

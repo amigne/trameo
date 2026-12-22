@@ -25,7 +25,15 @@ export const STAMP_ORIGIN = Symbol("trameo-stamp");
 export const STAMP_INTERVAL_MS = 60_000;
 
 /** Entry keys whose change is not an edit of the item. */
-const NOT_AN_EDIT = new Set(["order", "parent", "trashedAt", "createdBy", "editedAt", "editedBy"]);
+const NOT_AN_EDIT = new Set([
+  "order",
+  "parent",
+  "trashedAt",
+  "eraseAt",
+  "createdBy",
+  "editedAt",
+  "editedBy",
+]);
 
 // Internals of Yjs types used to find the entry a nested change belongs to.
 interface Linked {

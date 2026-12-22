@@ -122,7 +122,7 @@ Une colonne agrégation calcule une valeur sur les lignes liées par une colonne
 
 ## Vues
 
-Les onglets au-dessus des lignes sont les vues de la base. Chaque vue a son type, ses filtres, ses tris et ses colonnes affichées. Cliquez sur **Ajouter une vue** (« + ») et choisissez son type : **Tableau**, **Liste**, **Kanban**, **Galerie**, **Calendrier** ou **Fiche**.
+Les onglets au-dessus des lignes sont les vues de la base. Chaque vue a son type, ses filtres, ses tris et ses colonnes affichées. Cliquez sur **Ajouter une vue** (« + ») et choisissez son type : **Tableau**, **Liste**, **Kanban**, **Galerie**, **Calendrier**, **Fiche** ou **Graphique**.
 
 Cliquez sur l'onglet de la vue actuelle pour **Renommer la vue**, **Dupliquer la vue** ou **Supprimer la vue**. La dernière vue ouverte se rouvre la fois suivante sur cet appareil.
 
@@ -175,6 +175,22 @@ Une ligne à la fois, sous forme de formulaire : son nom, puis ses colonnes affi
 
 ![Une base affichée fiche par fiche](images/database-record.png)
 
+### Graphique
+
+Les lignes de la vue, filtres appliqués, dessinées en un graphique qui suit les données quand elles changent. Choisissez au-dessus :
+
+- **Graphique** : **Barres**, **Lignes**, **Secteurs** ou **Chiffre clé** (un seul nombre, pour les tableaux de bord) ;
+- **Regrouper par** : une colonne **Sélection**, **Sélection multiple**, **Personne**, **Case à cocher** ou **Date**. Une colonne date est regroupée **Par jour**, **Par semaine**, **Par mois** ou **Par année** (dans **Période**), y compris les périodes sans ligne. Une ligne avec plusieurs options ou personnes compte dans chacune ; les lignes sans valeur forment leur propre groupe ;
+- **Répartir par** (barres et lignes) : une deuxième colonne, dont les valeurs s'empilent sur les barres, ou forment chacune une ligne ;
+- **Mesure** : le **Nombre de lignes**, ou la **Somme**, la **Moyenne**, le **Minimum** ou le **Maximum** d'une colonne **Nombre** (dans **De**) ;
+- **Horizontal** pour les barres, **Rempli** pour les lignes, **Anneau** pour les secteurs.
+
+Les couleurs sont celles des options de la colonne, quand elle en a. Survolez une barre, un point ou un secteur pour lire sa valeur.
+
+![Une base affichée en graphique](images/database-chart.png)
+
+Un tableau de bord est une page qui réunit plusieurs graphiques : ajoutez-y un bloc **Graphique** pour chacun.
+
 ## Modèles de lignes
 
 À côté de **Nouvelle ligne**, le menu **Modèles de ligne** liste les modèles de la base :
@@ -219,6 +235,7 @@ Le bloc est en lecture seule et toujours à jour : un changement de valeur, du n
 
 - **Base de données** (`/database`) crée une nouvelle base et l'affiche dans la page.
 - **Vue d'une base de données** (`/linked-database`) affiche une base existante de l'espace : cherchez-la, puis choisissez-la.
+- **Graphique** (`/chart`) affiche une base existante en [graphique](#graphique) : choisissez la base, puis les réglages du graphique. Le bloc a ses propres filtres, comme toute vue du bloc (voir plus bas).
 
 La base s'affiche avec ses vues, ou celles du bloc (voir plus bas), et se modifie là comme sur sa propre page. Dans une page que vous pouvez seulement lire, vous pouvez quand même changer de vue, sans que ce choix soit enregistré.
 

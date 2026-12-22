@@ -1,7 +1,7 @@
 import { formatSize } from "@trameo/editor";
 import { Button, cn, Dialog } from "@trameo/ui";
 import { FileArchive, FolderOpen, KeyRound, Upload } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, useInstance } from "./api.ts";
 import { t } from "./i18n.ts";
 import {
@@ -9,13 +9,14 @@ import {
   JobDone,
   JobFailed,
   type JobReport,
+  PeopleStep,
   PHASES,
   Progress,
   startedJob,
   useJobProgress,
 } from "./import-job.tsx";
 import { navigateToPage } from "./navigation.ts";
-import { errorMessage } from "./session.tsx";
+import { errorMessage, useUser } from "./session.tsx";
 import { uploadFile } from "./upload.ts";
 
 type SourceId = "obsidian" | "notion" | "joplin" | "affine" | "markdown";
@@ -130,6 +131,25 @@ export function ImportDialog({
 
   // Progress of the import: the status is read again every second until the end.
   useJobProgress(jobId, running, (job) => setStage({ kind: "job", job }));
+
+  // An import of yours waiting for answers about people (#26) is shown again on opening.
+  const userId = useUser().id;
+  const choosing = stage.kind === "choose";
+  useEffect(() => {
+    if (!open || !choosing) return;
+    let active = true;
+    void api
+      .GET("/api/v1/workspaces/{workspace_id}/imports", {
+        params: { path: { workspace_id: workspaceId } },
+      })
+      .then(({ data }) => {
+        const waiting = data?.find((job) => job.status === "waiting" && job.user_id === userId);
+        if (active && waiting) setStage({ kind: "job", job: waiting });
+      });
+    return () => {
+      active = false;
+    };
+  }, [open, choosing, workspaceId, userId]);
 
   const reset = () => {
     setStage({ kind: "choose" });
@@ -372,6 +392,7 @@ export function ImportDialog({
       ) : (
         <JobView
           job={stage.job}
+          onJob={(job) => setStage({ kind: "job", job })}
           onOpen={(folderId) => {
             onOpenChange(false);
             reset();
@@ -388,10 +409,12 @@ function JobView({
   job,
   onOpen,
   onAgain,
+  onJob,
 }: {
   job: ImportJob;
   onOpen: (folderId: string) => void;
   onAgain: () => void;
+  onJob: (job: ImportJob) => void;
 }) {
   if (job.status === "pending" || job.status === "running") {
     const reading = job.source === "notion-api" && job.phase === "reading";
@@ -401,6 +424,9 @@ function JobView({
         : t("Reading Notion pages…")
       : (PHASES[job.phase] ?? t("Waiting"));
     return <Progress label={label} ratio={job.total > 0 ? job.done / job.total : null} />;
+  }
+  if (job.status === "waiting") {
+    return <PeopleStep job={job} onJob={onJob} onCancelled={onAgain} />;
   }
   if (job.status !== "done") return <JobFailed job={job} onAgain={onAgain} />;
   const report = job.report as JobReport & { imported_blocks?: number; tags?: string[] };

@@ -12,7 +12,7 @@ from trameo.documents.properties import PropertyDef, normalize_value, write_data
 from trameo.documents.tree import NewItem, add_items
 from trameo.transfer.model import Plan, PlannedItem
 from trameo.transfer.notion import planned_column, planned_property
-from trameo.transfer.people import Member, resolve_people
+from trameo.transfer.people import Member, people_questions, resolve_people
 
 ADA = UUID("0193a000-0000-7000-8000-000000000001")
 BOB = UUID("0193a000-0000-7000-8000-000000000002")
@@ -68,20 +68,52 @@ def _affine(*ids: str) -> Plan:
     return plan
 
 
-def test_lone_affine_account_is_the_importer() -> None:
+def test_people_of_the_source_are_asked() -> None:
+    # A lone AFFiNE account: asked all the same, the account importing proposed.
     plan = _affine("u1", "u1")
-    resolve_people(plan, MEMBERS, importer=BOB)
-    assert [i.properties[0].value for i in plan.items] == [[str(BOB)], [str(BOB)]]
-    assert plan.warnings == [
-        "People: the only account of the source (AFFiNE u1) goes to the account that imports"
+    [question] = people_questions(plan, MEMBERS, importer=BOB)
+    assert (question.key, question.count, question.columns, question.suggested) == (
+        "AFFiNE u1",
+        2,
+        ["Owner"],
+        BOB,
+    )
+    # Several: none proposed; nor without an importer who is a member.
+    plan = _affine("u1", "u2", "u2")
+    assert [(q.key, q.count, q.suggested) for q in people_questions(plan, MEMBERS, BOB)] == [
+        ("AFFiNE u2", 2, None),
+        ("AFFiNE u1", 1, None),
     ]
-    # Several accounts: not guessed (#26); nor without an importer who is a member.
-    plan = _affine("u1", "u2")
-    resolve_people(plan, MEMBERS, importer=BOB)
-    assert [i.properties[0].value for i in plan.items] == [None, None]
-    plan = _affine("u1")
-    resolve_people(plan, MEMBERS, importer=uuid4())
-    assert plan.items[0].properties[0].value is None
+    assert people_questions(_affine("u1"), MEMBERS, uuid4())[0].suggested is None
+    # A person matched by e-mail or name is not asked; one matched by nobody is.
+    notion = Plan("notion")
+    item = PlannedItem(uuid4(), "page", "Tâche")
+    item.properties = [
+        PlannedValue(
+            "Responsable",
+            "person",
+            [
+                PlannedPerson(name="Ada", email="ada@example.org", source_id="n1"),
+                PlannedPerson(name="Inconnu", email="x@example.org", source_id="n2"),
+                PlannedPerson(name="Bob"),
+            ],
+        )
+    ]
+    notion.items.append(item)
+    asked = people_questions(notion, MEMBERS, BOB)
+    assert [(q.key, q.label, q.email) for q in asked] == [
+        ("name:bob", "Bob", None),
+        ("n2", "Inconnu", "x@example.org"),
+    ]
+
+
+def test_people_resolved_with_the_answers() -> None:
+    plan = _affine("u1", "u2", "u3")
+    resolve_people(plan, MEMBERS, {"AFFiNE u1": ADA, "AFFiNE u2": None})
+    assert [i.properties[0].value for i in plan.items] == [[str(ADA)], None, None]
+    assert plan.warnings == [
+        "Property “Owner”: people missing from the workspace, not kept: AFFiNE u2, AFFiNE u3"
+    ]
 
 
 def test_notion_people() -> None:

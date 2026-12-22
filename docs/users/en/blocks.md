@@ -59,6 +59,16 @@ A **Code** block (`/code`, or ` ``` ` at the start of a line) shows code with sy
 
 ![A code block and its toolbar](images/block-code.png)
 
+### Mermaid diagrams
+
+A **Mermaid diagram** (`/mermaid`) is a code block in the Mermaid language: Trameo draws the diagram described by its source (flowcharts, sequence diagrams, Gantt charts, pie charts and the other Mermaid diagram types). A code block whose language is changed to Mermaid becomes a diagram too, and so does a Mermaid code block imported from Markdown or Notion.
+
+Its toolbar chooses what the block shows: **Code**, **Diagram**, or **Both** (the diagram above its source). The diagram is drawn again as the source is written, and follows the light or dark theme. When the source holds a mistake, the message gives its line, and the last diagram drawn stays shown.
+
+Links and scripts written in the source are not kept in the diagram.
+
+![A Mermaid diagram above its source](images/block-mermaid.png)
+
 ## Formulas
 
 Formulas are written in LaTeX.
@@ -116,6 +126,29 @@ A **Table of contents** (`/toc`) lists the headings of the page, and stays up to
 
 ![A table of contents](images/block-toc.png)
 
+The table of contents stands in a box headed **Contents**. When the page has many headings, the box shows about eleven of them and scrolls; **Show all** shows the whole list, and **Show less** brings back the shorter box. This choice is only for you, while you read: the page always opens with the shorter box. Lower-level headings are listed tighter. As you scroll the page, the heading you are reading is highlighted in the list.
+
+![A long table of contents](images/block-toc-long.png)
+
+Exports and printing contain the whole table of contents.
+
+## Lists of pages
+
+These blocks show a list that stays up to date as the workspace changes:
+
+- **Child pages** (`/subpages`): the pages under this page, in the order of the sidebar;
+- **Pages by tag or property** (`/tagged`): the pages with a tag, or with a value of a **Select**, **Multi-select**, **Person** or **Checkbox** property, in the order of the sidebar;
+- **Recent changes** (`/recent`): the pages changed last, the most recent first;
+- **Open tasks** (`/open-tasks`): the tasks neither checked nor cancelled, of the pages changed last first, with their due date and the page that holds them.
+
+Click a page to open it. Pages in the trash and templates are not listed.
+
+The gear of the list opens its settings: the kind of list, then **Pages under** (**This page**, or another page or folder found by its title) for child pages; **With** (**The tag**, or a property) and the **Tag** or **Value** for pages by tag or property; **Number shown** for recent changes and open tasks; and **Pages** (**The whole workspace**, or **This page and the pages under it**) for open tasks.
+
+![A list of child pages and a list of open tasks](images/block-page-lists.png)
+
+Exports, PDF and printing contain the list as it is at that moment, with links to the pages.
+
 ## Buttons
 
 A **Button** (`/button`) runs an automation when clicked. See [Buttons](automations.md#buttons).
@@ -142,7 +175,7 @@ Click a date to change it, add a **Time**, or an **End date** to make a range. *
 
 ## Links to pages
 
-**Link to a page** (`/page-link`), or type `[[` in the text, then search the page or the database by its title or one of its aliases. Type `#` after the name of a page to link to one of its headings.
+**Link to a page** (`/page-link`), or type `[[` anywhere in the text, even right after a word or a parenthesis, then search the page or the database by its title or one of its aliases. Type `#` after the name of a page to link to one of its headings.
 
 Under each suggestion, the menu shows where the page is: its parent folders and pages, or “Top level of the workspace”. A long path is shortened from the start; point at it to read it in full. This tells apart pages that share a title. Among equally good matches, the pages closest to the one you are editing come first: its subpages, its parent and the pages next to it, then the pages further away in the tree. Headings offered after `#` show the page and its place in the same way.
 
@@ -201,5 +234,6 @@ In a row of a database, **Template content** (`/template-content`) shows the tem
 - The other places of a synced block cannot be listed offline.
 - When you hover over the block or select it, a line under it shows who changed it last and when (the full date on hover). This line does not appear in read-only pages or when printing. Editing it does not change the last edited time of the pages that show it.
 - The content of a synced block that no page has shown for 30 days (trash included) is removed. A copy brought back later, by an old version of a page for example, says that its content was removed.
+- Open tasks are shown only when the server can be reached; the other lists also work offline.
 - Images that browsers cannot show (TIFF, HEIC…) are added as files.
 - Your server may set a storage quota for the files each account adds: beyond it, a new file is refused until you remove some.

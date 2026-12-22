@@ -185,6 +185,16 @@ export function WorkspaceDialog({
         body: { role: next },
       }),
     );
+  const setAutomations = async (userId: string, granted: boolean) =>
+    changed(
+      await api.PUT("/api/v1/workspaces/{workspace_id}/members/{user_id}/automations", {
+        params: { path: { workspace_id: workspace.id, user_id: userId } },
+        body: { granted },
+      }),
+    );
+  // A member granted "Manage automations" (#211) manages their own automations.
+  const managesAutomations =
+    owner || (members.data ?? []).some((m) => m.user_id === user.id && m.manages_automations);
   const remove = async (userId: string) => {
     const result = await api.DELETE("/api/v1/workspaces/{workspace_id}/members/{user_id}", {
       params: { path: { workspace_id: workspace.id, user_id: userId } },
@@ -226,6 +236,7 @@ export function WorkspaceDialog({
             </Button>
           </form>
           <FormError>{renameError}</FormError>
+          <HomeSetting workspace={workspace} onChanged={refresh} />
           {!workspace.personal && (
             <DeleteWorkspace
               workspace={workspace}
@@ -299,6 +310,21 @@ export function WorkspaceDialog({
                       {self && <span className="text-fg-faint"> {t("(you)")}</span>}
                     </p>
                     <p className="truncate text-[12px] text-fg-faint">{member.email}</p>
+                    {owner && member.role === "editor" && (
+                      <label className="mt-0.5 flex items-center gap-1.5 text-[12px] text-fg-muted">
+                        <input
+                          type="checkbox"
+                          checked={member.manages_automations ?? false}
+                          onChange={(event) =>
+                            void setAutomations(member.user_id, event.target.checked)
+                          }
+                        />
+                        {t("Manage automations")}
+                      </label>
+                    )}
+                    {!owner && member.manages_automations && member.role === "editor" && (
+                      <p className="text-[12px] text-fg-faint">{t("Manages automations")}</p>
+                    )}
                   </div>
                   {owner ? (
                     <Select
@@ -359,6 +385,8 @@ export function WorkspaceDialog({
       icon: <Sparkles />,
       content: <AiWorkspaceSection workspaceId={workspace.id} />,
     });
+  }
+  if (managesAutomations) {
     tabs.push({
       id: "automations",
       label: t("Automations"),
@@ -382,6 +410,66 @@ export function WorkspaceDialog({
       groups={[{ tabs }]}
       {...(target?.tab ? { initialTab: target.tab } : {})}
     />
+  );
+}
+
+/** The page Home opens (#99): chosen by an owner among the workspace's pages. */
+function HomeSetting({
+  workspace,
+  onChanged,
+}: {
+  workspace: WorkspaceInfo;
+  onChanged: () => Promise<void>;
+}) {
+  const pages = useQuery({
+    queryKey: ["workspace", "home-pages", workspace.id],
+    queryFn: async () =>
+      (
+        (
+          await api.GET("/api/v1/workspaces/{workspace_id}/pages", {
+            params: { path: { workspace_id: workspace.id } },
+          })
+        ).data ?? []
+      )
+        .filter((page) => ["page", "folder", "database"].includes(page.kind) && !page.trashed_at)
+        .sort((a, b) => (a.title || "").localeCompare(b.title || "")),
+  });
+  const [error, setError] = useState<string | null>(null);
+  const current = workspace.home_page_id ?? "";
+  return (
+    <Field
+      label={t("Home page")}
+      hint={t("The page Home opens for every member. None: the first page of the tree.")}
+    >
+      {(props) => (
+        <>
+          <Select
+            {...props}
+            className="max-w-96"
+            value={current}
+            onChange={async (event) => {
+              const { error } = await api.PUT("/api/v1/workspaces/{workspace_id}/home", {
+                params: { path: { workspace_id: workspace.id } },
+                body: { page_id: event.target.value || null },
+              });
+              setError(error ? errorMessage(error) : null);
+              if (!error) await onChanged();
+            }}
+          >
+            <option value="">{t("None: the first page")}</option>
+            {current && !pages.data?.some((page) => page.id === current) && (
+              <option value={current}>{t("Untitled")}</option>
+            )}
+            {pages.data?.map((page) => (
+              <option key={page.id} value={page.id}>
+                {page.title || t("Untitled")}
+              </option>
+            ))}
+          </Select>
+          <FormError>{error}</FormError>
+        </>
+      )}
+    </Field>
   );
 }
 
