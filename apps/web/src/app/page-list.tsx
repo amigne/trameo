@@ -357,7 +357,12 @@ function OpenTasks({ attrs, tree }: { attrs: PageListAttrs; tree: TreeSnapshot }
     );
   }
   if (tasks.data.length === 0) {
-    return <p className="trameo-page-list-empty">{t("No open task.")}</p>;
+    return (
+      <p className="trameo-page-list-empty">
+        {t("No open task.")}{" "}
+        <span className="italic opacity-70">Profitez-en, ça ne durera pas.</span>
+      </p>
+    );
   }
   const formats = currentFormats();
   return (
