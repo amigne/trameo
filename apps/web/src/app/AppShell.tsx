@@ -11,7 +11,7 @@ import { PaneBoundary } from "./boundaries.tsx";
 import { CollectionView } from "./collections.tsx";
 import { CrashBoundary } from "./crash.tsx";
 import { WorkspaceIcons } from "./file-values.tsx";
-import { LoomListener } from "./flourish.tsx";
+import { LoomListener, ScriptLinkListener } from "./flourish.tsx";
 import { GenerationDialog } from "./generation.tsx";
 import { GraphView } from "./graph.tsx";
 import { CenteredMessage, Header } from "./Header.tsx";
@@ -193,6 +193,7 @@ function Layout() {
       </div>
       <SearchPalette open={searching} onOpenChange={setSearching} />
       <LoomListener />
+      <ScriptLinkListener />
     </div>
   );
 }

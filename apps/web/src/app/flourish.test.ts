@@ -4,6 +4,7 @@ import {
   CLOTH,
   inLetter,
   isFirstLaunch,
+  pastesScriptLink,
   resetFirstLaunch,
   sequenceStep,
   unspoolDelay,
@@ -123,5 +124,19 @@ describe("pulling the thread", () => {
         unspoolDelay(0, 0, "unspool"),
       );
     }
+  });
+});
+
+describe("pastesScriptLink", () => {
+  it("spots a script address, bare, in Markdown or in HTML", () => {
+    expect(pastesScriptLink(" JavaScript:alert(1)", "")).toBe(true);
+    expect(pastesScriptLink("[here](javascript:void 0)", "")).toBe(true);
+    expect(pastesScriptLink("here", '<a href="javascript:x()">here</a>')).toBe(true);
+  });
+  it("leaves other pastes alone", () => {
+    expect(pastesScriptLink("https://example.org", '<a href="https://example.org">x</a>')).toBe(
+      false,
+    );
+    expect(pastesScriptLink("A note about javascript: the language.", "")).toBe(false);
   });
 });

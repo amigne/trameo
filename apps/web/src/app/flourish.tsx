@@ -5,6 +5,7 @@
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { t } from "./i18n.ts";
+import { notify } from "./toasts.tsx";
 
 // --- Shared helpers --------------------------------------------------------------------
 
@@ -253,6 +254,30 @@ export function LoomListener() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   return open ? <Loom onDone={() => setOpen(false)} /> : null;
+}
+
+/** A pasted script address (`javascript:`), as a bare address, a Markdown link or an HTML one. */
+const SCRIPT_LINK = /(^|\]\(|href\s*=\s*["']?)\s*javascript:/i;
+
+/** Whether a paste carries a script address, which the editor turns into plain text. */
+export function pastesScriptLink(text: string, html: string): boolean {
+  return SCRIPT_LINK.test(text.trim()) || SCRIPT_LINK.test(html);
+}
+
+/** Answers, without changing the paste, someone pasting a script address into a page. */
+export function ScriptLinkListener() {
+  useEffect(() => {
+    const onPaste = (event: ClipboardEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target?.closest(".ProseMirror") || !event.clipboardData) return;
+      const text = event.clipboardData.getData("text/plain");
+      const html = event.clipboardData.getData("text/html");
+      if (pastesScriptLink(text, html)) notify("Bien essayé.", "info", { duration: 2500 });
+    };
+    window.addEventListener("paste", onPaste, true);
+    return () => window.removeEventListener("paste", onPaste, true);
+  }, []);
+  return null;
 }
 
 // --- First launch of an application ------------------------------------------------------
