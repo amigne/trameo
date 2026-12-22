@@ -1503,6 +1503,69 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspace_id}/members/{user_id}/automations": {
+      "put": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Set Member Automations",
+        "description": "Grants or revokes \"Manage automations\" (#211, owners): an editor holding it creates\nand manages their own automations of the workspace. Revoked, their automations are\nsuspended until someone who manages them becomes their author.",
+        "operationId": "setMemberAutomations",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutomationsGrantIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "only the workspace's owners grant it"
+          },
+          "404": {
+            "description": "not a member"
+          },
+          "422": {
+            "description": "the member is not an editor"
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/pages": {
       "get": {
         "tags": [
@@ -2131,6 +2194,178 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/cleanup": {
+      "get": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Get Cleanup",
+        "description": "What may clutter the workspace (members who can write): suspected duplicates (same\ntitle), dead links, orphan pages; items dismissed are left out.",
+        "operationId": "getCleanup",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CleanupOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/cleanup/dismiss": {
+      "post": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Dismiss",
+        "description": "An item is not clutter: it is no longer listed, for every member.",
+        "operationId": "dismissCleanupItem",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Restore Dismissed",
+        "description": "Lists again every dismissed item.",
+        "operationId": "restoreCleanupItems",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pages/{page_id}/merge": {
+      "post": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Merge",
+        "description": "Merges `page_id` of the body into this page: its content is added at the end of this\none, the links to it lead here, its subpages come here, and it goes to the trash.",
+        "operationId": "mergePages",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "unknown page"
+          },
+          "409": {
+            "description": "a locked page"
+          },
+          "422": {
+            "description": "not two pages of the workspace outside the trash"
           }
         }
       }
@@ -8741,6 +8976,12 @@
             "title": "Button",
             "description": "Whether a button may start it: its runs act with the clicker's rights.",
             "default": false
+          },
+          "can_manage": {
+            "type": "boolean",
+            "title": "Can Manage",
+            "description": "Whether the viewer may change, run, pause or delete it: false for an automation of another member when the viewer manages only their own (#211).",
+            "default": true
           }
         },
         "type": "object",
@@ -8786,6 +9027,19 @@
           "name"
         ],
         "title": "AutomationRefOut"
+      },
+      "AutomationsGrantIn": {
+        "properties": {
+          "granted": {
+            "type": "boolean",
+            "title": "Granted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "granted"
+        ],
+        "title": "AutomationsGrantIn"
       },
       "BackupCheckOut": {
         "properties": {
@@ -9507,6 +9761,82 @@
         ],
         "title": "ChatStatusOut"
       },
+      "CleanupOut": {
+        "properties": {
+          "duplicates": {
+            "items": {
+              "$ref": "#/components/schemas/DuplicatesOut"
+            },
+            "type": "array",
+            "title": "Duplicates"
+          },
+          "dead_links": {
+            "items": {
+              "$ref": "#/components/schemas/DeadLinkOut"
+            },
+            "type": "array",
+            "title": "Dead Links"
+          },
+          "orphans": {
+            "items": {
+              "$ref": "#/components/schemas/OrphanOut"
+            },
+            "type": "array",
+            "title": "Orphans"
+          }
+        },
+        "type": "object",
+        "required": [
+          "duplicates",
+          "dead_links",
+          "orphans"
+        ],
+        "title": "CleanupOut"
+      },
+      "CleanupPageOut": {
+        "properties": {
+          "page_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Page Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "page_id",
+          "title",
+          "icon",
+          "parent_id"
+        ],
+        "title": "CleanupPageOut"
+      },
       "ClientModuleOut": {
         "properties": {
           "id": {
@@ -10164,6 +10494,54 @@
         "title": "DatabaseSpec",
         "description": "A database the assistant proposes, checked."
       },
+      "DeadLinkOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "source": {
+            "$ref": "#/components/schemas/CleanupPageOut"
+          },
+          "target_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Target Id"
+          },
+          "target_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Title",
+            "description": "Title of the page in the trash; null for a page that no longer exists."
+          },
+          "excerpt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excerpt"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "source",
+          "target_id",
+          "target_title",
+          "excerpt"
+        ],
+        "title": "DeadLinkOut"
+      },
       "DeletedWorkspaceOut": {
         "properties": {
           "id": {
@@ -10365,6 +10743,41 @@
         ],
         "title": "DeviceRunIn",
         "description": "A run made on a device without a network (#246), sent at the reconnection."
+      },
+      "DismissIn": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "title": "DismissIn"
+      },
+      "DuplicatesOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/CleanupPageOut"
+            },
+            "type": "array",
+            "title": "Pages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "pages"
+        ],
+        "title": "DuplicatesOut"
       },
       "EditIn": {
         "properties": {
@@ -12545,6 +12958,12 @@
               "viewer"
             ],
             "title": "Role"
+          },
+          "manages_automations": {
+            "type": "boolean",
+            "title": "Manages Automations",
+            "description": "Granted \"Manage automations\" (#211): an editor who manages their own automations of the workspace. Owners manage them all without it.",
+            "default": false
           }
         },
         "type": "object",
@@ -12555,6 +12974,21 @@
           "role"
         ],
         "title": "MemberOut"
+      },
+      "MergeIn": {
+        "properties": {
+          "page_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Page Id",
+            "description": "The page merged into the kept one, then trashed."
+          }
+        },
+        "type": "object",
+        "required": [
+          "page_id"
+        ],
+        "title": "MergeIn"
       },
       "MessageOut": {
         "properties": {
@@ -13719,6 +14153,23 @@
           "color"
         ],
         "title": "OptionSpec"
+      },
+      "OrphanOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "page": {
+            "$ref": "#/components/schemas/CleanupPageOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "page"
+        ],
+        "title": "OrphanOut"
       },
       "OwnDeletionIn": {
         "properties": {

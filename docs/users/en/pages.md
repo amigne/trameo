@@ -209,6 +209,18 @@ You can also drag a selection in the tree.
 
 ![Two pages selected, and the bar of the selection](images/select-pages.png)
 
+## Cleaning up the workspace
+
+In the menu of the workspace, choose **Clean up the workspace…**. It lists:
+
+- **Possible duplicates**: pages with the same title (case and spaces ignored). Choose the page to keep, then **Merge into the page kept**: the content of the others is added at the end of it, their links, relations and subpages lead to it, and they go to the trash. **Not duplicates** hides the group;
+- **Dead links**: links to a page that was deleted, or that is in the trash. **Open** goes to the page holding the link; for a page in the trash, **Restore the page** brings it back;
+- **Orphan pages**: pages at the root, without subpages, that no page links to. **Move to the trash** removes one.
+
+![Cleaning up the workspace](images/cleanup.png)
+
+Clicking a page opens it. **Dismiss** hides an item for every member; **Show dismissed items again** lists them all again. Templates, rows of databases and scratchpad notes are left out. Editors and owners can clean up a workspace.
+
 ## The trash
 
 **Move to the trash** (in **Page actions** or in the menu of the tree) deletes a page with its subpages. A page in the trash can still be opened: a banner says so and offers **Restore** and **Delete for good**.

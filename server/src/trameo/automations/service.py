@@ -27,6 +27,7 @@ from trameo.automations.models import (
     Automation,
     AutomationCursor,
     AutomationHold,
+    AutomationManager,
     AutomationRun,
 )
 from trameo.automations.module_context import StepContext
@@ -74,6 +75,11 @@ class Limits:
     failures_to_suspend: int = 5
     max_seconds: float = 300
     retention_days: int = 90
+
+
+# How far an account may manage the automations of a workspace: all of them (its owners), or
+# only those it is the author of (a member granted "Manage automations", #211).
+Scope = Literal["all", "own"]
 
 
 class Rights(Protocol):
@@ -588,7 +594,55 @@ class AutomationService:
         )
 
     async def _author_manages(self, automation: AutomationInfo) -> bool:
-        return await self.rights.manages(automation.author_id, automation.workspace_id)
+        return await self.scope(automation.author_id, automation.workspace_id) is not None
+
+    # Members allowed to manage their own automations (#211)
+
+    async def scope(self, user_id: UUID, workspace_id: UUID) -> Scope | None:
+        """All the automations of the workspace (its owners), only the account's own (a
+        member granted the permission, while their role lets them write), or none."""
+        if await self.rights.manages(user_id, workspace_id):
+            return "all"
+        if user_id in await self.managers(workspace_id) and await self.rights.allows(
+            user_id, workspace_id, "write"
+        ):
+            return "own"
+        return None
+
+    async def managers(self, workspace_id: UUID) -> set[UUID]:
+        """The members granted "Manage automations" (owners need no grant)."""
+        async with self._engine.connect() as conn:
+            return set(
+                (
+                    await conn.execute(
+                        select(AutomationManager.user_id).where(
+                            AutomationManager.workspace_id == workspace_id
+                        )
+                    )
+                ).scalars()
+            )
+
+    async def set_manager(
+        self, workspace_id: UUID, user_id: UUID, granted: bool, by: UUID | None = None
+    ) -> None:
+        """Grants or revokes "Manage automations"; once revoked, the member's automations
+        are suspended until someone who manages them becomes their author."""
+        async with self._engine.begin() as conn:
+            if granted:
+                await conn.execute(
+                    insert(AutomationManager)
+                    .values(workspace_id=workspace_id, user_id=user_id, granted_by=by)
+                    .on_conflict_do_nothing()
+                )
+            else:
+                await conn.execute(
+                    delete(AutomationManager).where(
+                        AutomationManager.workspace_id == workspace_id,
+                        AutomationManager.user_id == user_id,
+                    )
+                )
+        if not granted:
+            await self.suspend_authors_who_left(workspace_id, user_id)
 
     # Holds (instance administrators)
 
@@ -1512,8 +1566,9 @@ class AutomationService:
                 done += 1
 
     async def suspend_authors_who_left(self, workspace_id: UUID, user_id: UUID) -> int:
-        """A member left or lost the role to manage: their automations are suspended."""
-        if await self.rights.manages(user_id, workspace_id):
+        """A member left or lost the role (or the permission, #211) to manage: their
+        automations are suspended."""
+        if await self.scope(user_id, workspace_id) is not None:
             return 0
         suspended = 0
         for automation in await self.list_for(workspace_id):

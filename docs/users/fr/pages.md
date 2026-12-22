@@ -209,6 +209,18 @@ Vous pouvez aussi faire glisser une sélection dans l'arbre.
 
 ![Deux pages sélectionnées, et la barre de la sélection](images/select-pages.png)
 
+## Faire le ménage dans l'espace
+
+Dans le menu de l'espace, choisissez **Faire le ménage dans l'espace…**. Il liste :
+
+- les **Doublons possibles** : des pages de même titre (sans tenir compte des majuscules ni des espaces). Choisissez la page à garder, puis **Fusionner dans la page gardée** : le contenu des autres est ajouté à sa fin, leurs liens, relations et sous-pages mènent à elle, et elles vont à la corbeille. **Pas des doublons** masque le groupe ;
+- les **Liens morts** : des liens vers une page supprimée, ou dans la corbeille. **Ouvrir** mène à la page qui contient le lien ; pour une page dans la corbeille, **Restaurer la page** la fait revenir ;
+- les **Pages orphelines** : des pages à la racine, sans sous-pages, vers lesquelles aucune page ne pointe. **Mettre à la corbeille** en retire une.
+
+![Faire le ménage dans l'espace](images/cleanup.png)
+
+Cliquer sur une page l'ouvre. **Ignorer** masque un élément pour tous les membres ; **Afficher à nouveau les éléments ignorés** les liste tous de nouveau. Les modèles, les lignes des bases de données et les notes du scratchpad sont laissés de côté. Les éditeurs et les propriétaires peuvent faire le ménage dans un espace.
+
 ## La corbeille
 
 **Mettre à la corbeille** (dans **Actions sur la page** ou dans le menu de l'arbre) supprime une page avec ses sous-pages. Une page à la corbeille peut encore être ouverte : un bandeau le signale et propose **Restaurer** et **Supprimer définitivement**.

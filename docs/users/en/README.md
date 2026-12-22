@@ -11,7 +11,7 @@ The interface and this guide exist in English and in French. To change the langu
 ## Contents
 
 - [Getting started](getting-started.md): signing in, a tour of the interface, your account, language, region and theme.
-- [Pages](pages.md): creating, icons and covers, the tree, moving, the trash.
+- [Pages](pages.md): creating, icons and covers, the tree, moving, cleaning up, the trash.
 - [The editor](editor.md): the “/” menu, formatting, links, Markdown shortcuts.
 - [Blocks](blocks.md): every kind of block, from lists to synced blocks.
 - Organizing: [folders](organize/folders.md), [tags](organize/tags.md), [properties](organize/properties.md), [collections](organize/collections.md), the [journal](organize/journal.md) and the [scratchpad](organize/scratchpad.md).

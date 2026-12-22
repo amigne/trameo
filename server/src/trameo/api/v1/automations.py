@@ -26,7 +26,7 @@ from trameo.automations import (
     without_secrets,
 )
 from trameo.automations.registry import Entry, Setting
-from trameo.automations.service import uses_prefix
+from trameo.automations.service import Scope, uses_prefix
 from trameo.identity import SessionUser
 
 router = APIRouter(tags=["automations"])
@@ -125,6 +125,11 @@ class AutomationOut(BaseModel):
         default=False,
         description="Whether a button may start it: its runs act with the clicker's rights.",
     )
+    can_manage: bool = Field(
+        default=True,
+        description="Whether the viewer may change, run, pause or delete it: false for an "
+        "automation of another member when the viewer manages only their own (#211).",
+    )
 
 
 class RunOut(BaseModel):
@@ -188,7 +193,11 @@ class HoldIn(BaseModel):
 
 
 def _out(
-    services: Services, automation: AutomationInfo, last_run: RunInfo | None = None
+    services: Services,
+    automation: AutomationInfo,
+    last_run: RunInfo | None = None,
+    *,
+    viewer: tuple[UUID, Scope] | None = None,
 ) -> AutomationOut:
     trigger, steps = without_secrets(
         services.automations.registry, automation.trigger, automation.steps
@@ -210,6 +219,7 @@ def _out(
         last_run=RunOut.of(last_run) if last_run is not None else None,
         has_hook=automation.has_hook,
         button=services.automations.personal(automation),
+        can_manage=viewer is None or viewer[1] == "all" or viewer[0] == automation.author_id,
     )
 
 
@@ -246,14 +256,37 @@ def _refused(exc: Refused) -> ApiError:
     return ApiError(status.HTTP_409_CONFLICT, exc.code, exc.message)
 
 
-async def _managed(services: Services, user: SessionUser, automation_id: UUID) -> AutomationInfo:
-    """The automation, if the user manages its workspace: 404 for a non-member (told the
-    automation does not exist, not its workspace), 403 for a member of another role."""
+async def _scope(
+    services: Services, user: SessionUser, workspace_id: UUID, missing: ApiError | None = None
+) -> Scope:
+    """How far the user manages the workspace's automations: 404 for a non-member, 403 for
+    a member who neither owns the workspace nor was granted "Manage automations" (#211)."""
+    await require(services, user, workspace_id, "read", missing=missing)
+    scope = await services.automations.scope(user.user.id, workspace_id)
+    if scope is None:
+        raise ApiError(
+            status.HTTP_403_FORBIDDEN, "role_forbidden", "Action reserved for another role"
+        )
+    return scope
+
+
+async def _managed(
+    services: Services, user: SessionUser, automation_id: UUID, *, change: bool = True
+) -> AutomationInfo:
+    """The automation, if the user manages it: 404 for a non-member (told the automation
+    does not exist, not its workspace), 403 for a member of another role, or (`change`)
+    for an automation of another member when the user manages only their own (#211)."""
     try:
         automation = await services.automations.get(automation_id)
     except NotFound as exc:
         raise _not_found() from exc
-    await require(services, user, automation.workspace_id, "manage", missing=_not_found())
+    scope = await _scope(services, user, automation.workspace_id, _not_found())
+    if change and scope == "own" and automation.author_id != user.user.id:
+        raise ApiError(
+            status.HTTP_403_FORBIDDEN,
+            "automation_not_yours",
+            "You can only change the automations you are the author of",
+        )
     return automation
 
 
@@ -272,10 +305,11 @@ async def get_catalog(services: ServicesDep, user: CurrentUser) -> AutomationCat
 async def list_automations(
     workspace_id: UUID, services: ServicesDep, user: CurrentUser
 ) -> list[AutomationOut]:
-    await require(services, user, workspace_id, "manage")
+    viewer = (user.user.id, await _scope(services, user, workspace_id))
     last = await services.automations.last_runs(workspace_id)
     return [
-        _out(services, a, last.get(a.id)) for a in await services.automations.list_for(workspace_id)
+        _out(services, a, last.get(a.id), viewer=viewer)
+        for a in await services.automations.list_for(workspace_id)
     ]
 
 
@@ -287,7 +321,7 @@ async def list_automations(
 async def create_automation(
     workspace_id: UUID, body: AutomationIn, services: ServicesDep, user: CurrentUser
 ) -> AutomationOut:
-    await require(services, user, workspace_id, "manage")
+    await _scope(services, user, workspace_id)
     await _check_modules(services, workspace_id, body)
     try:
         created = await services.automations.create(workspace_id, user.user.id, body.draft())
@@ -302,7 +336,9 @@ async def create_automation(
 async def get_automation(
     automation_id: UUID, services: ServicesDep, user: CurrentUser
 ) -> AutomationOut:
-    return _out(services, await _managed(services, user, automation_id))
+    automation = await _managed(services, user, automation_id, change=False)
+    scope = await services.automations.scope(user.user.id, automation.workspace_id)
+    return _out(services, automation, viewer=(user.user.id, scope or "own"))
 
 
 @router.put("/automations/{automation_id}", operation_id="updateAutomation")
@@ -408,7 +444,7 @@ async def new_hook(
 async def list_runs(
     automation_id: UUID, services: ServicesDep, user: CurrentUser, limit: int = 50
 ) -> list[RunOut]:
-    await _managed(services, user, automation_id)
+    await _managed(services, user, automation_id, change=False)
     runs = await services.automations.runs(automation_id, max(1, min(limit, 200)))
     return [RunOut.of(r) for r in runs]
 
@@ -417,7 +453,7 @@ async def list_runs(
 async def get_run(
     automation_id: UUID, run_id: UUID, services: ServicesDep, user: CurrentUser
 ) -> RunOut:
-    await _managed(services, user, automation_id)
+    await _managed(services, user, automation_id, change=False)
     try:
         run = await services.automations.get_run(run_id)
     except NotFound as exc:

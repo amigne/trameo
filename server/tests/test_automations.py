@@ -811,3 +811,74 @@ def test_modules_add_entries() -> None:
             }
         ]
     )
+
+
+async def test_members_allowed_to_manage_their_automations(
+    services: Any, client: httpx.AsyncClient, admin: Account, make_account: MakeAccount
+) -> None:
+    """#211: an owner grants "Manage automations" to an editor, who then creates and
+    manages their own automations, sees the others but cannot change them."""
+    shared = await client.post("/api/v1/workspaces", headers=admin.headers, json={"name": "Dele"})
+    workspace_id = shared.json()["id"]
+    editor = await make_account(workspace_id, "editor")
+    reader = await make_account(workspace_id, "viewer")
+    members = f"/api/v1/workspaces/{workspace_id}/members"
+    body = {"name": "Mine", "trigger": {"type": "core.manual"}, "steps": [_notify("n")]}
+    url = f"/api/v1/workspaces/{workspace_id}/automations"
+    owners = await client.post(url, headers=admin.headers, json={**body, "name": "Owner's"})
+    theirs = f"/api/v1/automations/{owners.json()['id']}"
+
+    def grant(account: Account, granted: bool, by: Account = admin) -> Any:
+        return client.put(
+            f"{members}/{account.user_id}/automations",
+            headers=by.headers,
+            json={"granted": granted},
+        )
+
+    assert (await client.get(url, headers=editor.headers)).status_code == 403
+    assert (await grant(editor, True, by=editor)).status_code == 403
+    assert (await grant(reader, True)).json()["code"] == "automations_for_editors"
+    granted = await grant(editor, True)
+    assert granted.status_code == 200, granted.text
+    assert granted.json()["manages_automations"] is True
+    listed = (await client.get(members, headers=editor.headers)).json()
+    assert {m["user_id"]: m["manages_automations"] for m in listed}[editor.user_id] is True
+
+    mine = await client.post(url, headers=editor.headers, json=body)
+    assert mine.status_code == 201, mine.text
+    one = f"/api/v1/automations/{mine.json()['id']}"
+    seen = {
+        a["name"]: a["can_manage"] for a in (await client.get(url, headers=editor.headers)).json()
+    }
+    assert seen == {"Mine": True, "Owner's": False}
+    assert (await client.get(theirs, headers=editor.headers)).json()["can_manage"] is False
+    assert (await client.get(f"{theirs}/runs", headers=editor.headers)).status_code == 200
+    for method, path in (
+        ("put", theirs),
+        ("delete", theirs),
+        ("post", f"{theirs}/pause"),
+        ("post", f"{theirs}/run"),
+        ("post", f"{theirs}/reassign"),
+    ):
+        kwargs: dict[str, Any] = {"json": body} if method == "put" else {}
+        refused = await client.request(method, path, headers=editor.headers, **kwargs)
+        assert refused.json()["code"] == "automation_not_yours", (method, path)
+    assert (await client.post(f"{one}/pause", headers=editor.headers)).json()["state"] == "paused"
+    assert (await client.post(f"{one}/resume", headers=editor.headers)).json()["state"] == "active"
+    # The owners still manage it.
+    assert (await client.get(url, headers=admin.headers)).json()[0]["can_manage"] is True
+
+    # Revoked: the editor's automations are suspended, and they manage none.
+    assert (await grant(editor, False)).json()["manages_automations"] is False
+    assert (await client.get(url, headers=editor.headers)).status_code == 403
+    current = await services.automations.get(UUID(mine.json()["id"]))
+    assert (current.state, current.suspended_reason) == ("suspended", "author_left")
+
+    # Granted again, then made a reader: the permission goes with the role.
+    await grant(editor, True)
+    await client.patch(
+        f"{members}/{editor.user_id}", headers=admin.headers, json={"role": "viewer"}
+    )
+    assert editor.user_id not in {
+        str(u) for u in await services.automations.managers(UUID(workspace_id))
+    }
