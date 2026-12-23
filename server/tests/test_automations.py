@@ -817,7 +817,8 @@ async def test_members_allowed_to_manage_their_automations(
     services: Any, client: httpx.AsyncClient, admin: Account, make_account: MakeAccount
 ) -> None:
     """#211: an owner grants "Manage automations" to an editor, who then creates and
-    manages their own automations, sees the others but cannot change them."""
+    manages their own automations, sees the others but cannot change them or read their
+    runs (#680)."""
     shared = await client.post("/api/v1/workspaces", headers=admin.headers, json={"name": "Dele"})
     workspace_id = shared.json()["id"]
     editor = await make_account(workspace_id, "editor")
@@ -856,8 +857,10 @@ async def test_members_allowed_to_manage_their_automations(
     # Its kind of trigger, never its settings (#717).
     assert seen["trigger"] == {"type": "core.manual"}
     assert seen["steps"] == []
-    assert (await client.get(f"{theirs}/runs", headers=editor.headers)).status_code == 200
+    # Reads the runs of their own automation, never another member's (#680).
+    assert (await client.get(f"{one}/runs", headers=editor.headers)).status_code == 200
     for method, path in (
+        ("get", f"{theirs}/runs"),
         ("put", theirs),
         ("delete", theirs),
         ("post", f"{theirs}/pause"),
