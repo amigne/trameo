@@ -168,6 +168,6 @@ An automation only changes pages of its own workspace.
 - Runs are kept for 90 days.
 - An AI agent needs AI to be set up on the server, with a key the person the automation acts as may use; it does not run on a device without a network.
 - A date reached more than two days ago does not start an automation.
-- On a device without a network, steps that change a page's content (**Insert content**, **Check tasks**), set the values of a database row, or need a page the device does not know yet, wait for the server.
+- On a device without a network, the steps that change an existing page wait for the server: its content (**Insert content**, **Check tasks**), its properties or a database row's values (**Set properties**), its tags (**Add or remove tags**) and its place (**Move a page**). So do steps that need a page the device does not know yet. Creating a page runs on the device.
 - An automation changed since the device last saw it does not continue on the server: the run stops at the reconnection.
 - A run whose steps on the device do not match the automation is not continued on the server, nor one that gives as the page it created a page created by someone else, nor one that started before the automation's last change. Values made on the device are never used in the address or the headers of **Call a webhook**.

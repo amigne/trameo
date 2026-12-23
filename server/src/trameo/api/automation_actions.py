@@ -349,7 +349,9 @@ def page_actions(services: Services) -> list[Action]:
             "Sets property values of a page or a database row.",
             settings=(page, Setting("values", "any", "Values", required=True)),
             outputs=("page_id",),
-            where="both",
+            # Changes an existing page: done by the server, so the change is the
+            # automation's in the history, not the person's who clicked (#719).
+            where="server",
             run=actions.set_properties,
         ),
         Action(
@@ -372,7 +374,9 @@ def page_actions(services: Services) -> list[Action]:
             "Adds tags to a page (created if needed) or removes some.",
             settings=(page, Setting("add", "any", "Add"), Setting("remove", "any", "Remove")),
             outputs=("page_id",),
-            where="both",
+            # Changes an existing page: done by the server, so the change is the
+            # automation's in the history, not the person's who clicked (#719).
+            where="server",
             run=actions.tags,
         ),
         Action(
@@ -385,7 +389,9 @@ def page_actions(services: Services) -> list[Action]:
                 Setting("trash", "boolean", "To the trash"),
             ),
             outputs=("page_id",),
-            where="both",
+            # Changes an existing page: done by the server, so the change is the
+            # automation's in the history, not the person's who clicked (#719).
+            where="server",
             run=actions.move,
         ),
     ]
