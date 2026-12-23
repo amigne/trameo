@@ -489,7 +489,8 @@ async def test_runs_of_an_old_definition_keep_no_log_but_count(
         assert (sent.json()["state"], sent.json()["reason"]) == ("stopped", "changed")
     run = await services.get_run(sent.json()["id"])
     assert run.log == []
-    # The two runs reached the server, so the automation is now over its per-minute rate.
-    clicked = await client.post(f"{url}/run", headers=admin.headers, json={})
+    # The two runs reached the server, so that member's next click is over the per-minute
+    # rate, which is counted against their own clicks (#744).
+    clicked = await client.post(f"{url}/run", headers=editor.headers, json={})
     assert clicked.status_code in (200, 201, 202), clicked.text
     assert (clicked.json()["state"], clicked.json()["reason"]) == ("refused", "per_minute")
