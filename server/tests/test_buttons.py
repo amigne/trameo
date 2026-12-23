@@ -113,6 +113,51 @@ async def test_button(
     assert (gone["state"], gone["reason"]) == ("missing", "missing")
 
 
+async def test_a_button_hides_the_run_error_from_the_clicker(
+    app: FastAPI, client: httpx.AsyncClient, admin: Account, make_account: MakeAccount
+) -> None:
+    """#732: a run's error can tell what the automation does; the person who clicked sees
+    only that it failed, not why. The details stay on the run for a manager's log."""
+    from tests.test_automations import _test_actions
+
+    services = app.state.services
+    _test_actions(services.automations.registry)
+    made = await client.post("/api/v1/workspaces", headers=admin.headers, json={"name": "E"})
+    workspace_id = made.json()["id"]
+    viewer = await make_account(workspace_id, "viewer")
+    page_id = await attach_page(os.environ["TRAMEO_DATABASE_URL"], workspace_id)
+    created = await client.post(
+        f"/api/v1/workspaces/{workspace_id}/automations",
+        headers=admin.headers,
+        json={
+            "name": "Writer",
+            "trigger": {"type": "core.manual"},
+            "steps": [
+                {
+                    "id": "w",
+                    "type": "action",
+                    "action": "test.write",
+                    "config": {"page": str(page_id)},
+                }
+            ],
+        },
+    )
+    assert created.status_code == 201, created.text
+    await _write_button(services, str(page_id), created.json()["id"], "readers")
+    url = f"/api/v1/pages/{page_id}/buttons/b1"
+    clicked = await client.post(f"{url}/run", headers=viewer.headers)
+    assert clicked.status_code == 202, clicked.text
+    await services.automations.run_due()
+    # The viewer, who cannot see the log, is told the run failed but not why.
+    outcome = (
+        await client.get(f"{url}/runs/{clicked.json()['id']}", headers=viewer.headers)
+    ).json()
+    assert (outcome["state"], outcome["error"]) == ("failed", None)
+    # The reason is kept on the run itself, for a manager's log.
+    stored = await services.automations.get_run(UUID(clicked.json()["id"]))
+    assert stored.error == "The automation may not change this page."
+
+
 def test_runs_offline(app: FastAPI) -> None:
     services = app.state.services
 

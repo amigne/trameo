@@ -142,6 +142,7 @@
   "Example": "Example",
   "expand": "expand",
   "Expand the callout": "Expand the callout",
+  "Failed": "Failed",
   "Failed: {{error}}": "Failed: {{error}}",
   "file": "file",
   "File": "File",
