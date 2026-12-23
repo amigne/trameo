@@ -107,12 +107,19 @@ async def question(
     workspace_id: UUID | None,
     text: str,
     settings: AiSettings,
+    local: bool = False,
 ) -> Query | None:
-    """The question embedded with the model of the index; None when there is no index."""
+    """The question embedded with the model of the index; None when there is no index.
+
+    On a page limited to local models (#736), the question is embedded only when the index's
+    embedding model is local too: it would otherwise be sent to an online provider.
+    """
     chosen = await services.ai.embedding_key(settings)
     if chosen is None:
         return None
     key, model = chosen
+    if local and not await key_is_local(key):
+        return None
     tag = model_tag(key.id, model.id)
     text = " ".join(text.split())[:MAX_QUERY_CHARS]
     cached = _cached((tag, text))
