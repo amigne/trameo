@@ -1400,7 +1400,9 @@ async def _chat(
             for m in await services.ai.messages(conversation.id)
         ]
     pages = _readable(await _context_pages(services, page), local)
-    query = await ai_context.question(services, user, body.workspace_id, body.message, settings)
+    query = await ai_context.question(
+        services, user, body.workspace_id, body.message, settings, local
+    )
     share = PAGES_SHARE - PASSAGES_SHARE if query is not None else PAGES_SHARE
     context = fit_pages(
         await _markdown(services, page, pages, local) if page else [], model.context, share
@@ -1520,7 +1522,11 @@ async def _turn(
     if meta is not None:
         yield _event("meta", meta)
     try:
-        await toolbox.open(workspace_id)
+        # A page limited to local models offers no tools: an MCP server is external, and
+        # calling it would send the page's content, and the model's requests, outside (#718,
+        # #741).
+        if not local:
+            await toolbox.open(workspace_id)
         if meta is not None and toolbox.unavailable:
             yield _event("tools_unavailable", {"servers": toolbox.unavailable})
         queue: list[ToolCall] = []

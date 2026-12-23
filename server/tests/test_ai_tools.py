@@ -15,7 +15,8 @@ from fastapi import FastAPI
 from sqlalchemy import text
 
 from tests.conftest import Account, MakeAccount
-from tests.test_ai import KEY, _add, _chat, _sse
+from tests.test_ai import KEY, _add, _chat, _sse, _team
+from tests.test_ai_access import _restrict
 from trameo.ai import AiService, KeyBox, Message, ToolCall, ToolSpec
 from trameo.ai.providers import Calls, Delta, Done, Endpoint, stream_chat
 
@@ -266,6 +267,38 @@ async def test_assistant_calls_tools(
     conversation = events[0][1]["conversation_id"]
     stored = await client.get(f"/api/v1/ai/conversations/{conversation}", headers=alice.headers)
     assert stored.json()["messages"][-1]["content"] == "You have a team meeting on Monday."
+
+
+async def test_a_local_page_offers_no_tools(
+    client: httpx.AsyncClient, fakes: Fakes, admin: Account, alice: Account
+) -> None:
+    """A page limited to local models offers no tool, even when the workspace chose a server:
+    an MCP server is external, so calling it would send the page outside (#718, #741)."""
+    server = (await _server(client, admin))["server"]
+    workspace, (projet, _tache, _root) = await _team(client, alice)
+    await _add(
+        client,
+        admin,
+        level="global",
+        provider="custom",
+        base_url="http://127.0.0.1:11434/v1",
+        secret=None,
+        label="Local",
+    )
+    chosen = await client.put(
+        f"/api/v1/ai/workspaces/{workspace}/mcp-servers",
+        headers=alice.headers,
+        json={"servers": [server["id"]]},
+    )
+    assert chosen.status_code == 200, chosen.text
+    await _restrict(client, workspace, projet, "local")
+
+    contacted = len(fakes.mcp)
+    fakes.answers = ["Hello."]
+    await _chat(client, alice, workspace_id=workspace, page_id=str(projet), message="Hi")
+    assert "tools" not in fakes.chats[-1]
+    # The external server was never opened for a local page.
+    assert len(fakes.mcp) == contacted
 
 
 async def test_tool_that_changes_waits_for_confirmation(

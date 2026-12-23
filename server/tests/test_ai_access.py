@@ -1,6 +1,7 @@
 """AI access per folder or page (#112): off, local models only, or every model; the most
 restrictive of a page and its ancestors applies, and nothing excluded is sent."""
 
+from types import SimpleNamespace
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -10,6 +11,7 @@ from pycrdt import Doc, Map, Text
 
 from tests.conftest import Account
 from tests.test_ai import FakeProvider, _add, _chat, _team, fake  # noqa: F401
+from trameo.api import ai_context
 from trameo.core.network import local_url
 from trameo.documents.tree import PAGES, ai_levels, effective_parents, read_tree
 from trameo.workspaces import root_doc_id
@@ -46,6 +48,27 @@ async def test_local_url() -> None:
     assert not await local_url("https://8.8.8.8/v1")
     assert not await local_url(None)
     assert not await local_url("https://does-not-resolve.invalid/v1")
+
+
+async def test_a_local_page_is_not_embedded_on_an_online_index() -> None:
+    """On a page limited to local models, the question is not embedded when the index's
+    embedding model is online (#736): it would otherwise be sent to an online provider."""
+    key = SimpleNamespace(id=uuid4(), base_url="https://8.8.8.8/v1")
+    model = SimpleNamespace(id="text-embedding-3-small")
+
+    async def embedding_key(_settings: object) -> tuple[object, object]:
+        return key, model
+
+    services = SimpleNamespace(ai=SimpleNamespace(embedding_key=embedding_key))
+    result = await ai_context.question(
+        services,  # type: ignore[arg-type]
+        None,  # type: ignore[arg-type]
+        None,
+        "Budget?",
+        None,  # type: ignore[arg-type]
+        local=True,
+    )
+    assert result is None
 
 
 async def _restrict(client: httpx.AsyncClient, workspace: str, page: UUID, level: str) -> None:
