@@ -15,7 +15,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, status
 from pycrdt import XmlFragment
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
@@ -66,6 +66,15 @@ class DeviceRunIn(BaseModel):
     id: UUID = Field(description="Chosen by the device: sent again, it is not recorded twice.")
     device: str = Field(max_length=200)
     started_at: datetime
+
+    @field_validator("device")
+    @classmethod
+    def _clean_device(cls, value: str) -> str:
+        """The device name is shown in the run log: keep it to one plain line, so a chosen
+        name cannot carry control characters or run over several lines (#750)."""
+        collapsed = " ".join(value.split())
+        return "".join(ch for ch in collapsed if ch.isprintable())[:200]
+
     definition_at: datetime = Field(description="`updated_at` of the definition it ran.")
     finished: bool = Field(description="Done on the device; otherwise the server continues.")
     failed: bool = False
