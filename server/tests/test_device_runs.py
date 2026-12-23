@@ -389,6 +389,26 @@ async def test_a_run_cannot_start_before_its_definition(
     assert recorded.created_at <= datetime.now(UTC)
 
 
+async def test_a_device_name_is_kept_to_one_plain_line(
+    app: FastAPI, client: httpx.AsyncClient, admin: Account, make_account: MakeAccount
+) -> None:
+    """#750: the device name is shown in the run log, so it is kept to one plain line,
+    without control characters or extra whitespace, before it is stored."""
+    ctx = await _setup(app, client, admin, make_account)
+    editor, url = ctx["editor"], ctx["url"]
+    definition = (await client.get(url, headers=editor.headers)).json()["definition"]
+    sent = await client.post(
+        f"{url}/device-runs",
+        headers=editor.headers,
+        json=_run(
+            definition["updated_at"], finished=True, cursor=[], device="  Lap\ntop\x00\t 2  "
+        ),
+    )
+    assert sent.status_code == 201, sent.text
+    run = await app.state.services.automations.get_run(UUID(sent.json()["id"]))
+    assert run.device == "Lap top 2"
+
+
 async def test_device_runs_are_checked_and_counted(
     app: FastAPI,
     client: httpx.AsyncClient,
