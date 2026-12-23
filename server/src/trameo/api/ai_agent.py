@@ -146,47 +146,66 @@ class AiAgent:
         self, context: Context, settings: Any, key: KeyInfo, model: Any, system: str, prompt: str
     ) -> tuple[str, int, int]:
         started = time.monotonic()
-        written: list[str] = []
-        usage = None
-        error: str | None = None
+        # Count the request while it runs, so one starting at the same time for the same
+        # account sees it and cannot slip past an exhausted quota (#737). It is replaced
+        # with the real cost once done, or dropped if it produced nothing.
+        reservation = await self.services.ai.reserve_usage(
+            user_id=await self._payer(context),
+            workspace_id=context.workspace_id,
+            key=key,
+            model=model.id,
+            feature="write",
+            input_tokens=estimate_tokens(system) + estimate_tokens(prompt),
+        )
+        settled = False
         try:
-            async for event in self.services.ai.stream(
-                key, model.id, system, [Message("user", prompt)], settings
-            ):
-                if isinstance(event, Delta):
-                    written.append(event.text)
-                elif isinstance(event, Done):
-                    usage = event.usage
-        except ProviderError as exc:
-            error = exc.reason
-        except BlockedAddress:
-            error = "address_blocked"
-        except Unreadable:
-            error = "key_unreadable"
-        text = "".join(written)
-        if usage is not None:
-            in_tokens, out_tokens, estimated = (
-                usage.input_tokens,
-                usage.output_tokens,
-                usage.estimated,
-            )
-        elif text:
-            in_tokens = estimate_tokens(system) + estimate_tokens(prompt)
-            out_tokens, estimated = estimate_tokens(text), True
-        else:
-            in_tokens = out_tokens = 0
-            estimated = False
-        if in_tokens or out_tokens:
-            await self.services.ai.record_usage(
-                user_id=await self._payer(context),
-                workspace_id=context.workspace_id,
-                key=key,
-                model=model.id,
-                feature="write",
-                input_tokens=in_tokens,
-                output_tokens=out_tokens,
-                estimated=estimated,
-            )
+            written: list[str] = []
+            usage = None
+            error: str | None = None
+            try:
+                async for event in self.services.ai.stream(
+                    key, model.id, system, [Message("user", prompt)], settings
+                ):
+                    if isinstance(event, Delta):
+                        written.append(event.text)
+                    elif isinstance(event, Done):
+                        usage = event.usage
+            except ProviderError as exc:
+                error = exc.reason
+            except BlockedAddress:
+                error = "address_blocked"
+            except Unreadable:
+                error = "key_unreadable"
+            text = "".join(written)
+            if usage is not None:
+                in_tokens, out_tokens, estimated = (
+                    usage.input_tokens,
+                    usage.output_tokens,
+                    usage.estimated,
+                )
+            elif text:
+                in_tokens = estimate_tokens(system) + estimate_tokens(prompt)
+                out_tokens, estimated = estimate_tokens(text), True
+            else:
+                in_tokens = out_tokens = 0
+                estimated = False
+            if in_tokens or out_tokens:
+                await self.services.ai.settle_usage(
+                    reservation,
+                    key=key,
+                    model=model.id,
+                    input_tokens=in_tokens,
+                    output_tokens=out_tokens,
+                    estimated=estimated,
+                )
+            else:
+                await self.services.ai.drop_usage(reservation)
+            settled = True
+        finally:
+            # A failure before the request settled (an unexpected error): do not leave the
+            # reservation counting against the quota for good.
+            if not settled:
+                await self.services.ai.drop_usage(reservation)
         logger.info(
             "AI agent: %s key, provider %s, model %s, %d+%d tokens, %.1fs, %s",
             key.level,

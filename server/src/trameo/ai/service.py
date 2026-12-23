@@ -969,6 +969,86 @@ class AiService:
                 )
             )
 
+    async def reserve_usage(
+        self,
+        *,
+        user_id: UUID | None,
+        workspace_id: UUID | None,
+        key: KeyInfo,
+        model: str,
+        feature: str,
+        input_tokens: int,
+    ) -> int:
+        """Records a request while it is still running, so it counts toward the quota before
+        it finishes (#737): its known input tokens at today's prices. `settle_usage` replaces
+        it with the real cost once the request ends; `drop_usage` removes it if it produced
+        nothing. Returns the row's id."""
+        input_tokens = min(max(input_tokens, 0), MAX_RECORDED_TOKENS)
+        settings = await self.settings()
+        cost = cost_of(find_price(settings.price_list, key.provider, model), input_tokens, 0, 0)
+        async with self._engine.begin() as conn:
+            row = (
+                await conn.execute(
+                    insert(AiUsage)
+                    .values(
+                        user_id=user_id,
+                        workspace_id=workspace_id,
+                        key_id=key.id,
+                        level=key.level,
+                        provider=key.provider,
+                        model=model,
+                        feature=feature,
+                        input_tokens=input_tokens,
+                        output_tokens=0,
+                        images=0,
+                        estimated=True,
+                        cost=cost,
+                    )
+                    .returning(AiUsage.id)
+                )
+            ).one()
+        return int(row.id)
+
+    async def settle_usage(
+        self,
+        reservation: int,
+        *,
+        key: KeyInfo,
+        model: str,
+        input_tokens: int,
+        output_tokens: int,
+        estimated: bool,
+        images: int = 0,
+    ) -> None:
+        """Replaces a reservation with the request's real cost once it finished (#737)."""
+        input_tokens = min(max(input_tokens, 0), MAX_RECORDED_TOKENS)
+        output_tokens = min(max(output_tokens, 0), MAX_RECORDED_TOKENS)
+        images = min(max(images, 0), MAX_RECORDED_IMAGES)
+        settings = await self.settings()
+        cost = cost_of(
+            find_price(settings.price_list, key.provider, model),
+            input_tokens,
+            output_tokens,
+            images,
+        )
+        async with self._engine.begin() as conn:
+            await conn.execute(
+                update(AiUsage)
+                .where(AiUsage.id == reservation)
+                .values(
+                    input_tokens=input_tokens,
+                    output_tokens=output_tokens,
+                    images=images,
+                    estimated=estimated,
+                    cost=cost,
+                )
+            )
+
+    async def drop_usage(self, reservation: int) -> None:
+        """Removes a reservation whose request produced nothing (#737)."""
+        async with self._engine.begin() as conn:
+            await conn.execute(delete(AiUsage).where(AiUsage.id == reservation))
+
     async def usage(
         self, *, key_ids: Sequence[UUID] | None = None, user_id: UUID | None = None, days: int = 30
     ) -> list[UsageLine]:
