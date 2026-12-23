@@ -156,6 +156,37 @@ async def test_agent_failures(
     assert refused.error.startswith("The AI provider failed")
 
 
+async def test_agent_refuses_a_restricted_trigger_page(
+    client: httpx.AsyncClient,
+    fake: FakeProvider,  # noqa: F811
+    alice: Account,
+) -> None:
+    """The values of the trigger page reach the agent's prompt through its variables, so a
+    trigger page the model may not read stops the agent before anything is sent (#714)."""
+    from tests.test_ai_access import _restrict
+
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    workspace, (projet, _tache, autre) = await _team(client, alice)
+    await _add(client, alice)
+    await _restrict(client, workspace, projet, "off")
+    automation = await _agent(
+        client,
+        alice,
+        workspace,
+        {"prompt": "Résume {{trigger.page.title}}", "mode": "append", "page": str(autre)},
+    )
+    run = await services.automations.start(
+        UUID(automation), {"page_id": str(projet)}, triggered_by=UUID(alice.user_id)
+    )
+    assert run is not None
+    await services.automations.run_due()
+    done = await services.automations.get_run(run.id)
+    assert done.state == "failed"
+    assert "AI is turned off" in (done.error or "")
+    # The provider was never asked.
+    assert fake.chats == []
+
+
 async def test_agent_of_a_manager_run_by_an_owner(
     client: httpx.AsyncClient,
     fake: FakeProvider,  # noqa: F811
