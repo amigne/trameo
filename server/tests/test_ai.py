@@ -1627,6 +1627,33 @@ async def test_edit_a_passage(
     assert sum(line["requests"] for line in usage) == 2
 
 
+@pytest.mark.db
+async def test_a_stopped_image_request_is_counted(
+    client: httpx.AsyncClient,
+    fake: FakeProvider,
+    alice: Account,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A request sent to the provider but stopped before the answer counts an estimated
+    image, as a stopped chat counts estimated tokens (#681)."""
+    fake.image_models = ["gpt-image-1"]
+    await _add(client, alice, label="Images")
+    workspace, (projet, _, _) = await _team(client, alice)
+
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+
+    async def stopped(*_args: Any, **_kwargs: Any) -> Any:
+        raise RuntimeError("stopped")
+
+    monkeypatch.setattr(services.ai, "generate", stopped)
+    body = {"workspace_id": workspace, "page_id": str(projet), "prompt": "Un tram"}
+    with pytest.raises(RuntimeError):
+        await client.post("/api/v1/ai/image", headers=alice.headers, json=body)
+
+    usage = (await client.get("/api/v1/ai/usage", headers=alice.headers)).json()
+    assert [line["images"] for line in usage] == [1]
+
+
 async def _image(client: httpx.AsyncClient, account: Account, **body: Any) -> list[tuple[str, Any]]:
     response = await client.post("/api/v1/ai/image", headers=account.headers, json=body)
     assert response.status_code == 200, response.text

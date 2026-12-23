@@ -2240,7 +2240,9 @@ async def _image(
             if not task.done():
                 task.cancel()
             with anyio.CancelScope(shield=True):
-                # An image the provider made is counted even if it could not be stored.
+                # An image the provider made is counted even if it could not be stored; a
+                # request sent but stopped before the answer counts an estimated image, as a
+                # stopped chat counts estimated tokens (#681).
                 if usage.images or usage.input_tokens or usage.output_tokens:
                     await services.ai.record_usage(
                         user_id=user.user.id,
@@ -2252,6 +2254,18 @@ async def _image(
                         output_tokens=usage.output_tokens,
                         images=usage.images,
                         estimated=False,
+                    )
+                elif error == "stopped":
+                    await services.ai.record_usage(
+                        user_id=user.user.id,
+                        workspace_id=body.workspace_id,
+                        key=key,
+                        model=model.id,
+                        feature="image",
+                        input_tokens=0,
+                        output_tokens=0,
+                        images=1,
+                        estimated=True,
                     )
                 logger.info(
                     "AI image: %s key, provider %s, model %s, %d image(s), %.1fs, %s",
