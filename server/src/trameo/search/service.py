@@ -135,6 +135,15 @@ _UPSERT_BODY = text(
 
 _CURRENT_BODY = text("SELECT body, synced_ids FROM page_search WHERE page_id = :page_id FOR UPDATE")
 
+# Bodies of a workspace to read again (#699): an AI access change may change what they show.
+_STALE_WORKSPACE = text(
+    """
+    UPDATE page_search SET body_indexed_at = NULL
+    WHERE body_indexed_at IS NOT NULL
+      AND page_id IN (SELECT id FROM pages WHERE workspace_id = :workspace_id)
+    """
+)
+
 # Pages that show a synced content (ADR 0028), directly or through other synced contents.
 _SHOWING = text(
     """
@@ -235,6 +244,15 @@ class SearchService:
             text=before.body != body,
             synced=sorted(str(i) for i in before.synced_ids or ()) != sorted(ids),
         )
+
+    async def stale_bodies(self, workspace_id: UUID) -> None:
+        """Marks every indexed body of a workspace to be read again (#699). A body leaves out
+        what the page shows from pages more restricted than itself (#670), so when a page's AI
+        access changes the pages that show it (synced blocks, lists of pages, row templates,
+        links) must be read again; which pages show which is not tracked, so the workspace is
+        read again as a whole. Access changes are rare and this runs in the background."""
+        async with self._engine.begin() as conn:
+            await conn.execute(_STALE_WORKSPACE, {"workspace_id": workspace_id})
 
     async def refresh_orphans(self, workspace_id: UUID) -> list[UUID] | None:
         """Updates the synced contents of a workspace no page shows any more (#35): a content

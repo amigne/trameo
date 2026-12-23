@@ -756,9 +756,12 @@ class AiService:
         messages: list[Message],
         settings: AiSettings,
         tools: Sequence[ToolSpec] = (),
+        local: bool = False,
     ) -> AsyncIterator[StreamEvent]:
         secret = await self.key_secret(key.id)
-        policy = self.policy(key.level, key.base_url, settings)
+        # A request that carries content limited to local models reaches only a local address,
+        # checked when the connection is made (#682), whatever the key's level.
+        policy = AddressPolicy.local() if local else self.policy(key.level, key.base_url, settings)
         async with client_for(policy, self.transport) as client:
             async for event in stream_chat(
                 self.endpoint(key, secret, client), model, system, messages, tools
