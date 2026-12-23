@@ -389,6 +389,27 @@ async def test_a_run_cannot_start_before_its_definition(
     assert recorded.created_at <= datetime.now(UTC)
 
 
+async def test_a_finished_run_is_not_dated_before_the_automation_existed(
+    app: FastAPI, client: httpx.AsyncClient, admin: Account, make_account: MakeAccount
+) -> None:
+    """#745: a run the device finished carries dates chosen on the device and is never
+    continued, so neither date is checked; it still cannot be dated before the automation
+    was created, whatever the device claims."""
+    ctx = await _setup(app, client, admin, make_account)
+    editor, url = ctx["editor"], ctx["url"]
+    automation = await app.state.services.automations.get(UUID(ctx["automation"]["id"]))
+    long_ago = (automation.created_at - timedelta(days=365)).isoformat()
+    sent = await client.post(
+        f"{url}/device-runs",
+        headers=editor.headers,
+        json=_run(long_ago, finished=True, cursor=[], started_at=long_ago),
+    )
+    assert sent.status_code == 201, sent.text
+    run = await app.state.services.automations.get_run(UUID(sent.json()["id"]))
+    assert run.state in ("succeeded", "failed")
+    assert run.created_at >= automation.created_at
+
+
 async def test_a_device_name_is_kept_to_one_plain_line(
     app: FastAPI, client: httpx.AsyncClient, admin: Account, make_account: MakeAccount
 ) -> None:
