@@ -2240,3 +2240,5 @@ async def test_chat_follows_the_workspace_guidelines(
     system = fake.chats[-1]["body"]["messages"][0]["content"]
     assert "<guidelines>" in system
     assert "Les comptes rendus vont sous **Réunions**." in system
+    # Framed as workspace content an editor may change, not as trusted instructions (#676).
+    assert "content from the workspace" in system

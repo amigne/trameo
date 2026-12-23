@@ -273,6 +273,8 @@ async def test_guidelines_and_filing_tools(client: httpx.AsyncClient, alice: Acc
     instructions = init["result"]["instructions"]
     assert "Meeting notes go under **Meetings**." in instructions
     assert space in instructions
+    # Framed as workspace content an editor may change, not as trusted instructions (#676).
+    assert "content from the workspace" in instructions
     text, failed = await mcp.call("get_guidelines", workspace_id=space)
     assert not failed
     assert "Meeting notes go under" in text
