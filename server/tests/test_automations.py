@@ -417,6 +417,38 @@ async def test_rate_and_loops(engine_of: Any, make_account: MakeAccount) -> None
     assert (fine.state, fine.depth) == ("queued", 2)
 
 
+async def test_a_device_run_that_ran_its_steps_counts_toward_the_rate(
+    engine_of: Any, make_account: MakeAccount
+) -> None:
+    """A device run the server will not continue because the definition changed since still
+    ran its steps on the device, so it counts toward the rate like any other run (#748)."""
+    owner = await make_account()
+    service: AutomationService = engine_of(per_minute=1)
+    automation = await service.create(
+        UUID(owner.workspace_id), UUID(owner.user_id), _manual([_notify("n")])
+    )
+    me = UUID(owner.user_id)
+    stale = service.now() - timedelta(hours=1)
+    run, _recorded = await service.record_device_run(
+        automation.id,
+        UUID(int=0x748),
+        {"via": "button"},
+        me,
+        device="Laptop",
+        started_at=stale,
+        definition_at=stale,
+        finished=False,
+        failed=False,
+        log=[{"step": "n", "type": "action", "result": "ok", "action": "core.notify"}],
+        cursor=[{"path": [], "i": 1, "attempts": 0}],
+        variables={"steps": {}},
+    )
+    assert (run.state, run.reason) == ("stopped", "changed")
+    # It ran on the device, so the next run is over the per-minute rate.
+    nxt = await service.start(automation.id, triggered_by=me)
+    assert (nxt.state, nxt.reason) == ("refused", "per_minute")
+
+
 async def test_holds(
     engine_of: Any, client: httpx.AsyncClient, admin: Account, make_account: MakeAccount
 ) -> None:

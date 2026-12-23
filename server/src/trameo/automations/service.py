@@ -19,7 +19,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, Protocol
 from uuid import UUID
 
-from sqlalchemy import and_, case, delete, func, or_, select, text, update
+from sqlalchemy import case, delete, func, select, text, update
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
@@ -965,12 +965,10 @@ class AutomationService:
     async def _over_rate(
         self, conn: AsyncConnection, automation_id: UUID, now: datetime
     ) -> str | None:
-        # Neither a refused run nor one a device sent for a definition changed since (#743)
-        # did anything.
-        counted = and_(
-            AutomationRun.state != "refused",
-            or_(AutomationRun.device.is_(None), AutomationRun.state != "stopped"),
-        )
+        # A refused run (held, over its rate, module off, author gone) did nothing and does
+        # not count. A device run stopped because the definition changed since still ran its
+        # steps on the device, so it counts toward the rate like any other run (#748).
+        counted = AutomationRun.state != "refused"
         # A run reported by a device carries the time it started there, maybe long ago: it
         # counts from when it reached the server (queued or finished then, #731).
         seen = case(
