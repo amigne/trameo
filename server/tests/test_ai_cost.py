@@ -23,6 +23,8 @@ def test_prices_and_costs() -> None:
     # A dated version takes the price of its model; the longest name wins.
     assert find_price(prices, "openai", "gpt-x-2026-01-01") == prices[0]
     assert find_price(prices, "openai", "gpt-x-mini-2026") == prices[1]
+    # A named variant without its own price takes no shorter name's price (#700).
+    assert find_price(prices, "openai", "gpt-x-pro") is None
     assert find_price(prices, "openai", "gpt-xl") is None
     assert find_price(prices, "anthropic", "gpt-x") is None
     assert cost_of(prices[0], 1_000_000, 500_000) == Decimal(6)
