@@ -205,6 +205,7 @@ class ConversationInfo:
     title: str
     created_at: datetime
     updated_at: datetime
+    local_only: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -807,7 +808,12 @@ class AiService:
             return await embed(self.endpoint(key, secret, client), model, texts, purpose)
 
     async def start_conversation(
-        self, user_id: UUID, workspace_id: UUID, page_id: UUID | None, question: str
+        self,
+        user_id: UUID,
+        workspace_id: UUID,
+        page_id: UUID | None,
+        question: str,
+        local_only: bool = False,
     ) -> ConversationInfo:
         title = " ".join(question.split())
         if len(title) > TITLE_LENGTH:
@@ -818,6 +824,7 @@ class AiService:
             workspace_id=workspace_id,
             page_id=page_id,
             title=title,
+            local_only=local_only,
         )
         async with AsyncSession(self._engine, expire_on_commit=False) as session:
             session.add(row)
@@ -998,7 +1005,13 @@ class AiService:
 
 def _conversation(row: Any) -> ConversationInfo:
     return ConversationInfo(
-        row.id, row.workspace_id, row.page_id, row.title, row.created_at, row.updated_at
+        row.id,
+        row.workspace_id,
+        row.page_id,
+        row.title,
+        row.created_at,
+        row.updated_at,
+        row.local_only,
     )
 
 

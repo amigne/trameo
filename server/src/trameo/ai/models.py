@@ -132,6 +132,8 @@ class AiConversation(Base):
     # The page it was started from (no foreign key: pages are a projection).
     page_id: Mapped[UUID | None] = mapped_column(Uuid)
     title: Mapped[str] = mapped_column(String(200))
+    # Started with a local model only (#683): it cannot be continued with an online key.
+    local_only: Mapped[bool] = mapped_column(Boolean, server_default="false")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
