@@ -125,7 +125,7 @@ def test_runs_offline(app: FastAPI) -> None:
         fake.offline_mode = mode  # type: ignore[attr-defined]
         return fake
 
-    local = {"id": "a", "type": "action", "action": "core.change_tags", "config": {}}
+    local = {"id": "a", "type": "action", "action": "core.create_page", "config": {}}
     server = {"id": "b", "type": "action", "action": "core.notify", "config": {}}
     assert runs_offline(services, info([local]))
     assert not runs_offline(services, info([server]))
@@ -133,6 +133,20 @@ def test_runs_offline(app: FastAPI) -> None:
     assert runs_offline(services, info([local, server], "partial"))
     branch = {"id": "c", "type": "if", "condition": {}, "then": [server], "else": []}
     assert not runs_offline(services, info([local, branch]))
+
+
+def test_changes_to_an_existing_page_run_on_the_server(app: FastAPI) -> None:
+    """A change an automation makes to an existing page is done by the server, so a device
+    never applies it as the person's own edit: the history keeps it the automation's (#719).
+    Creating a page stays runnable on a device (a new page, #246/#374)."""
+    actions = app.state.services.automations.registry.actions
+    where = {name: actions[name].where for name in actions}
+    assert where["core.set_properties"] == "server"
+    assert where["core.change_tags"] == "server"
+    assert where["core.move_page"] == "server"
+    assert where["core.insert_blocks"] == "server"
+    assert where["core.check_tasks"] == "server"
+    assert where["core.create_page"] == "both"
 
 
 async def test_a_button_does_not_start_an_automation_acting_as_its_author(
@@ -200,7 +214,7 @@ def test_device_steps_leave_out_server_settings(app: FastAPI) -> None:
     from trameo.api.v1.buttons import _device_steps
 
     services = app.state.services
-    local = {"id": "a", "type": "action", "action": "core.change_tags", "config": {"x": 1}}
+    local = {"id": "a", "type": "action", "action": "core.create_page", "config": {"x": 1}}
     hook = {
         "id": "b",
         "type": "action",
