@@ -70,7 +70,7 @@ The **Run an AI agent** action gives a task to the AI and writes its answer in a
 
 ![A step that runs an AI agent](images/automation-ai-agent.png)
 
-The answer is written as is, without review; the page history shows it as written by the automation. The agent uses the AI keys and quota of the person the automation acts as, and reads only what that person can read. When an automation written by a member who manages automations acts for someone else, the agent uses the keys and quota of its author instead, and reads only what both can read. The steps after it get the page (`page_id`) and the answer (`text`); the run log shows the tokens used. A provider that is busy or unreachable is tried again a few times.
+The answer is written as is, without review; the page history shows it as written by the automation. The agent uses the AI keys and quota of the automation's author, and reads only what the author can read. When it acts for someone else — for example a person who clicks its button — it reads only what both the author and that person can read. The steps after it get the page (`page_id`) and the answer (`text`); the run log shows the tokens used. A provider that is busy or unreachable is tried again a few times.
 
 ### Schedules and dates
 

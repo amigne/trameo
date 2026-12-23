@@ -67,13 +67,13 @@ class AiAgent:
         self.pages = pages
 
     async def _delegate(self, context: Context) -> UUID | None:
-        """The author of an automation run for someone else, when the author is not an owner
-        of the workspace (an automation manager, #211): the agent then spends the author's
-        keys and quota, and reads only what the author may read too (#709)."""
+        """The author of an automation run for someone else: the agent then spends the
+        author's keys and quota, and reads only what the author may read too, whoever the
+        author is. So a member clicking an owner's button never spends their own personal
+        keys for it (#709, #738). None when the run acts for its own author."""
         if context.acting_id == context.author_id:
             return None
-        role = await self.services.access.workspace_role(context.author_id, context.workspace_id)
-        return None if role == "owner" else context.author_id
+        return context.author_id
 
     async def _payer(self, context: Context) -> UUID:
         return await self._delegate(context) or context.acting_id

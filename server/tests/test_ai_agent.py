@@ -237,6 +237,35 @@ async def test_agent_of_a_manager_run_by_an_owner(
     assert len(fake.chats) == asked
 
 
+async def test_agent_of_an_owner_run_by_a_member(
+    client: httpx.AsyncClient,
+    fake: FakeProvider,  # noqa: F811
+    alice: Account,
+    make_account: MakeAccount,
+) -> None:
+    """An owner's automation run for a member who clicks its button spends the owner's keys,
+    never the member's personal keys (#738): the owner has no key here, so the agent stops
+    without asking the model, and the member's key is left untouched."""
+    from tests.test_buttons import _write_button
+
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    workspace, (_projet, _tache, autre) = await _team(client, alice)
+    member = await make_account(workspace, "editor")
+    await _add(client, member)  # the member's personal key, not the owner's
+    asked = len(fake.chats)
+    automation = await _agent(
+        client, alice, workspace, {"prompt": "Un digest", "mode": "append", "page": str(autre)}
+    )
+    await _write_button(services, str(autre), automation, "editors")
+    clicked = await client.post(f"/api/v1/pages/{autre}/buttons/b1/run", headers=member.headers)
+    assert clicked.status_code == 202, clicked.text
+    await services.automations.run_due()
+    run = await services.automations.get_run(UUID(clicked.json()["id"]))
+    assert run.state == "failed"
+    assert "No AI key" in (run.error or "")
+    assert len(fake.chats) == asked
+
+
 async def test_agent_run_by_a_reader_asks_no_model(
     client: httpx.AsyncClient,
     fake: FakeProvider,  # noqa: F811
