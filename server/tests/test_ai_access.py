@@ -50,6 +50,23 @@ async def test_local_url() -> None:
     assert not await local_url("https://does-not-resolve.invalid/v1")
 
 
+async def test_the_local_host_cache_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Many distinct hosts do not grow the cache of local addresses without limit (#690)."""
+    from trameo.core import network
+
+    async def resolve(_host: str, _port: object) -> list[Any]:
+        return [(None, None, None, None, ("127.0.0.1", 0))]
+
+    monkeypatch.setattr(network.anyio, "getaddrinfo", resolve)
+    network._local_hosts.clear()
+    try:
+        for i in range(network._LOCAL_MAX + 50):
+            assert await local_url(f"http://host-{i}.test")
+        assert len(network._local_hosts) <= network._LOCAL_MAX
+    finally:
+        network._local_hosts.clear()
+
+
 async def test_a_local_page_is_not_embedded_on_an_online_index() -> None:
     """On a page limited to local models, the question is not embedded when the index's
     embedding model is online (#736): it would otherwise be sent to an online provider."""

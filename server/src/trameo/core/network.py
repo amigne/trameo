@@ -16,6 +16,7 @@ import os
 import socket
 import threading
 import time
+from collections import OrderedDict
 from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -352,9 +353,11 @@ def wide_networks(entries: str) -> list[str]:
 
 
 # Whether a host stays on the local network (#112), cached this long: a model on the
-# local network may read pages restricted to local models.
+# local network may read pages restricted to local models. The cache is bounded, so that
+# many distinct hosts cannot grow it without limit (#690).
 _LOCAL_TTL = 300.0
-_local_hosts: dict[str, tuple[float, bool]] = {}
+_LOCAL_MAX = 1024
+_local_hosts: OrderedDict[str, tuple[float, bool]] = OrderedDict()
 
 
 async def local_url(url: str | None) -> bool:
@@ -372,6 +375,7 @@ async def local_url(url: str | None) -> bool:
     now = time.monotonic()
     cached = _local_hosts.get(host)
     if cached is not None and cached[0] > now:
+        _local_hosts.move_to_end(host)
         return cached[1]
     try:
         infos = await anyio.getaddrinfo(host, None)
@@ -380,4 +384,7 @@ async def local_url(url: str | None) -> bool:
         addresses = set()
     local = bool(addresses) and not any(public(address) for address in addresses)
     _local_hosts[host] = (now + _LOCAL_TTL, local)
+    _local_hosts.move_to_end(host)
+    while len(_local_hosts) > _LOCAL_MAX:
+        _local_hosts.popitem(last=False)
     return local

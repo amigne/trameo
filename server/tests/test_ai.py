@@ -715,6 +715,8 @@ class FakeProvider:
     # Models that generate images, listed after the chat models.
     image_models: list[str] = field(default_factory=list)
     images: list[dict[str, Any]] = field(default_factory=list)
+    # The usage each chat reports; the default is 40 input and 4 output tokens.
+    usage: dict[str, Any] | None = None
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith("/models"):
@@ -729,9 +731,8 @@ class FakeProvider:
         if self.fail_chat is not None:
             return httpx.Response(self.fail_chat)
         events = [(None, {"choices": [{"delta": {"content": part}}]}) for part in self.answer]
-        events.append(
-            (None, {"choices": [], "usage": {"prompt_tokens": 40, "completion_tokens": 4}})
-        )
+        counts = self.usage or {"prompt_tokens": 40, "completion_tokens": 4}
+        events.append((None, {"choices": [], "usage": counts}))
         events.append((None, "[DONE]"))
         return httpx.Response(200, content=_sse(*events))
 

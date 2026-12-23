@@ -145,6 +145,24 @@ async def test_cost_usage_and_money_quota(
     assert next(u for u in again if u["name"])["cost"] == pytest.approx(0.16)
 
 
+async def test_absurd_usage_from_a_provider_is_bounded(
+    client: httpx.AsyncClient,
+    fake: FakeProvider,  # noqa: F811
+    alice: Account,
+) -> None:
+    """A custom provider cannot distort usage with absurd figures (#690)."""
+    from trameo.ai.service import MAX_RECORDED_TOKENS
+
+    fake.usage = {"prompt_tokens": 10**18, "completion_tokens": -5}
+    team = (await _add(client, alice, label="Mine")).json()
+    workspace, _ = await _team(client, alice)
+    await _chat(client, alice, workspace_id=workspace, message="Hi")
+    usage = (await client.get(f"/api/v1/ai/keys/{team['id']}/usage", headers=alice.headers)).json()
+    [line] = [u for u in usage if u["name"]]
+    assert line["input_tokens"] == MAX_RECORDED_TOKENS
+    assert line["output_tokens"] == 0
+
+
 def test_money_only_quota_offers_priced_models() -> None:
     """A quota in money only cannot count a request of unknown cost: models without a
     price for the feature are not offered then (#672)."""

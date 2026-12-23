@@ -54,6 +54,10 @@ PERIODS: Final[tuple[Period, ...]] = get_args(Period)
 SETTINGS_ROW = 1
 MAX_LABEL = 100
 TITLE_LENGTH = 80
+# Sensible ceilings for the figures a request may record (#690): far above any real
+# request, so a provider cannot distort usage or cost with absurd counts.
+MAX_RECORDED_TOKENS = 100_000_000
+MAX_RECORDED_IMAGES = 10_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -935,6 +939,11 @@ class AiService:
         images: int = 0,
     ) -> None:
         """Records a request, with its cost at today's prices (#76)."""
+        # A custom provider could send absurd figures: keep them within sensible limits so
+        # they cannot distort usage or cost (#690).
+        input_tokens = min(max(input_tokens, 0), MAX_RECORDED_TOKENS)
+        output_tokens = min(max(output_tokens, 0), MAX_RECORDED_TOKENS)
+        images = min(max(images, 0), MAX_RECORDED_IMAGES)
         settings = await self.settings()
         cost = cost_of(
             find_price(settings.price_list, key.provider, model),
