@@ -889,6 +889,12 @@ class AutomationService:
         the state and the reason. A run a `device` finished counts toward the rate too
         (#730)."""
         async with self._engine.begin() as conn:
+            # One automation's runs count and insert one at a time, so runs started at the
+            # same moment cannot each pass the rate before the others are recorded (#749).
+            # The lock is per automation and released when the transaction ends.
+            await conn.execute(
+                text("SELECT pg_advisory_xact_lock(hashtext(:id))"), {"id": str(automation.id)}
+            )
             if state == "queued" and await self._held(conn, automation.workspace_id):
                 state, reason = "refused", "held"
             if state == "queued" or (device and state in ("failed", "succeeded")):

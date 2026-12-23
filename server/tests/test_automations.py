@@ -449,6 +449,22 @@ async def test_a_device_run_that_ran_its_steps_counts_toward_the_rate(
     assert (nxt.state, nxt.reason) == ("refused", "per_minute")
 
 
+async def test_simultaneous_runs_cannot_pass_the_same_rate(
+    engine_of: Any, make_account: MakeAccount
+) -> None:
+    """Runs started at the same moment are counted one at a time, so they cannot each slip
+    under the automation's rate before the others are recorded (#749)."""
+    owner = await make_account()
+    service: AutomationService = engine_of(per_minute=1)
+    automation = await service.create(
+        UUID(owner.workspace_id), UUID(owner.user_id), _manual([_notify("n")])
+    )
+    me = UUID(owner.user_id)
+    runs = await asyncio.gather(*(service.start(automation.id, triggered_by=me) for _ in range(4)))
+    assert sorted(r.state for r in runs) == ["queued", "refused", "refused", "refused"]
+    assert all(r.reason == "per_minute" for r in runs if r.state == "refused")
+
+
 async def test_holds(
     engine_of: Any, client: httpx.AsyncClient, admin: Account, make_account: MakeAccount
 ) -> None:
