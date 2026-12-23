@@ -239,6 +239,13 @@ class AiAgent:
         local = await ai_context.key_is_local(key)
         if found is not None and not ai_context.allowed(found, local):
             raise StepError(_restricted(found.ai_access))
+        # The trigger's page values reach the prompt through its variables (#714): if that
+        # page is restricted for AI, the agent does not run, as for a source or the target.
+        trigger_page = (context.variables.get("trigger") or {}).get("page_id")
+        if trigger_page:
+            triggered = await self.services.documents.get_page(_uuid(trigger_page, "trigger page"))
+            if triggered is not None and not ai_context.allowed(triggered, local):
+                raise StepError(_restricted(triggered.ai_access))
         sources = await self._sources(context, config.get("sources"), model.context, local)
         workspace = await self.services.workspaces.get(context.workspace_id)
         users = await self.services.identity.users_by_ids([context.acting_id])
