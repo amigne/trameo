@@ -133,16 +133,20 @@ def _amount(value: object) -> Decimal | bool | None:
 
 def find_price(prices: Iterable[Price], provider: str, model: str) -> Price | None:
     """The price of a model: its own, else the longest entry it starts with followed by a
-    dash or a dot (dated or tagged versions: `gpt-4o-2024-08-06` → `gpt-4o`)."""
+    separator and a digit (a dated or numbered version: `gpt-4o-2024-08-06` → `gpt-4o`). A
+    named variant (`gpt-4o-mini`) is a different model and takes no shorter name's price
+    (#700): it has an unknown cost until it is priced."""
     best: Price | None = None
     for price in prices:
         if price.provider != provider:
             continue
         if price.model == model:
             return price
+        after = len(price.model)
         if (
             model.startswith(price.model)
-            and model[len(price.model)] in "-.:@"
+            and model[after] in "-.:@"
+            and model[after + 1 : after + 2].isdigit()
             and (best is None or len(price.model) > len(best.model))
         ):
             best = price
