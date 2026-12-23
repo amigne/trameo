@@ -464,15 +464,15 @@ async def test_an_online_automation_takes_no_device_run(
     assert sent.json()["params"]["reason"] == "online_only"
 
 
-async def test_runs_of_an_old_definition_take_nothing(
+async def test_runs_of_an_old_definition_keep_no_log_but_count(
     app: FastAPI,
     client: httpx.AsyncClient,
     admin: Account,
     make_account: MakeAccount,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Runs sent for a definition changed since are stopped: they keep no log and use none
-    of the automation's runs (#743)."""
+    """Runs sent for a definition changed since are stopped and keep no log (#743), but they
+    ran their steps on the device, so they still count toward the automation's rate (#748)."""
     from dataclasses import replace
 
     services = app.state.services.automations
@@ -480,7 +480,7 @@ async def test_runs_of_an_old_definition_take_nothing(
     ctx = await _setup(app, client, admin, make_account)
     editor, url = ctx["editor"], ctx["url"]
     old = (datetime.now(UTC) - timedelta(days=3)).isoformat()
-    for _ in range(4):
+    for _ in range(2):
         sent = await client.post(
             f"{url}/device-runs",
             headers=editor.headers,
@@ -489,6 +489,7 @@ async def test_runs_of_an_old_definition_take_nothing(
         assert (sent.json()["state"], sent.json()["reason"]) == ("stopped", "changed")
     run = await services.get_run(sent.json()["id"])
     assert run.log == []
+    # The two runs reached the server, so the automation is now over its per-minute rate.
     clicked = await client.post(f"{url}/run", headers=admin.headers, json={})
     assert clicked.status_code in (200, 201, 202), clicked.text
-    assert clicked.json()["state"] == "queued"
+    assert (clicked.json()["state"], clicked.json()["reason"]) == ("refused", "per_minute")
