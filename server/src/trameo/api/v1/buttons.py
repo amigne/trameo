@@ -171,6 +171,12 @@ async def _button(
         reason = "no_right"
     elif automation.state != "active":
         reason = automation.state
+    elif automation.author_id != user_id and (
+        await services.automations.scope(automation.author_id, page.workspace_id) != "all"
+    ):
+        # A button shared with others runs a full manager's automation; a member's own
+        # automation (#211) is private, so only its author may click its button (#726).
+        reason = "no_right"
     manages = await rights.manages(user_id, page.workspace_id)
     definition: ButtonDefinition | None = None
     if (

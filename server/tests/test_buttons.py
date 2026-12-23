@@ -113,6 +113,54 @@ async def test_button(
     assert (gone["state"], gone["reason"]) == ("missing", "missing")
 
 
+async def test_a_button_on_a_members_own_automation_is_private(
+    app: FastAPI, client: httpx.AsyncClient, admin: Account, make_account: MakeAccount
+) -> None:
+    """#726: a member who manages only their own automations (#211) can see the others',
+    so a button pointing at one would let anyone run it. Only a full manager's automation
+    is a button shared with others; a member's own automation stays private to its author."""
+    services = app.state.services
+    made = await client.post("/api/v1/workspaces", headers=admin.headers, json={"name": "P"})
+    workspace_id = made.json()["id"]
+    author = await make_account(workspace_id, "editor")
+    other = await make_account(workspace_id, "editor")
+    await client.put(
+        f"/api/v1/workspaces/{workspace_id}/members/{author.user_id}/automations",
+        headers=admin.headers,
+        json={"granted": True},
+    )
+    created = await client.post(
+        f"/api/v1/workspaces/{workspace_id}/automations",
+        headers=author.headers,
+        json={
+            "name": "Mine",
+            "trigger": {"type": "core.manual"},
+            "steps": [
+                {
+                    "id": "n",
+                    "type": "action",
+                    "action": "core.notify",
+                    "config": {"to": ["trigger"], "title": "Hi"},
+                }
+            ],
+        },
+    )
+    assert created.status_code == 201, created.text
+    page_id = await attach_page(os.environ["TRAMEO_DATABASE_URL"], workspace_id)
+    await _write_button(services, page_id, created.json()["id"], "editors")
+    url = f"/api/v1/pages/{page_id}/buttons/b1"
+
+    author_view = (await client.get(url, headers=author.headers)).json()
+    assert author_view["can_click"] is True
+    # Another editor of the page cannot click a member's private automation, and gets
+    # nothing of its steps; the owner, who is not its author, cannot either.
+    for who in (other, admin):
+        seen = (await client.get(url, headers=who.headers)).json()
+        assert (seen["can_click"], seen["reason"], seen["definition"]) == (False, "no_right", None)
+    assert (await client.post(f"{url}/run", headers=other.headers)).status_code == 403
+    assert (await client.post(f"{url}/run", headers=author.headers)).status_code == 202
+
+
 def test_runs_offline(app: FastAPI) -> None:
     services = app.state.services
 

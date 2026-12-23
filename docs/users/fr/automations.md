@@ -142,7 +142,7 @@ La roue dentée à côté du bouton ouvre ses réglages :
 
 L'exécution agit avec les droits de la personne qui clique, et la page est sa donnée de déclenchement. Après un clic, le bouton indique si l'exécution est en cours, faite ou en échec ; le propriétaire de l'espace a un lien vers le journal.
 
-Un bouton est désactivé, avec la raison au survol, quand vous ne pouvez pas l'utiliser, quand son automatisation est en pause, suspendue ou supprimée, quand son automatisation est une planification, une date ou un webhook entrant, ou, sans réseau, quand cet appareil ne l'a jamais affiché en ligne.
+Un bouton est désactivé, avec la raison au survol, quand vous ne pouvez pas l'utiliser, quand son automatisation est en pause, suspendue ou supprimée, quand son automatisation est une planification, une date ou un webhook entrant, ou, sans réseau, quand cet appareil ne l'a jamais affiché en ligne. Un bouton dont l'automatisation n'est gérée que par un membre pour lui-même ne fonctionne que pour ce membre ; un bouton pour tout le monde exécute une automatisation gérée par l'espace.
 
 Dans un export Markdown, un bouton devient son libellé.
 
