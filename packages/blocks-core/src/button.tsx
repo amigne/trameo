@@ -113,7 +113,8 @@ function ButtonView({ node, editor, updateAttributes, selected }: NodeViewProps)
           {outcome?.state === "running" && t("Running…")}
           {outcome?.state === "done" && t("Run finished")}
           {outcome?.state === "queued" && t("Finishes when the network is back")}
-          {outcome?.state === "failed" && t("Failed: {{error}}", { error: outcome.error })}
+          {outcome?.state === "failed" &&
+            (outcome.error ? t("Failed: {{error}}", { error: outcome.error }) : t("Failed"))}
           {outcome?.state === "failed" && state?.canSeeLog && state.automationId && (
             <button
               type="button"

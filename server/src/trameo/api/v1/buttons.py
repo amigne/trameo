@@ -21,7 +21,7 @@ from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, RateLimiter, ServicesDep
 from trameo.automations import NotFound, Refused, without_secrets
-from trameo.automations.service import AutomationInfo
+from trameo.automations.service import AutomationInfo, RunInfo
 from trameo.blocks.content import fragment_to_json
 from trameo.documents.tree import CONTENT
 
@@ -84,6 +84,18 @@ class ButtonRunOut(BaseModel):
 
 def _not_found() -> ApiError:
     return ApiError(status.HTTP_404_NOT_FOUND, "button_not_found", "Button not found")
+
+
+def _run_out(run: RunInfo, button: ButtonOut) -> ButtonRunOut:
+    """The outcome for the person who clicked: whether it failed, not why. The detailed
+    error can tell what the automation does or which pages it touches, so only someone who
+    can see the run log (a manager) gets it here; the log keeps the details (#732)."""
+    return ButtonRunOut(
+        id=run.id,
+        state=run.state,
+        reason=run.reason,
+        error=run.error if button.can_see_log else None,
+    )
 
 
 def _find(node: Any, block_id: str) -> dict[str, Any] | None:
@@ -240,7 +252,7 @@ async def run_button(
         ) from exc
     if run is None:  # pragma: no cover - without a key, a run is always recorded
         raise _not_found()
-    return ButtonRunOut(id=run.id, state=run.state, reason=run.reason, error=run.error)
+    return _run_out(run, button)
 
 
 @router.post(
@@ -298,7 +310,7 @@ async def send_device_run(
     if run.automation_id != automation.id or run.triggered_by != user.user.id:
         # An id already used by another run.
         raise ApiError(status.HTTP_409_CONFLICT, "device_run_conflict", "Run id already used")
-    return ButtonRunOut(id=run.id, state=run.state, reason=run.reason, error=run.error)
+    return _run_out(run, button)
 
 
 @router.get("/pages/{page_id}/buttons/{block_id}/runs/{run_id}", operation_id="getButtonRun")
@@ -306,11 +318,11 @@ async def get_button_run(
     page_id: UUID, block_id: str, run_id: UUID, services: ServicesDep, user: CurrentUser
 ) -> ButtonRunOut:
     """The outcome of a run this person started with the button."""
-    automation, _ = await _button(services, user.user.id, page_id, block_id)
+    automation, button = await _button(services, user.user.id, page_id, block_id)
     try:
         run = await services.automations.get_run(run_id)
     except NotFound as exc:
         raise _not_found() from exc
     if automation is None or run.automation_id != automation.id or run.triggered_by != user.user.id:
         raise _not_found()
-    return ButtonRunOut(id=run.id, state=run.state, reason=run.reason, error=run.error)
+    return _run_out(run, button)
