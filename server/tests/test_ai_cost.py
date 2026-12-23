@@ -3,6 +3,7 @@ money next to quotas in tokens."""
 
 from decimal import Decimal
 from typing import Any
+from uuid import UUID
 
 import httpx
 import pytest
@@ -143,6 +144,61 @@ async def test_cost_usage_and_money_quota(
     )
     again = (await client.get(f"{path}/usage", headers=alice.headers)).json()
     assert next(u for u in again if u["name"])["cost"] == pytest.approx(0.16)
+
+
+async def test_a_request_in_progress_counts_toward_the_quota(
+    client: httpx.AsyncClient,
+    fake: FakeProvider,  # noqa: F811
+    alice: Account,
+) -> None:
+    """A request still running counts toward the quota, so a request starting at the same
+    time cannot slip past an exhausted quota. It is then replaced by its real cost, or
+    dropped if it produced nothing (#737)."""
+    ai = client._transport.app.state.services.ai  # type: ignore[attr-defined]
+    workspace, _ = await _team(client, alice)
+    team = (
+        await _add(client, alice, level="workspace", workspace_id=workspace, label="Team")
+    ).json()
+    await client.patch(
+        f"/api/v1/ai/keys/{team['id']}",
+        headers=alice.headers,
+        json={"quota": {"tokens": 1000, "period": "day"}},
+    )
+    user = UUID(alice.user_id)
+    [key] = [k for k in await ai.workspace_keys(UUID(workspace)) if str(k.id) == team["id"]]
+
+    async def used() -> int:
+        state = (await ai.quota_states(user, [key]))[key.id]
+        return state.used
+
+    assert await used() == 0
+    # A request in progress counts its known input tokens at once.
+    reservation = await ai.reserve_usage(
+        user_id=user,
+        workspace_id=UUID(workspace),
+        key=key,
+        model="model-a",
+        feature="write",
+        input_tokens=120,
+    )
+    assert await used() == 120
+    # Settled with the real cost, it no longer double-counts.
+    await ai.settle_usage(
+        reservation, key=key, model="model-a", input_tokens=40, output_tokens=4, estimated=False
+    )
+    assert await used() == 44
+    # A reservation whose request produced nothing is dropped.
+    nothing = await ai.reserve_usage(
+        user_id=user,
+        workspace_id=UUID(workspace),
+        key=key,
+        model="model-a",
+        feature="write",
+        input_tokens=200,
+    )
+    assert await used() == 244
+    await ai.drop_usage(nothing)
+    assert await used() == 44
 
 
 async def test_absurd_usage_from_a_provider_is_bounded(
