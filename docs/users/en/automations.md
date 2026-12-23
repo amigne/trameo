@@ -2,7 +2,7 @@
 
 An automation does work for you when something happens in a workspace: a page is created in a folder, a property changes, or you start it yourself. It then runs steps one after another: create a page from a template, insert content, set properties, check tasks, add tags, move a page, send a notification.
 
-The owners of a workspace see and change all its automations. An owner can also allow an editor to **Manage automations** ([Workspaces and sharing](workspaces-and-sharing.md#members-and-roles)): that editor creates automations, and runs, changes, pauses and deletes those they are the author of. They see the others and their run log, but not their settings, and cannot change them.
+The owners of a workspace see and change all its automations. An owner can also allow an editor to **Manage automations** ([Workspaces and sharing](workspaces-and-sharing.md#members-and-roles)): that editor creates automations, and runs, changes, pauses and deletes those they are the author of. They see the others, but not their settings or their run log, and cannot change them.
 
 ![Allowing an editor to manage automations](images/automation-managers.png)
 
