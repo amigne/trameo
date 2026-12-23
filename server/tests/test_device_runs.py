@@ -389,6 +389,36 @@ async def test_a_run_cannot_start_before_its_definition(
     assert recorded.created_at <= datetime.now(UTC)
 
 
+async def test_a_run_not_taken_keeps_no_definition(
+    app: FastAPI, client: httpx.AsyncClient, admin: Account, make_account: MakeAccount
+) -> None:
+    """#751: a run a device sends that is not taken (here stopped because the automation
+    changed) keeps neither the definition it would have run nor the device's log."""
+    from sqlalchemy import select
+
+    from trameo.automations.models import AutomationRun
+
+    ctx = await _setup(app, client, admin, make_account)
+    editor, url = ctx["editor"], ctx["url"]
+    services = app.state.services.automations
+    stopped = await client.post(
+        f"{url}/device-runs",
+        headers=editor.headers,
+        json=_run("2000-01-01T00:00:00+00:00"),
+    )
+    assert stopped.status_code == 201, stopped.text
+    assert (stopped.json()["state"], stopped.json()["reason"]) == ("stopped", "changed")
+    async with services._engine.connect() as conn:
+        row = (
+            await conn.execute(
+                select(AutomationRun.definition, AutomationRun.log).where(
+                    AutomationRun.id == UUID(stopped.json()["id"])
+                )
+            )
+        ).one()
+    assert (row.definition, row.log) == ([], [])
+
+
 async def test_a_finished_run_is_not_dated_before_the_automation_existed(
     app: FastAPI, client: httpx.AsyncClient, admin: Account, make_account: MakeAccount
 ) -> None:
