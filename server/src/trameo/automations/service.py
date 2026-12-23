@@ -801,8 +801,12 @@ class AutomationService:
         automation = await self.get(automation_id)
         now = self.now()
         # When the device says it started, within what can be true (#375): not after now,
-        # nor before the definition it ran, give or take a device clock running late.
-        started = min(max(started_at, definition_at), now)
+        # nor before the definition it ran, give or take a device clock running late. A run
+        # the device finished is not continued, so its `definition_at` is never checked and
+        # could claim a time before the automation existed; its floor is the automation's
+        # own creation, which the server knows (#745).
+        floor = automation.created_at if finished else definition_at
+        started = min(max(started_at, floor), now)
         state, reason = ("failed" if failed else "succeeded"), None
         device_steps: dict[str, Any] = {}
         device_error: dict[str, Any] | None = None
