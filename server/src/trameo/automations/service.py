@@ -19,7 +19,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, Protocol
 from uuid import UUID
 
-from sqlalchemy import case, delete, func, select, text, update
+from sqlalchemy import and_, case, delete, func, select, text, update
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
@@ -294,6 +294,8 @@ DEVICE_OUTPUTS: dict[str, tuple[str, ...]] = {
 DEVICE_CLOCK_SKEW = timedelta(minutes=10)
 # Names, in a run's variables, of the steps whose outputs a device sent (#359).
 DEVICE_STEPS = "device_steps"
+# A run started by a button click: its trigger data carries `via` = "button" (#744).
+_is_button = func.coalesce(AutomationRun.variables["trigger"]["via"].astext, "") == "button"
 
 
 class _NeedsServer(Exception):
@@ -711,6 +713,9 @@ class AutomationService:
             if (in_person or self.personal(automation)) and triggered_by is not None
             else automation.author_id
         )
+        # A button click is rate-limited against that person's own clicks, not the shared
+        # rate, so one member's clicks do not stop the automation for everyone (#744).
+        clicker = triggered_by if (trigger_data or {}).get("via") == "button" else None
         now = self.now()
         reason: str | None = None
         state = "queued"
@@ -752,7 +757,9 @@ class AutomationService:
                 .returning(*AutomationRun.__table__.c)
             )
 
-        row, state, reason = await self._guarded_insert(automation, state, reason, now, run_row)
+        row, state, reason = await self._guarded_insert(
+            automation, state, reason, now, run_row, clicker=clicker
+        )
         if row is None:
             return None
         run = _run(row)
@@ -760,7 +767,8 @@ class AutomationService:
             await self._suspend(automation, "author_left")
         elif reason == "depth":
             await self._report(automation, FAILED, run, "high", managers=True)
-        elif reason in ("per_minute", "per_day"):
+        elif reason in ("per_minute", "per_day") and clicker is None:
+            # A member's own clicks never suspend the automation for everyone (#744).
             await self._maybe_suspend_for_rate(automation, now)
         if state == "queued" and self.wake is not None:
             self.wake()
@@ -862,8 +870,9 @@ class AutomationService:
                 .returning(*AutomationRun.__table__.c)
             )
 
+        # A device run is a button click, rate-limited against that person's clicks (#744).
         row, state, reason = await self._guarded_insert(
-            automation, state, reason, now, run_row, device=True
+            automation, state, reason, now, run_row, device=True, clicker=triggered_by
         )
         if row is None:
             return await self.get_run(run_id), False
@@ -883,11 +892,12 @@ class AutomationService:
         statement: Callable[[str, str | None], Any],
         *,
         device: bool = False,
+        clicker: UUID | None = None,
     ) -> tuple[Any, str, str | None]:
         """Inserts a run (`statement` for its state and reason), refused when its workspace
         is held or the automation over its rate; the row (None when it existed already),
         the state and the reason. A run a `device` finished counts toward the rate too
-        (#730)."""
+        (#730). `clicker`: a button click, rate-limited against that person's clicks (#744)."""
         async with self._engine.begin() as conn:
             # One automation's runs count and insert one at a time, so runs started at the
             # same moment cannot each pass the rate before the others are recorded (#749).
@@ -898,7 +908,7 @@ class AutomationService:
             if state == "queued" and await self._held(conn, automation.workspace_id):
                 state, reason = "refused", "held"
             if state == "queued" or (device and state in ("failed", "succeeded")):
-                reason = await self._over_rate(conn, automation.id, now)
+                reason = await self._over_rate(conn, automation.id, now, clicker)
                 if reason is not None:
                     state = "refused"
             row = (await conn.execute(statement(state, reason))).first()
@@ -969,12 +979,20 @@ class AutomationService:
             )
 
     async def _over_rate(
-        self, conn: AsyncConnection, automation_id: UUID, now: datetime
+        self, conn: AsyncConnection, automation_id: UUID, now: datetime, clicker: UUID | None = None
     ) -> str | None:
+        """Whether the automation is over its per-minute or per-day rate. `clicker`: the run
+        is a button click by that person, so it counts only against that person's own clicks,
+        and the shared rate below counts every run but those clicks (#744). One member's
+        clicks then neither refuse another member's nor fill the automation's shared rate."""
         # A refused run (held, over its rate, module off, author gone) did nothing and does
         # not count. A device run stopped because the definition changed since still ran its
         # steps on the device, so it counts toward the rate like any other run (#748).
         counted = AutomationRun.state != "refused"
+        if clicker is not None:
+            counted = and_(counted, _is_button, AutomationRun.triggered_by == clicker)
+        else:
+            counted = and_(counted, ~_is_button)
         # A run reported by a device carries the time it started there, maybe long ago: it
         # counts from when it reached the server (queued or finished then, #731).
         seen = case(
@@ -1012,6 +1030,8 @@ class AutomationService:
                         AutomationRun.automation_id == automation.id,
                         AutomationRun.state == "refused",
                         AutomationRun.reason.in_(["per_minute", "per_day"]),
+                        # Clicks refused against one member's own rate never suspend (#744).
+                        ~_is_button,
                         AutomationRun.created_at > now - timedelta(hours=1),
                     )
                 )

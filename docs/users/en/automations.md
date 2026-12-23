@@ -163,7 +163,7 @@ An automation only changes pages of its own workspace.
 ## Limits
 
 - An automation does not start itself again through its own changes, and automations that start one another stop after a few levels.
-- An automation that runs too often is refused, then suspended.
+- An automation that runs too often is refused, then suspended. A button's clicks are counted for each person on their own, so one person clicking it a lot is not refused for the others and does not suspend it.
 - A run that lasts too long is stopped.
 - Runs are kept for 90 days.
 - An AI agent needs AI to be set up on the server, with a key the person the automation acts as may use; it does not run on a device without a network.

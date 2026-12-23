@@ -444,8 +444,8 @@ async def test_a_device_run_that_ran_its_steps_counts_toward_the_rate(
         variables={"steps": {}},
     )
     assert (run.state, run.reason) == ("stopped", "changed")
-    # It ran on the device, so the next run is over the per-minute rate.
-    nxt = await service.start(automation.id, triggered_by=me)
+    # It ran on the device, so that member's next click is over the per-minute rate (#744).
+    nxt = await service.start(automation.id, {"via": "button"}, triggered_by=me, personal_only=True)
     assert (nxt.state, nxt.reason) == ("refused", "per_minute")
 
 
@@ -463,6 +463,35 @@ async def test_simultaneous_runs_cannot_pass_the_same_rate(
     runs = await asyncio.gather(*(service.start(automation.id, triggered_by=me) for _ in range(4)))
     assert sorted(r.state for r in runs) == ["queued", "refused", "refused", "refused"]
     assert all(r.reason == "per_minute" for r in runs if r.state == "refused")
+
+
+async def test_one_members_clicks_do_not_stop_a_button_for_everyone(
+    engine_of: Any, client: httpx.AsyncClient, admin: Account, make_account: MakeAccount
+) -> None:
+    """A button's clicks are rate-limited against the clicking member's own clicks, so one
+    member clicking past the rate is refused but the automation stays active and another
+    member can still click it (#744)."""
+    made = await client.post("/api/v1/workspaces", headers=admin.headers, json={"name": "Clicks"})
+    workspace_id = made.json()["id"]
+    first = await make_account(workspace_id, "editor")
+    second = await make_account(workspace_id, "editor")
+    service: AutomationService = engine_of(per_minute=1, refused_to_suspend=2)
+    automation = await service.create(
+        UUID(workspace_id), UUID(admin.user_id), _manual([_notify("n")])
+    )
+
+    async def click(who: Account) -> Any:
+        return await service.start(
+            automation.id, {"via": "button"}, triggered_by=UUID(who.user_id), personal_only=True
+        )
+
+    assert (await click(first)).state == "queued"
+    for _ in range(3):
+        refused = await click(first)
+        assert (refused.state, refused.reason) == ("refused", "per_minute")
+    # One member's clicks neither suspend the automation nor refuse another member's click.
+    assert (await service.get(automation.id)).state == "active"
+    assert (await click(second)).state == "queued"
 
 
 async def test_holds(

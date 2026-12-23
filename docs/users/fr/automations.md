@@ -163,7 +163,7 @@ Une automatisation ne modifie que des pages de son propre espace.
 ## Limites
 
 - Une automatisation ne se redémarre pas elle-même par ses propres modifications, et des automatisations qui se démarrent les unes les autres s'arrêtent au bout de quelques niveaux.
-- Une automatisation exécutée trop souvent est refusée, puis suspendue.
+- Une automatisation exécutée trop souvent est refusée, puis suspendue. Les clics d'un bouton sont comptés pour chaque personne séparément : une personne qui clique beaucoup n'est pas refusée pour les autres et ne la suspend pas.
 - Une exécution trop longue est arrêtée.
 - Les exécutions sont conservées 90 jours.
 - Un agent IA a besoin que l'IA soit configurée sur le serveur, avec une clé que la personne pour qui l'automatisation agit peut utiliser ; il ne s'exécute pas sur un appareil sans réseau.
