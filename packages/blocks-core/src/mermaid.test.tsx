@@ -43,6 +43,16 @@ describe("drawDiagram", () => {
     expect(drawing.svg).not.toMatch(/javascript:|<script|onclick/i);
   });
 
+  it("ignores a style directive in the source (#684)", async () => {
+    const drawing = await drawDiagram(
+      "%%{init: {'themeCSS': 'rect { fill: url(https://evil.example/x); }'}}%%\nflowchart LR\n  A --> B",
+      false,
+    );
+    expect(drawing.kind).toBe("diagram");
+    if (drawing.kind !== "diagram") return;
+    expect(drawing.svg).not.toContain("evil.example");
+  });
+
   it("gives Mermaid's message with its line", async () => {
     const drawing = await drawDiagram("flowchart LR\n  A --> B\n  B[[[", false);
     expect(drawing.kind).toBe("error");

@@ -54,7 +54,13 @@ from trameo.documents.covers import cover_file_ids, cover_ref_key
 from trameo.documents.page_links import page_doc_links, root_doc_links
 from trameo.documents.properties import property_file_ids
 from trameo.documents.row_template import has_template_content, template_rows
-from trameo.documents.search_text import body_text, page_content, root_props, row_props
+from trameo.documents.search_text import (
+    body_text,
+    page_content,
+    page_levels,
+    root_props,
+    row_props,
+)
 from trameo.files import AttachmentInfo, FileService, LocalStorage, ReferenceProjector
 from trameo.identity import IdentityService, SessionUser, UserInfo
 from trameo.identity.oauth import OAuthService
@@ -380,6 +386,7 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         body=page_body,
         root_props=root_props,
         row_props=row_props,
+        ai_levels=page_levels,
         root_doc_id=root_doc_id,
         template_rows=template_rows,
     )
@@ -697,6 +704,12 @@ async def prepare_instance(services: Services) -> None:
     reserved = await services.documents.claim_orphans(orphans)
     if reserved:
         logger.info("%d page id(s) without a workspace reserved", reserved)
+    instance = await services.instance.get()
+    if instance.oauth_policy != "off" and not services.settings.public_url:
+        logger.warning(
+            "OAuth is turned on but TRAMEO_PUBLIC_URL is not set: OAuth connectors cannot "
+            "connect until it is configured (#686)."
+        )
     code = await services.identity.issue_setup_code()
     if code is not None:
         announce_setup_code(code)

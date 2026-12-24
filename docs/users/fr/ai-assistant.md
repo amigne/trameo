@@ -212,7 +212,7 @@ Quand une clé a un quota, ce qu'il vous reste s'affiche à côté d'elle dans l
 
 ### Consignes pour l'IA
 
-Un propriétaire de l'espace peut choisir une page de l'espace comme **Consignes pour l'IA**, dans **Membres et réglages** › **Assistant IA**. Rédigez-la comme n'importe quelle page, pour l'IA : comment l'espace est organisé, où va chaque type de page, le format des pages, les modèles et propriétés à utiliser. L'assistant la suit quand il écrit ou propose du contenu, de même que les [outils d'IA connectés par MCP](api.md#outils-dia-mcp). Choisissez **Aucune consigne** pour ne plus l'utiliser.
+Un propriétaire de l'espace peut choisir une page de l'espace comme **Consignes pour l'IA**, dans **Membres et réglages** › **Assistant IA**. Rédigez-la comme n'importe quelle page, pour l'IA : comment l'espace est organisé, où va chaque type de page, le format des pages, les modèles et propriétés à utiliser. L'assistant la suit quand il écrit ou propose du contenu, de même que les [outils d'IA connectés par MCP](api.md#outils-dia-mcp). Choisissez **Aucune consigne** pour ne plus l'utiliser. Seul un propriétaire choisit quelle page sert de consignes, mais toute personne qui peut modifier les pages de l'espace peut en changer le contenu.
 
 Par exemple :
 

@@ -67,13 +67,13 @@ class AiAgent:
         self.pages = pages
 
     async def _delegate(self, context: Context) -> UUID | None:
-        """The author of an automation run for someone else, when the author is not an owner
-        of the workspace (an automation manager, #211): the agent then spends the author's
-        keys and quota, and reads only what the author may read too (#709)."""
+        """The author of an automation run for someone else: the agent then spends the
+        author's keys and quota, and reads only what the author may read too, whoever the
+        author is. So a member clicking an owner's button never spends their own personal
+        keys for it (#709, #738). None when the run acts for its own author."""
         if context.acting_id == context.author_id:
             return None
-        role = await self.services.access.workspace_role(context.author_id, context.workspace_id)
-        return None if role == "owner" else context.author_id
+        return context.author_id
 
     async def _payer(self, context: Context) -> UUID:
         return await self._delegate(context) or context.acting_id
@@ -146,47 +146,66 @@ class AiAgent:
         self, context: Context, settings: Any, key: KeyInfo, model: Any, system: str, prompt: str
     ) -> tuple[str, int, int]:
         started = time.monotonic()
-        written: list[str] = []
-        usage = None
-        error: str | None = None
+        # Count the request while it runs, so one starting at the same time for the same
+        # account sees it and cannot slip past an exhausted quota (#737). It is replaced
+        # with the real cost once done, or dropped if it produced nothing.
+        reservation = await self.services.ai.reserve_usage(
+            user_id=await self._payer(context),
+            workspace_id=context.workspace_id,
+            key=key,
+            model=model.id,
+            feature="write",
+            input_tokens=estimate_tokens(system) + estimate_tokens(prompt),
+        )
+        settled = False
         try:
-            async for event in self.services.ai.stream(
-                key, model.id, system, [Message("user", prompt)], settings
-            ):
-                if isinstance(event, Delta):
-                    written.append(event.text)
-                elif isinstance(event, Done):
-                    usage = event.usage
-        except ProviderError as exc:
-            error = exc.reason
-        except BlockedAddress:
-            error = "address_blocked"
-        except Unreadable:
-            error = "key_unreadable"
-        text = "".join(written)
-        if usage is not None:
-            in_tokens, out_tokens, estimated = (
-                usage.input_tokens,
-                usage.output_tokens,
-                usage.estimated,
-            )
-        elif text:
-            in_tokens = estimate_tokens(system) + estimate_tokens(prompt)
-            out_tokens, estimated = estimate_tokens(text), True
-        else:
-            in_tokens = out_tokens = 0
-            estimated = False
-        if in_tokens or out_tokens:
-            await self.services.ai.record_usage(
-                user_id=await self._payer(context),
-                workspace_id=context.workspace_id,
-                key=key,
-                model=model.id,
-                feature="write",
-                input_tokens=in_tokens,
-                output_tokens=out_tokens,
-                estimated=estimated,
-            )
+            written: list[str] = []
+            usage = None
+            error: str | None = None
+            try:
+                async for event in self.services.ai.stream(
+                    key, model.id, system, [Message("user", prompt)], settings
+                ):
+                    if isinstance(event, Delta):
+                        written.append(event.text)
+                    elif isinstance(event, Done):
+                        usage = event.usage
+            except ProviderError as exc:
+                error = exc.reason
+            except BlockedAddress:
+                error = "address_blocked"
+            except Unreadable:
+                error = "key_unreadable"
+            text = "".join(written)
+            if usage is not None:
+                in_tokens, out_tokens, estimated = (
+                    usage.input_tokens,
+                    usage.output_tokens,
+                    usage.estimated,
+                )
+            elif text:
+                in_tokens = estimate_tokens(system) + estimate_tokens(prompt)
+                out_tokens, estimated = estimate_tokens(text), True
+            else:
+                in_tokens = out_tokens = 0
+                estimated = False
+            if in_tokens or out_tokens:
+                await self.services.ai.settle_usage(
+                    reservation,
+                    key=key,
+                    model=model.id,
+                    input_tokens=in_tokens,
+                    output_tokens=out_tokens,
+                    estimated=estimated,
+                )
+            else:
+                await self.services.ai.drop_usage(reservation)
+            settled = True
+        finally:
+            # A failure before the request settled (an unexpected error): do not leave the
+            # reservation counting against the quota for good.
+            if not settled:
+                await self.services.ai.drop_usage(reservation)
         logger.info(
             "AI agent: %s key, provider %s, model %s, %d+%d tokens, %.1fs, %s",
             key.level,
@@ -239,6 +258,13 @@ class AiAgent:
         local = await ai_context.key_is_local(key)
         if found is not None and not ai_context.allowed(found, local):
             raise StepError(_restricted(found.ai_access))
+        # The trigger's page values reach the prompt through its variables (#714): if that
+        # page is restricted for AI, the agent does not run, as for a source or the target.
+        trigger_page = (context.variables.get("trigger") or {}).get("page_id")
+        if trigger_page:
+            triggered = await self.services.documents.get_page(_uuid(trigger_page, "trigger page"))
+            if triggered is not None and not ai_context.allowed(triggered, local):
+                raise StepError(_restricted(triggered.ai_access))
         sources = await self._sources(context, config.get("sources"), model.context, local)
         workspace = await self.services.workspaces.get(context.workspace_id)
         users = await self.services.identity.users_by_ids([context.acting_id])

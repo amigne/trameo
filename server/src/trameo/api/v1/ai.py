@@ -1387,12 +1387,22 @@ async def _chat(
         conversation = await services.ai.conversation(user.user.id, body.conversation_id)
         if conversation is None or conversation.workspace_id != body.workspace_id:
             raise ApiError(404, "ai_conversation_not_found", "Conversation not found")
+        # A conversation started with a local model only stays local (#683): its history may
+        # hold content from pages limited to local models, never sent to an online provider.
+        if conversation.local_only and not local:
+            raise ApiError(
+                status.HTTP_409_CONFLICT,
+                "ai_conversation_local_only",
+                "This conversation can only be continued with a local model",
+            )
         history = [
             Message("assistant" if m.role == "assistant" else "user", m.content)
             for m in await services.ai.messages(conversation.id)
         ]
     pages = _readable(await _context_pages(services, page), local)
-    query = await ai_context.question(services, user, body.workspace_id, body.message, settings)
+    query = await ai_context.question(
+        services, user, body.workspace_id, body.message, settings, local
+    )
     share = PAGES_SHARE - PASSAGES_SHARE if query is not None else PAGES_SHARE
     context = fit_pages(
         await _markdown(services, page, pages, local) if page else [], model.context, share
@@ -1423,7 +1433,7 @@ async def _chat(
     messages = fit_history(history, body.message, model.context)
     if conversation is None:
         conversation = await services.ai.start_conversation(
-            user.user.id, body.workspace_id, page.id if page else None, body.message
+            user.user.id, body.workspace_id, page.id if page else None, body.message, local
         )
     sent = [p.id for p in context.pages]
     sources: dict[UUID, str] = {}
@@ -1454,6 +1464,7 @@ async def _chat(
             system=system,
             messages=list(messages),
             meta=meta,
+            local=local,
         ),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
@@ -1495,6 +1506,7 @@ async def _turn(
     meta: dict[str, Any] | None = None,
     pending: PendingTurn | None = None,
     approve: bool = False,
+    local: bool = False,
 ) -> AsyncIterator[bytes]:
     """The answer of the chatbot, as server-sent events: `meta` (first request only),
     `delta` (text), `tool` (a tool of an MCP server called: running, done, failed or
@@ -1510,7 +1522,11 @@ async def _turn(
     if meta is not None:
         yield _event("meta", meta)
     try:
-        await toolbox.open(workspace_id)
+        # A page limited to local models offers no tools: an MCP server is external, and
+        # calling it would send the page's content, and the model's requests, outside (#718,
+        # #741).
+        if not local:
+            await toolbox.open(workspace_id)
         if meta is not None and toolbox.unavailable:
             yield _event("tools_unavailable", {"servers": toolbox.unavailable})
         queue: list[ToolCall] = []
@@ -1573,7 +1589,9 @@ async def _turn(
             text: list[str] = []
             calls: tuple[ToolCall, ...] = ()
             offered = toolbox.specs if rounds < MAX_ROUNDS else []
-            async for event in services.ai.stream(key, model, system, messages, settings, offered):
+            async for event in services.ai.stream(
+                key, model, system, messages, settings, offered, local
+            ):
                 if isinstance(event, Delta):
                     written.append(event.text)
                     text.append(event.text)
@@ -1652,6 +1670,7 @@ async def chat_confirm(
         if pending is None or pending.workspace_id != body.workspace_id:
             raise ApiError(404, "ai_pending_not_found", "Nothing waits for an answer")
         key = await _choose_key(services, user, keys, pending.key_id, slot)
+        local = await ai_context.key_is_local(key)
         response = StreamingResponse(
             _turn(
                 services,
@@ -1665,6 +1684,7 @@ async def chat_confirm(
                 messages=pending.messages,
                 pending=pending,
                 approve=body.approve,
+                local=local,
             ),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
@@ -1696,16 +1716,24 @@ async def _write_context(services: Services, page: Page) -> list[Page]:
 
 
 class _TitleResolver:
-    """`[[Title]]` links of the answer, to the pages of the workspace with that title."""
+    """`[[Title]]` links of the answer, to the pages of the workspace with that title, and
+    `/p/<id>` links to a page by id (#782)."""
 
     def __init__(self, pages: list[Page]) -> None:
         self._by_title: dict[str, Page] = {}
+        self._by_id: dict[str, Page] = {}
         for page in pages:
             if not page.in_trash and page.title.strip():
                 self._by_title.setdefault(page.title.strip().casefold(), page)
+            if not page.in_trash:
+                self._by_id[str(page.id)] = page
 
     def page(self, target: str) -> PageTarget | None:
         found = self._by_title.get(target.strip().casefold())
+        return PageTarget(found.id, found.title.strip()) if found else None
+
+    def page_by_id(self, page_id: str) -> PageTarget | None:
+        found = self._by_id.get(page_id)
         return PageTarget(found.id, found.title.strip()) if found else None
 
     def file(self, target: str) -> None:
@@ -1878,6 +1906,7 @@ async def _write(
             "truncated": context.truncated,
             "template": {"id": str(template.id), "title": template.title} if template else None,
         },
+        local=local,
     )
 
 
@@ -1934,6 +1963,7 @@ async def _blocks_stream(
     system: str,
     messages: list[Message],
     meta: dict[str, Any],
+    local: bool = False,
 ) -> StreamingResponse:
     """Streams a proposal as Markdown, then its blocks: `meta`, `delta`… then `done` with
     the tokens and the blocks, or `error`."""
@@ -1946,7 +1976,9 @@ async def _blocks_stream(
         error: str | None = None
         yield _event("meta", {"key_id": str(key.id), "model": model.id, **meta})
         try:
-            async for event in services.ai.stream(key, model.id, system, messages, settings):
+            async for event in services.ai.stream(
+                key, model.id, system, messages, settings, local=local
+            ):
                 if isinstance(event, Delta):
                     written.append(event.text)
                     yield _event("delta", {"text": event.text})
@@ -2077,6 +2109,7 @@ async def _edit(
         system=system,
         messages=_turns(request, body.turns, model),
         meta={"pages": [], "truncated": False},
+        local=await ai_context.key_is_local(key),
     )
 
 
@@ -2215,7 +2248,9 @@ async def _image(
             if not task.done():
                 task.cancel()
             with anyio.CancelScope(shield=True):
-                # An image the provider made is counted even if it could not be stored.
+                # An image the provider made is counted even if it could not be stored; a
+                # request sent but stopped before the answer counts an estimated image, as a
+                # stopped chat counts estimated tokens (#681).
                 if usage.images or usage.input_tokens or usage.output_tokens:
                     await services.ai.record_usage(
                         user_id=user.user.id,
@@ -2227,6 +2262,18 @@ async def _image(
                         output_tokens=usage.output_tokens,
                         images=usage.images,
                         estimated=False,
+                    )
+                elif error == "stopped":
+                    await services.ai.record_usage(
+                        user_id=user.user.id,
+                        workspace_id=body.workspace_id,
+                        key=key,
+                        model=model.id,
+                        feature="image",
+                        input_tokens=0,
+                        output_tokens=0,
+                        images=1,
+                        estimated=True,
                     )
                 logger.info(
                     "AI image: %s key, provider %s, model %s, %d image(s), %.1fs, %s",
@@ -2311,5 +2358,10 @@ async def get_conversation(
 async def delete_conversation(
     conversation_id: UUID, services: ServicesDep, user: CurrentUser
 ) -> None:
-    if not await services.ai.delete_conversation(user.user.id, conversation_id):
+    # Follow the workspaces a token is limited to, as the other endpoints do (#721): find
+    # the conversation, check the workspace, then delete it.
+    found = await services.ai.conversation(user.user.id, conversation_id)
+    if found is None:
         raise ApiError(404, "ai_conversation_not_found", "Conversation not found")
+    await require(services, user, found.workspace_id, "read")
+    await services.ai.delete_conversation(user.user.id, conversation_id)

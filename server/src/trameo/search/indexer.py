@@ -60,6 +60,8 @@ class DocumentTexts:
     root_doc_id: Callable[[UUID], str]
     # Rows showing a template, from a root document (#347, `row_template.template_rows`).
     template_rows: Callable[[Doc[Any]], Mapping[UUID, Any]] = lambda _root: {}
+    # Effective AI level of every item of a root document (#699, `search_text.page_levels`).
+    ai_levels: Callable[[Doc[Any]], Mapping[UUID, str]] = lambda _root: {}
 
 
 @dataclass(eq=False)
@@ -81,6 +83,8 @@ class SearchIndexer:
     # Rows showing a template, by workspace, as last read from its root document (#347).
     # Bounded (#577): a workspace forgotten is read again from its root document.
     _shown: Lru[UUID, Mapping[UUID, Any]] = field(default_factory=lambda: Lru(SHOWN_WORKSPACES))
+    # AI level of every item of a workspace, as last read: a change re-reads what shows it.
+    _levels: Lru[UUID, Mapping[UUID, str]] = field(default_factory=lambda: Lru(SHOWN_WORKSPACES))
     # Values of the rows of each database, as last read: only rows whose values changed
     # are read again. Bounded by rows (#577): a database forgotten has all its rows read
     # again once.
@@ -165,6 +169,16 @@ class SearchIndexer:
             for row_id, item in shown.items():
                 if before.get(row_id) != item:
                     self._read_again(row_id)
+        # A page whose AI access changed: the pages that show it leave out, or add back,
+        # what comes from it, so the workspace is read again (#699).
+        before_levels = self._levels.get(workspace_id)
+        levels = self._levels.put(workspace_id, self.texts.ai_levels(doc))
+        if before_levels is not None and any(
+            page_id in before_levels and before_levels[page_id] != level
+            for page_id, level in levels.items()
+        ):
+            await self.service.stale_bodies(workspace_id)
+            self.start_catch_up(workspace_id)
         # Pages deleted for good, contents registered: the orphans may change (#35).
         await self._refresh_orphans(workspace_id)
 

@@ -62,10 +62,30 @@ class Links:
         title = self.pages.get(target)
         return PageTarget(uuid.UUID(int=len(title)), title) if title else None
 
+    def page_by_id(self, page_id: str) -> PageTarget | None:
+        return None
+
     def file(self, target: str) -> FileTarget | None:
         if target not in self.files:
             return None
         return FileTarget(uuid.UUID(int=99), target, "image/png", 3)
+
+
+class Instance:
+    """A resolver that knows a few pages of this instance by id (#782)."""
+
+    def __init__(self, pages: dict[str, str]) -> None:
+        self.pages = pages  # id -> title
+
+    def page(self, target: str) -> PageTarget | None:
+        return None
+
+    def page_by_id(self, page_id: str) -> PageTarget | None:
+        title = self.pages.get(page_id)
+        return PageTarget(uuid.UUID(page_id), title) if title else None
+
+    def file(self, target: str) -> FileTarget | None:
+        return None
 
 
 def md(text: str, *, obsidian: bool = True, links: Links | None = None) -> str:
@@ -108,6 +128,58 @@ def test_round_trip_of_core_blocks() -> None:
         "<details>\n<summary>Plus</summary>\n\nDedans\n\n</details>\n\n[^1]: La note\n"
     )
     assert md(source, obsidian=False) == source
+
+
+INSTANCE = "https://notes.example.org"
+
+
+def _inline(out: Any) -> list[dict[str, Any]]:
+    return out.doc["content"][0]["content"]
+
+
+def _instance(text: str, resolver: Instance) -> Any:
+    return convert(text, resolver, Options("api", page_url_bases=(INSTANCE,)))
+
+
+def test_instance_page_links_both_forms() -> None:
+    """`[x](/p/<id>)` and `[x](<instance>/p/<id>)` become page links, with the anchor and
+    the label kept; another site's `/p/<id>` stays a web link (#782)."""
+    known = "11111111-1111-1111-1111-111111111111"
+    out = _instance(
+        f"[rel](/p/{known}) and [abs]({INSTANCE}/p/{known}#section) and "
+        f"[outside](https://other.example/p/{known})",
+        Instance({known: "Target"}),
+    )
+    inline = _inline(out)
+    links = [n for n in inline if n["type"] == "pageLink"]
+    assert [n["attrs"]["pageId"] for n in links] == [known, known]
+    assert links[0]["attrs"].get("label") == "rel"
+    assert links[1]["attrs"].get("label") == "abs"
+    assert links[1]["attrs"].get("anchor") == "section"
+    # The other site is left as a web link, never turned into a page link.
+    web = [n for n in inline if n["type"] == "text" and n.get("marks")]
+    assert any(
+        n["text"] == "outside"
+        and any(m["type"] == "link" and "other.example" in m["attrs"]["href"] for m in n["marks"])
+        for n in web
+    )
+    assert not out.warnings
+
+
+def test_instance_link_that_cannot_be_resolved_is_kept_and_reported() -> None:
+    """A link to a page that is unknown or that the writer may not read stays a web link and
+    is reported, never dropped; its title is never looked up (#715, #782)."""
+    missing = "22222222-2222-2222-2222-222222222222"
+    out = _instance(f"see [here](/p/{missing})", Instance({}))
+    inline = _inline(out)
+    assert not [n for n in inline if n["type"] == "pageLink"]
+    kept = [n for n in inline if n["type"] == "text" and n["text"] == "here"]
+    assert kept
+    assert any(
+        m["type"] == "link" and m["attrs"]["href"] == f"/p/{missing}" for m in kept[0]["marks"]
+    )
+    assert out.warnings
+    assert missing in out.warnings[0]
 
 
 def test_obsidian_syntax() -> None:

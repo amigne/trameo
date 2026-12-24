@@ -16,6 +16,7 @@ import os
 import socket
 import threading
 import time
+from collections import OrderedDict
 from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -121,16 +122,28 @@ class AddressPolicy:
     open: bool = False
     networks: Sequence[Network] = field(default_factory=tuple)
     hosts: Sequence[str] = field(default_factory=tuple)
+    # Only the local network: for a request that carries data limited to local models (#682).
+    local_only: bool = False
 
     @classmethod
     def restricted(cls, allowed: Iterable[str]) -> AddressPolicy:
         networks, hosts = parse_networks(allowed)
         return cls(open=False, networks=tuple(networks), hosts=tuple(hosts))
 
+    @classmethod
+    def local(cls) -> AddressPolicy:
+        """Only the local network (#682): a request for a local model reaches a local address,
+        checked when the connection is made, never a public one the host has rebound to."""
+        return cls(local_only=True)
+
     def host_allowed(self, host: str) -> bool:
         return self.open or host.lower().rstrip(".") in self.hosts
 
     def allows(self, address: Address) -> bool:
+        # A local-model request may reach only the local network, whatever the networks that
+        # the server's firewall otherwise allows (#682).
+        if self.local_only:
+            return not public(address)
         if self.open or public(address):
             return True
         # Unwrapped as `public` does (#546): a network allowed in IPv4 is allowed through
@@ -340,9 +353,11 @@ def wide_networks(entries: str) -> list[str]:
 
 
 # Whether a host stays on the local network (#112), cached this long: a model on the
-# local network may read pages restricted to local models.
+# local network may read pages restricted to local models. The cache is bounded, so that
+# many distinct hosts cannot grow it without limit (#690).
 _LOCAL_TTL = 300.0
-_local_hosts: dict[str, tuple[float, bool]] = {}
+_LOCAL_MAX = 1024
+_local_hosts: OrderedDict[str, tuple[float, bool]] = OrderedDict()
 
 
 async def local_url(url: str | None) -> bool:
@@ -360,6 +375,7 @@ async def local_url(url: str | None) -> bool:
     now = time.monotonic()
     cached = _local_hosts.get(host)
     if cached is not None and cached[0] > now:
+        _local_hosts.move_to_end(host)
         return cached[1]
     try:
         infos = await anyio.getaddrinfo(host, None)
@@ -368,4 +384,7 @@ async def local_url(url: str | None) -> bool:
         addresses = set()
     local = bool(addresses) and not any(public(address) for address in addresses)
     _local_hosts[host] = (now + _LOCAL_TTL, local)
+    _local_hosts.move_to_end(host)
+    while len(_local_hosts) > _LOCAL_MAX:
+        _local_hosts.popitem(last=False)
     return local

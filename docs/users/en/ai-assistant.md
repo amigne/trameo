@@ -212,7 +212,7 @@ When a key has a quota, what is left for you appears next to it in the menu of k
 
 ### AI guidelines
 
-An owner of the workspace can choose a page of the workspace as its **AI guidelines**, in **Members and settings** › **AI assistant**. Write it like any page, for AI: how the workspace is organised, where each kind of page goes, the format of pages, the templates and properties to use. The assistant follows it when it writes or suggests content, and so do the [AI tools connected through MCP](api.md#ai-tools-mcp). Choose **No guidelines** to stop using it.
+An owner of the workspace can choose a page of the workspace as its **AI guidelines**, in **Members and settings** › **AI assistant**. Write it like any page, for AI: how the workspace is organised, where each kind of page goes, the format of pages, the templates and properties to use. The assistant follows it when it writes or suggests content, and so do the [AI tools connected through MCP](api.md#ai-tools-mcp). Choose **No guidelines** to stop using it. Only an owner chooses which page is the guidelines, but anyone who can edit the workspace's pages can change that page's content.
 
 For example:
 

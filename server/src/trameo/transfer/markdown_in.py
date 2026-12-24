@@ -14,6 +14,7 @@ import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
+from urllib.parse import unquote, urlsplit
 from uuid import UUID
 
 import yaml
@@ -51,6 +52,12 @@ class Resolver(Protocol):
         """Page targeted by a link (`Note`, `folder/Note.md`, `Note%20abc.md`), without anchor."""
         ...
 
+    def page_by_id(self, page_id: str) -> PageTarget | None:
+        """Page targeted by its id, for a link to a page of this instance (`/p/<id>`, #782).
+        None when the id is unknown or the writer may not read it (#715). Sources that know
+        no instance link (imports) return None."""
+        ...
+
     def file(self, target: str) -> FileTarget | None:
         """File of the archive targeted by an image, an embed or a link."""
         ...
@@ -62,6 +69,10 @@ class Options:
     # Obsidian and Joplin show a single line break as a line break.
     soft_break: Literal["space", "break"] = "space"
     obsidian: bool = False
+    # Origins (`https://notes.example.org`) at which this instance is reached: a link to
+    # `<origin>/p/<id>` is turned into a page link (#782). A relative `/p/<id>` is always
+    # recognized; another site's `/p/<id>` stays a web link.
+    page_url_bases: tuple[str, ...] = ()
 
 
 @dataclass(slots=True)
@@ -83,6 +94,29 @@ def anchor_of(text: str) -> str:
         if c in " _-" or unicodedata.category(c)[0] in ("L", "N", "M")
     )
     return "".join(kept).replace(" ", "-")
+
+
+def instance_page(href: str, bases: tuple[str, ...]) -> tuple[str, str | None] | None:
+    """The page id (normalized) and optional anchor of a link to a page of this instance
+    (`/p/<id>`, or `<base>/p/<id>`, each with an optional `#anchor`); None for any other
+    link. Only this instance's own origins (`bases`) are recognized for absolute links, so a
+    link to another site that uses `/p/<id>` stays a web link (#782)."""
+    try:
+        parts = urlsplit(href.strip())
+    except ValueError:
+        return None
+    if (parts.scheme or parts.netloc) and f"{parts.scheme}://{parts.netloc}".lower() not in bases:
+        # An absolute link to another site that happens to use `/p/<id>` stays a web link.
+        return None
+    if not parts.path.startswith("/p/"):
+        return None
+    raw = parts.path[len("/p/") :].strip("/").split("/", 1)[0]
+    try:
+        page_id = str(UUID(raw))
+    except ValueError:
+        return None
+    anchor = unquote(parts.fragment) if parts.fragment else None
+    return page_id, anchor or None
 
 
 # Front matter read at most (#536): past it, it is kept as text, unread.
@@ -822,7 +856,7 @@ class _Inline:
         self.c = converter
         self.marks: list[Node] = []
         self.out: list[Node] = []
-        self.links: list[tuple[str, int, list[Node]]] = []
+        self.links: list[tuple[str, int, list[Node], tuple[str, str | None] | None]] = []
 
     def convert(self, children: list[Token]) -> list[Node]:
         for child in children:
@@ -871,8 +905,11 @@ class _Inline:
 
     def _open_link(self, token: Token) -> None:
         href = str(token.attrs.get("href", ""))
-        self.links.append((href, len(self.out), list(self.marks)))
-        if _SCHEME.match(href) or href.startswith("#"):
+        inst = instance_page(href, self.c.options.page_url_bases)
+        self.links.append((href, len(self.out), list(self.marks), inst))
+        # A link to a page of this instance is resolved on close (page link, #782): no web
+        # link mark meanwhile.
+        if inst is None and (_SCHEME.match(href) or href.startswith("#")):
             self.marks.append(_mark("link", {"href": href}))
 
     def _pop(self, name: str) -> None:
@@ -884,12 +921,30 @@ class _Inline:
     def _close_link(self) -> None:
         if not self.links:
             return
-        href, start, marks = self.links.pop()
+        href, start, marks, inst = self.links.pop()
+        label = "".join(n.get("text", "") for n in self.out[start:] if n["type"] == "text")
+        if inst is not None:
+            page_id, anchor = inst
+            target = self.c.resolver.page_by_id(page_id)
+            if target is not None:
+                del self.out[start:]
+                self.out.append(_page_link(target, anchor, label))
+            else:
+                # A link to a page of this instance that cannot be resolved: an unknown page,
+                # or one the writer may not read (its title is never revealed, #715). Kept as
+                # a web link (so it still opens inside Trameo) and reported, never dropped.
+                self._web_link(start, href)
+                self.c.warn(
+                    tr(
+                        "Link to a page that is unknown or that you may not read: {target}",
+                        target=href,
+                    )
+                )
+            return
         if _SCHEME.match(href) or href.startswith("#"):
             self._pop("link")
             return
         self.marks = marks
-        label = "".join(n.get("text", "") for n in self.out[start:] if n["type"] == "text")
         path, _, anchor = href.partition("#")
         target = self.c.resolver.page(path) if path else None
         if target is not None:
@@ -903,6 +958,18 @@ class _Inline:
             return
         if path:
             self.c.warn(tr("Link not found: {target}", target=href))
+
+    def _web_link(self, start: int, href: str) -> None:
+        """Marks the text written since `start` as a web link, adding the address as text
+        when there is no label to carry it."""
+        mark = _mark("link", {"href": href})
+        marked = False
+        for node in self.out[start:]:
+            if node.get("type") == "text":
+                node["marks"] = [*node.get("marks", []), dict(mark)]
+                marked = True
+        if not marked:
+            self.out.append(text_node(href, [mark]))
 
     def _image(self, token: Token) -> None:
         src = str(token.attrs.get("src", ""))

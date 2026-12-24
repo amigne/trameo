@@ -389,6 +389,77 @@ async def test_a_run_cannot_start_before_its_definition(
     assert recorded.created_at <= datetime.now(UTC)
 
 
+async def test_a_run_not_taken_keeps_no_definition(
+    app: FastAPI, client: httpx.AsyncClient, admin: Account, make_account: MakeAccount
+) -> None:
+    """#751: a run a device sends that is not taken (here stopped because the automation
+    changed) keeps neither the definition it would have run nor the device's log."""
+    from sqlalchemy import select
+
+    from trameo.automations.models import AutomationRun
+
+    ctx = await _setup(app, client, admin, make_account)
+    editor, url = ctx["editor"], ctx["url"]
+    services = app.state.services.automations
+    stopped = await client.post(
+        f"{url}/device-runs",
+        headers=editor.headers,
+        json=_run("2000-01-01T00:00:00+00:00"),
+    )
+    assert stopped.status_code == 201, stopped.text
+    assert (stopped.json()["state"], stopped.json()["reason"]) == ("stopped", "changed")
+    async with services._engine.connect() as conn:
+        row = (
+            await conn.execute(
+                select(AutomationRun.definition, AutomationRun.log).where(
+                    AutomationRun.id == UUID(stopped.json()["id"])
+                )
+            )
+        ).one()
+    assert (row.definition, row.log) == ([], [])
+
+
+async def test_a_finished_run_is_not_dated_before_the_automation_existed(
+    app: FastAPI, client: httpx.AsyncClient, admin: Account, make_account: MakeAccount
+) -> None:
+    """#745: a run the device finished carries dates chosen on the device and is never
+    continued, so neither date is checked; it still cannot be dated before the automation
+    was created, whatever the device claims."""
+    ctx = await _setup(app, client, admin, make_account)
+    editor, url = ctx["editor"], ctx["url"]
+    automation = await app.state.services.automations.get(UUID(ctx["automation"]["id"]))
+    long_ago = (automation.created_at - timedelta(days=365)).isoformat()
+    sent = await client.post(
+        f"{url}/device-runs",
+        headers=editor.headers,
+        json=_run(long_ago, finished=True, cursor=[], started_at=long_ago),
+    )
+    assert sent.status_code == 201, sent.text
+    run = await app.state.services.automations.get_run(UUID(sent.json()["id"]))
+    assert run.state in ("succeeded", "failed")
+    assert run.created_at >= automation.created_at
+
+
+async def test_a_device_name_is_kept_to_one_plain_line(
+    app: FastAPI, client: httpx.AsyncClient, admin: Account, make_account: MakeAccount
+) -> None:
+    """#750: the device name is shown in the run log, so it is kept to one plain line,
+    without control characters or extra whitespace, before it is stored."""
+    ctx = await _setup(app, client, admin, make_account)
+    editor, url = ctx["editor"], ctx["url"]
+    definition = (await client.get(url, headers=editor.headers)).json()["definition"]
+    sent = await client.post(
+        f"{url}/device-runs",
+        headers=editor.headers,
+        json=_run(
+            definition["updated_at"], finished=True, cursor=[], device="  Lap\ntop\x00\t 2  "
+        ),
+    )
+    assert sent.status_code == 201, sent.text
+    run = await app.state.services.automations.get_run(UUID(sent.json()["id"]))
+    assert run.device == "Lap top 2"
+
+
 async def test_device_runs_are_checked_and_counted(
     app: FastAPI,
     client: httpx.AsyncClient,
@@ -464,15 +535,15 @@ async def test_an_online_automation_takes_no_device_run(
     assert sent.json()["params"]["reason"] == "online_only"
 
 
-async def test_runs_of_an_old_definition_take_nothing(
+async def test_runs_of_an_old_definition_keep_no_log_but_count(
     app: FastAPI,
     client: httpx.AsyncClient,
     admin: Account,
     make_account: MakeAccount,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Runs sent for a definition changed since are stopped: they keep no log and use none
-    of the automation's runs (#743)."""
+    """Runs sent for a definition changed since are stopped and keep no log (#743), but they
+    ran their steps on the device, so they still count toward the automation's rate (#748)."""
     from dataclasses import replace
 
     services = app.state.services.automations
@@ -480,7 +551,7 @@ async def test_runs_of_an_old_definition_take_nothing(
     ctx = await _setup(app, client, admin, make_account)
     editor, url = ctx["editor"], ctx["url"]
     old = (datetime.now(UTC) - timedelta(days=3)).isoformat()
-    for _ in range(4):
+    for _ in range(2):
         sent = await client.post(
             f"{url}/device-runs",
             headers=editor.headers,
@@ -489,6 +560,8 @@ async def test_runs_of_an_old_definition_take_nothing(
         assert (sent.json()["state"], sent.json()["reason"]) == ("stopped", "changed")
     run = await services.get_run(sent.json()["id"])
     assert run.log == []
-    clicked = await client.post(f"{url}/run", headers=admin.headers, json={})
+    # The two runs reached the server, so that member's next click is over the per-minute
+    # rate, which is counted against their own clicks (#744).
+    clicked = await client.post(f"{url}/run", headers=editor.headers, json={})
     assert clicked.status_code in (200, 201, 202), clicked.text
-    assert clicked.json()["state"] == "queued"
+    assert (clicked.json()["state"], clicked.json()["reason"]) == ("refused", "per_minute")

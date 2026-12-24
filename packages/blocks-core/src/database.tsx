@@ -16,7 +16,7 @@ import {
   useEditable,
 } from "@trameo/editor";
 import { ChartColumn, Table2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { textOf } from "./attrs.ts";
 import { msg, t } from "./i18n.ts";
 import { pageHref } from "./pagelink.tsx";
@@ -36,17 +36,58 @@ function parseViews(raw: string | null): Readonly<Record<string, unknown>> | nul
   }
 }
 
-/** Choice of the database shown by a block inserted with "/linked-database". */
-function DatabasePicker({
+/**
+ * Choice of the database shown by a block inserted with "/linked-database" or "/chart".
+ * `autoFocus` puts the cursor in the search field right after the person inserts the block,
+ * so they can pick with the keyboard; it stays false when a page is opened and for a block
+ * inserted by someone else, so the focus and the scroll do not move (#774).
+ */
+export function DatabasePicker({
   editor,
+  autoFocus,
   onPick,
 }: {
   editor: NodeViewProps["editor"];
+  autoFocus: boolean;
   onPick: (id: string) => void;
 }) {
   const host = databaseHostOf(editor);
   const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listId = useId();
   const found = host?.search(query, 8) ?? [];
+  // The highlight stays within the results as they change; the first by default.
+  const current = found.length === 0 ? -1 : Math.min(active, found.length - 1);
+
+  useEffect(() => {
+    if (autoFocus) inputRef.current?.focus();
+  }, [autoFocus]);
+
+  const toEditor = () => editor.commands.focus();
+  const pick = (id: string) => {
+    onPick(id);
+    // Writing goes on in the page, not in the (now gone) search field.
+    toEditor();
+  };
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setActive((index) => Math.min(index + 1, found.length - 1));
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setActive((index) => Math.max(index - 1, 0));
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      const db = found[current];
+      if (db) pick(db.id);
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      toEditor();
+    }
+  };
+  const optionId = (index: number) => `${listId}-option-${index}`;
+
   return (
     <div className="trameo-database-picker">
       <div className="trameo-database-picker-title">
@@ -54,30 +95,52 @@ function DatabasePicker({
         {t("View of a database")}
       </div>
       <input
+        ref={inputRef}
         aria-label={t("Search a database")}
         placeholder={t("Search a database…")}
         value={query}
-        onChange={(event) => setQuery(event.target.value)}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          setActive(0);
+        }}
+        onKeyDown={onKeyDown}
         className="trameo-database-picker-input"
+        role="combobox"
+        aria-expanded={found.length > 0}
+        aria-controls={listId}
+        aria-activedescendant={current >= 0 ? optionId(current) : undefined}
+        aria-autocomplete="list"
       />
-      {/* biome-ignore lint/a11y/noRedundantRoles: Safari drops the list role of unstyled lists */}
-      <ul role="list" aria-label={t("Databases of the workspace")}>
-        {found.map((db) => (
-          <li key={db.id}>
-            <button
-              type="button"
-              className="trameo-database-picker-item"
-              onClick={() => onPick(db.id)}
-            >
-              {db.icon ? <IconGlyph icon={db.icon} size={14} /> : <Table2 size={14} aria-hidden />}
-              <span>{db.title}</span>
-            </button>
-          </li>
+      <div
+        id={listId}
+        role="listbox"
+        aria-label={t("Databases of the workspace")}
+        className="trameo-database-picker-list"
+      >
+        {found.map((db, index) => (
+          <div
+            key={db.id}
+            id={optionId(index)}
+            role="option"
+            tabIndex={-1}
+            aria-selected={index === current}
+            data-active={index === current || undefined}
+            className="trameo-database-picker-item"
+            // Keeps the focus in the search field (no blur before the pick).
+            onMouseDown={(event) => {
+              event.preventDefault();
+              pick(db.id);
+            }}
+            onMouseEnter={() => setActive(index)}
+          >
+            {db.icon ? <IconGlyph icon={db.icon} size={14} /> : <Table2 size={14} aria-hidden />}
+            <span>{db.title}</span>
+          </div>
         ))}
         {found.length === 0 && (
-          <li className="trameo-database-picker-empty">{t("No database.")}</li>
+          <div className="trameo-database-picker-empty">{t("No database.")}</div>
         )}
-      </ul>
+      </div>
     </div>
   );
 }
@@ -89,6 +152,16 @@ function DatabaseViewNode({ editor, node, getPos, updateAttributes, selected }: 
   const blockId = textOf(node.attrs.blockId);
   const ownViews = node.attrs.ownViews === true;
   const editable = useEditable(editor);
+  // True only when this user has just inserted the block: the editor has the focus and the
+  // selection sits on the new node. False on a page load and for a block someone else
+  // inserts, so the search field does not steal the focus or scroll the page (#774).
+  const [justInserted] = useState(() => {
+    if (!editor.isFocused) return false;
+    const pos = getPos();
+    if (typeof pos !== "number") return false;
+    const { from, to } = editor.state.selection;
+    return from >= pos && to <= pos + node.nodeSize;
+  });
   // Own views are kept in the page under the block's id (#451): the block gets one.
   useEffect(() => {
     if (!editable || !ownViews || blockId) return;
@@ -102,6 +175,7 @@ function DatabaseViewNode({ editor, node, getPos, updateAttributes, selected }: 
     body = editable ? (
       <DatabasePicker
         editor={editor}
+        autoFocus={justInserted}
         // A view of an existing database starts with views of its own (#439).
         onPick={(id) => updateAttributes({ databaseId: id, ownViews: true })}
       />

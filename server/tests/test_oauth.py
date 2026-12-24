@@ -6,6 +6,7 @@ import hashlib
 import secrets
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
+from uuid import UUID
 
 import httpx
 import pytest
@@ -23,8 +24,24 @@ def _fresh_limits() -> None:
     from trameo.api import oauth
     from trameo.api.v1 import oauth as consent
 
-    for limiter in (oauth.register_limiter, oauth.token_limiter, consent.consent_limiter):
+    for limiter in (
+        oauth.register_limiter,
+        oauth.register_network_limiter,
+        oauth.register_all_limiter,
+        oauth.token_limiter,
+        consent.consent_limiter,
+    ):
         limiter._hits.clear()
+
+
+@pytest.fixture(autouse=True)
+def _public_url(client: httpx.AsyncClient) -> Any:
+    """OAuth needs a configured public address (#686); a deployment sets TRAMEO_PUBLIC_URL."""
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    before = services.settings.public_url
+    services.settings.public_url = "http://test"
+    yield
+    services.settings.public_url = before
 
 
 async def _policy(
@@ -103,6 +120,26 @@ async def test_off_by_default(client: httpx.AsyncClient) -> None:
     refused = await client.post("/api/mcp", json=INIT)
     assert refused.status_code == 401
     assert "resource_metadata" not in refused.headers["www-authenticate"]
+
+
+async def test_public_url_required(client: httpx.AsyncClient, admin: Account) -> None:
+    """With OAuth on but TRAMEO_PUBLIC_URL unset, OAuth is not served (#686): the metadata
+    is absent and registration is refused, rather than built from the request's host."""
+    await _policy(client, admin, "open")
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    services.settings.public_url = None
+
+    assert (await client.get("/.well-known/oauth-authorization-server")).status_code == 404
+    assert (await client.get("/.well-known/oauth-protected-resource/api/mcp")).status_code == 404
+
+    refused = await _register(client)
+    assert refused.status_code == 503, refused.text
+    assert refused.json()["error"] == "server_error"
+
+    # The 401 of the MCP server no longer points at metadata that cannot be served.
+    unauthorized = await client.post("/api/mcp", json=INIT)
+    assert unauthorized.status_code == 401
+    assert "resource_metadata" not in unauthorized.headers["www-authenticate"]
 
 
 async def test_the_whole_flow(client: httpx.AsyncClient, admin: Account, alice: Account) -> None:
@@ -232,6 +269,155 @@ async def test_the_whole_flow(client: httpx.AsyncClient, admin: Account, alice: 
     assert (await _mcp(client, fresh["access_token"])).status_code == 401
     mine = (await client.get("/api/v1/me/tokens", headers=alice.headers)).json()
     assert [t for t in mine if t["application"]] == []
+
+
+async def _grant(client: httpx.AsyncClient, user: Account, client_id: str, **answer: Any) -> Any:
+    verifier, query = await _consent(client, user, client_id, **answer)
+    [code] = query["code"]
+    response = await _token(
+        client,
+        grant_type="authorization_code",
+        code=code,
+        client_id=client_id,
+        redirect_uri=REDIRECT,
+        code_verifier=verifier,
+    )
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+async def test_a_new_consent_replaces_the_previous_grant(
+    client: httpx.AsyncClient, admin: Account, alice: Account
+) -> None:
+    """A second consent of the same application replaces the first grant (#675)."""
+    await _policy(client, admin, "open")
+    client_id = (await _register(client)).json()["client_id"]
+    first = await _grant(
+        client, alice, client_id, access="read", workspace_ids=[alice.workspace_id]
+    )
+    second = await _grant(
+        client, alice, client_id, access="read", workspace_ids=[alice.workspace_id]
+    )
+
+    mine = (await client.get("/api/v1/me/tokens", headers=alice.headers)).json()
+    assert len([t for t in mine if t["application"]]) == 1
+    # The first grant is gone: its access token no longer works, the second one does.
+    assert (await _mcp(client, first["access_token"])).status_code == 401
+    assert (await _mcp(client, second["access_token"])).status_code == 200
+
+
+async def test_expired_grants_do_not_count(
+    client: httpx.AsyncClient, admin: Account, alice: Account, database_url: str
+) -> None:
+    """A grant whose refresh token has expired is removed and no longer counts toward the
+    account's token limit (#675)."""
+    from sqlalchemy import text
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    await _policy(client, admin, "open")
+    client_id = (await _register(client)).json()["client_id"]
+    await _grant(client, alice, client_id, access="read", workspace_ids=[alice.workspace_id])
+
+    engine = create_async_engine(database_url)
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(
+                    "UPDATE api_tokens SET refresh_expires_at = now() - interval '1 day' "
+                    "WHERE oauth_client_id IS NOT NULL"
+                )
+            )
+    finally:
+        await engine.dispose()
+
+    # Any token creation for the account purges the dead grant beforehand.
+    created = await client.post(
+        "/api/v1/me/tokens", headers=alice.headers, json={"name": "Personal", "access": "read"}
+    )
+    assert created.status_code == 201, created.text
+    mine = (await client.get("/api/v1/me/tokens", headers=alice.headers)).json()
+    assert [t for t in mine if t["application"]] == []
+
+
+async def test_registration_rate_limited_overall(
+    client: httpx.AsyncClient, admin: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Registrations are capped per instance, not only per address (#674)."""
+    from trameo.api import oauth
+
+    await _policy(client, admin, "open")
+    monkeypatch.setattr(oauth.register_all_limiter, "limit", 2)
+    assert (await _register(client)).status_code == 201
+    assert (await _register(client)).status_code == 201
+    refused = await _register(client)
+    assert refused.status_code == 429
+    assert refused.json()["error"] == "slow_down"
+
+
+async def test_registration_evicts_an_unused_client(
+    client: httpx.AsyncClient, admin: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """At the cap, the oldest unused registration is forgotten so a new one still fits,
+    keeping room for applications in use (#674)."""
+    from trameo.identity import oauth as idoauth
+
+    await _policy(client, admin, "open")
+
+    async def clients() -> list[dict[str, Any]]:
+        view = (await client.get("/api/v1/admin/oauth", headers=admin.headers)).json()
+        return list(view["clients"])
+
+    # An unused registration to evict, then the cap set exactly at the current count.
+    stale = await _register(client)
+    assert stale.status_code == 201
+    at_cap = len(await clients())
+    monkeypatch.setattr(idoauth, "MAX_CLIENTS", at_cap)
+
+    extra = await _register(client)
+    assert extra.status_code == 201, extra.text
+    after = await clients()
+    # The count did not grow: an unused registration was evicted to make room.
+    assert len(after) == at_cap
+    assert extra.json()["client_id"] in [c["id"] for c in after]
+
+
+async def test_closing_oauth_refuses_tokens_and_removes_grants(
+    client: httpx.AsyncClient, admin: Account, alice: Account
+) -> None:
+    """Turning OAuth off removes the grants of applications and refuses their tokens at
+    once, instead of leaving them live until they expire (#687)."""
+    await _policy(client, admin, "open")
+    client_id = (await _register(client)).json()["client_id"]
+    token = (
+        await _grant(client, alice, client_id, access="read", workspace_ids=[alice.workspace_id])
+    )["access_token"]
+    assert (await _mcp(client, token)).status_code == 200
+
+    await _policy(client, admin, "off")
+    assert (await _mcp(client, token)).status_code == 401
+    mine = (await client.get("/api/v1/me/tokens", headers=alice.headers)).json()
+    assert [t for t in mine if t["application"]] == []
+
+
+async def test_a_disallowed_connector_token_is_refused_before_it_expires(
+    client: httpx.AsyncClient, admin: Account, alice: Account
+) -> None:
+    """Even when its grant has not been swept, a token of an application no longer allowed
+    is refused at request time (#687)."""
+    await _policy(client, admin, "open")
+    client_id = (await _register(client)).json()["client_id"]
+    token = (
+        await _grant(client, alice, client_id, access="read", workspace_ids=[alice.workspace_id])
+    )["access_token"]
+
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    await services.instance.set_oauth("off", (), UUID(admin.user_id))
+
+    assert (await _mcp(client, token)).status_code == 401
+    # The grant itself was not removed (the admin endpoint was bypassed), yet the token is
+    # refused, so an access token does not outlive the application being closed.
+    mine = (await client.get("/api/v1/me/tokens", headers=alice.headers)).json()
+    assert any(t["application"] for t in mine)
 
 
 async def test_refusal_and_revocation(
@@ -455,6 +641,21 @@ def test_loopback_redirect_given_is_checked() -> None:
         "http://127.0.0.1/other",
     ):
         assert not redirect_matches(registered, given), given
+
+
+def test_redirect_matches_rechecks_registered_addresses() -> None:
+    """An address registered before a stricter check is no longer matched once it would
+    fail the current check (#707)."""
+    from trameo.identity.oauth import redirect_matches
+
+    # Non-loopback http is no longer a valid redirect address: a stored one is dropped.
+    assert not redirect_matches(("http://client.example/cb",), "http://client.example/cb")
+    # A still-valid address keeps matching.
+    assert redirect_matches(("https://client.example/cb",), "https://client.example/cb")
+    # A stale entry alongside a valid one does not taint the valid match.
+    mixed = ("http://client.example/cb", "https://client.example/cb")
+    assert redirect_matches(mixed, "https://client.example/cb")
+    assert not redirect_matches(mixed, "http://client.example/cb")
 
 
 def test_private_schemes_are_not_hosts() -> None:

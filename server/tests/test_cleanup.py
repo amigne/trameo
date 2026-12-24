@@ -2,11 +2,13 @@
 merging two pages."""
 
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
+import pytest
 from fastapi import FastAPI
 from pycrdt import Doc, Map, XmlFragment
+from sqlalchemy import text
 
 from tests.conftest import Account, MakeAccount
 from tests.test_page_links import _page_doc, _page_link, _paragraph, _settle, _text, _write
@@ -89,6 +91,10 @@ async def test_cleanup_lists_dismisses_and_merges(
     assert (
         await client.post(f"{url}/dismiss", headers=bob.headers, json={"key": "x"})
     ).status_code == 422
+    # A well-formed key for an item the workspace does not list is refused too (#742).
+    assert (
+        await client.post(f"{url}/dismiss", headers=bob.headers, json={"key": f"orphan:{uuid4()}"})
+    ).status_code == 422
     assert (await client.delete(f"{url}/dismiss", headers=bob.headers)).status_code == 204
     assert len((await client.get(url, headers=bob.headers)).json()["orphans"]) == len(
         found["orphans"]
@@ -134,3 +140,83 @@ async def test_cleanup_lists_dismisses_and_merges(
     await _settle(app, workspace_id)
     after = (await client.get(url, headers=bob.headers)).json()
     assert after["duplicates"] == []
+
+
+async def test_the_home_page_cannot_be_merged_away(
+    app: FastAPI, client: httpx.AsyncClient, admin: Account
+) -> None:
+    """#720: a merge (write-level) must not move the home role by trashing the home page;
+    merging another page into the home is fine."""
+    shared = await client.post("/api/v1/workspaces", headers=admin.headers, json={"name": "Hm"})
+    workspace_id, root_id = shared.json()["id"], shared.json()["root_doc_id"]
+    a, b = uuid4(), uuid4()
+    root: Doc[Any] = Doc()
+    add_items(root, [NewItem(a, "page", "A"), NewItem(b, "page", "B")], None)
+    await _write(app, root_id, root)
+    await _write(app, str(a), _page_doc(_paragraph(_text("Un"))))
+    await _write(app, str(b), _page_doc(_paragraph(_text("Deux"))))
+    await _settle(app, workspace_id)
+    home = await client.put(
+        f"/api/v1/workspaces/{workspace_id}/home",
+        headers=admin.headers,
+        json={"page_id": str(a)},
+    )
+    assert home.status_code == 200, home.text
+    # Merging A (the home) into B is refused.
+    away = await client.post(
+        f"/api/v1/pages/{b}/merge", headers=admin.headers, json={"page_id": str(a)}
+    )
+    assert away.status_code == 422
+    assert away.json()["code"] == "merge_special_page"
+    # Merging B into A keeps A the home.
+    into = await client.post(
+        f"/api/v1/pages/{a}/merge", headers=admin.headers, json={"page_id": str(b)}
+    )
+    assert into.status_code == 204, into.text
+    listed = await client.get("/api/v1/workspaces", headers=admin.headers)
+    row = next(w for w in listed.json() if w["id"] == workspace_id)
+    assert row["home_page_id"] == str(a)
+
+
+async def test_cleanup_answer_and_dismissals_are_bounded(
+    app: FastAPI, client: httpx.AsyncClient, admin: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#688: the clean-up answer is cut per kind, and a workspace keeps a bounded number
+    of dismissals."""
+    import trameo.links.service as links_service
+
+    monkeypatch.setattr(links_service, "MAX_CLEANUP_ITEMS", 1)
+    monkeypatch.setattr(links_service, "MAX_DISMISSALS", 1)
+    app.state.services.link_projector.delay = 0.05
+    shared = await client.post("/api/v1/workspaces", headers=admin.headers, json={"name": "Bnd"})
+    workspace_id, root_id = shared.json()["id"], shared.json()["root_doc_id"]
+    a, b, c = uuid4(), uuid4(), uuid4()
+    root: Doc[Any] = Doc()
+    add_items(
+        root,
+        [
+            NewItem(a, "page", "Seule A"),
+            NewItem(b, "page", "Seule B"),
+            NewItem(c, "page", "Seule C"),
+        ],
+        None,
+    )
+    await _write(app, root_id, root)
+    await _settle(app, workspace_id)
+    url = f"/api/v1/workspaces/{workspace_id}/cleanup"
+    found = (await client.get(url, headers=admin.headers)).json()
+    # Three orphans exist, but the answer is cut to the cap.
+    assert len(found["orphans"]) == 1
+
+    # The dismissal table is bounded: a second distinct key is not stored.
+    links = app.state.services.links
+    await links.dismiss(UUID(workspace_id), f"orphan:{a}", UUID(admin.user_id))
+    await links.dismiss(UUID(workspace_id), f"orphan:{b}", UUID(admin.user_id))
+    async with links._engine.connect() as conn:
+        count = (
+            await conn.execute(
+                text("SELECT count(*) FROM cleanup_dismissals WHERE workspace_id = :w"),
+                {"w": workspace_id},
+            )
+        ).scalar_one()
+    assert count == 1

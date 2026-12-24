@@ -33,6 +33,7 @@ from trameo.documents.tree import (
     META,
     PAGES,
     SCHEMA_VERSION,
+    SYNCED_KIND,
     TAG_COLORS,
     TAG_PREFIX,
     TAGS,
@@ -481,6 +482,9 @@ def move_page(root: Doc[Any], page_id: UUID, parent: UUID | None) -> bytes | Non
     if parent is not None:
         if parent not in nodes or nodes[parent].trashed_at_ms is not None:
             raise OperationError("The folder does not exist.")
+        # Only a real page or folder is a parent, not a template or synced content (#689).
+        if nodes[parent].template or nodes[parent].kind == SYNCED_KIND:
+            raise OperationError("A page can only go under a page or folder.")
         ancestor: UUID | None = parent
         while ancestor is not None:
             if ancestor == page_id:

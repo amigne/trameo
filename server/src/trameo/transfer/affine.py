@@ -981,6 +981,10 @@ class _NoLinks:
         del target
         return None
 
+    def page_by_id(self, page_id: str) -> PageTarget | None:
+        del page_id
+        return None
+
     def file(self, target: str) -> FileTarget | None:
         del target
         return None

@@ -55,7 +55,7 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/js
 ## What the API covers
 
 - Workspaces, and the tree of a workspace: pages, folders, databases, with their tags; the [templates](templates.md) of a workspace, and its [AI guidelines](ai-assistant.md#ai-guidelines).
-- Pages read as Markdown; pages created from Markdown, optionally from a template; Markdown added at the end of a page or in place of its content, or in the section under one of its headings. `[[Title]]` links to the pages of the workspace with that title.
+- Pages read as Markdown; pages created from Markdown, optionally from a template; Markdown added at the end of a page or in place of its content, or in the section under one of its headings. `[[Title]]` links to the pages of the workspace with that title, and `[label](/p/<id>)` to the page with that id.
 - Moving a page under a folder or page, or to the root; adding and removing its tags by name.
 - Property values of pages and database rows, by property name or id.
 - [Databases](databases.md): reading one, adding, changing and removing rows, exporting as CSV.
@@ -75,6 +75,8 @@ AI tools that support the Model Context Protocol (desktop assistants, coding age
 - with a **Read and write** token, it can also create pages, write in a page or in a section under a heading, set properties, move pages, set their tags and add database rows.
 
 The tool also reads the [AI guidelines](ai-assistant.md#ai-guidelines) of your workspaces, and the list of their templates, so that it files and formats pages as they expect.
+
+When it writes, the tool can link to another page of the workspace: `[[Title]]` for a page with that title, or `[label](/p/<id>)` for a page by its id. A link it cannot make — an unknown page, or one it may not read — is kept as written and listed among the result's warnings.
 
 A tool can also offer your pages, databases and [AI guidelines](ai-assistant.md#ai-guidelines) as resources to attach to a conversation, and two ready-made prompts:
 

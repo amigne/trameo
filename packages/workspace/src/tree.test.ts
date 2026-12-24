@@ -9,6 +9,7 @@ import {
   readTree,
   replaceText,
   restorePage,
+  setAiAccess,
   setPageWidth,
   titleText,
   trashPage,
@@ -208,6 +209,20 @@ describe("corbeille", () => {
     // … but A1, opened directly, can be restored alone.
     restorePage(doc, a1);
     expect(shape(doc)).toBe("A1");
+  });
+
+  it("keeps the AI access of a page restored to the root (#746)", () => {
+    const doc = new Y.Doc();
+    const a = createPage(doc, { title: "A" });
+    const a1 = createPage(doc, { title: "A1", parent: a });
+    setAiAccess(doc, a, "off");
+    expect(readTree(doc).aiAccess(a1)).toBe("off");
+    trashPage(doc, a1, 1000);
+    trashPage(doc, a, 2000);
+    // A1, restored on its own, comes back to the root but keeps the access it inherited.
+    restorePage(doc, a1);
+    expect(shape(doc)).toBe("A1");
+    expect(readTree(doc).aiAccess(a1)).toBe("off");
   });
 
   it("deletes a branch for good, or empties the trash", () => {

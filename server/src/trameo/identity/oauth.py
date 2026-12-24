@@ -12,6 +12,7 @@ import hashlib
 import ipaddress
 import re
 import secrets
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Final
@@ -34,8 +35,9 @@ CODE_LIFETIME: Final = timedelta(minutes=5)
 MAX_CLIENTS: Final = 1000
 MAX_REDIRECT_URIS: Final = 10
 MAX_REDIRECT_URI: Final = 2000
-# A client registered this long ago that holds no token is forgotten.
-UNUSED_CLIENT: Final = timedelta(days=7)
+# A client registered this long ago that holds no token is forgotten: a registration is
+# followed by consent within minutes, so an unused one is soon abandoned (#674).
+UNUSED_CLIENT: Final = timedelta(days=1)
 REFRESH_PREFIX: Final = "trr_"
 CODE_PREFIX: Final = "trc_"
 _VERIFIER = re.compile(r"[A-Za-z0-9\-._~]{43,128}")
@@ -158,10 +160,22 @@ def check_redirect_uri(uri: object) -> str:
     raise InvalidRedirectUri("Redirect addresses use https, or http on the loopback interface")
 
 
+def _still_registrable(uri: str) -> bool:
+    try:
+        check_redirect_uri(uri)
+        return True
+    except InvalidRedirectUri:
+        return False
+
+
 def redirect_matches(registered: tuple[str, ...], given: str) -> bool:
     """The address given is one registered; on the loopback interface any port (RFC 8252,
     7.3: a native application listens on the port it gets). The address given is checked
-    as at registration first: its host is then the one a browser opens (#695)."""
+    as at registration first: its host is then the one a browser opens (#695).
+
+    Registered addresses are checked again against the current rules, so an address
+    accepted under an older, looser check is no longer matched (#707)."""
+    registered = tuple(uri for uri in registered if _still_registrable(uri))
     if given in registered:
         return True
     try:
@@ -272,10 +286,32 @@ class OAuthService:
                 )
             )
             await conn.execute(delete(OAuthCode).where(OAuthCode.expires_at < now))
+            # Grants whose refresh token has expired are dead; forget them (#675). Kept after
+            # the sweep above, so a client still counts as used while its grant lingers.
+            await conn.execute(
+                delete(ApiToken).where(
+                    ApiToken.oauth_client_id.is_not(None),
+                    ApiToken.refresh_expires_at < now,
+                )
+            )
             await conn.execute(select(func.pg_advisory_xact_lock(0x0A07)))
             count = (await conn.execute(select(func.count()).select_from(OAuthClient))).scalar_one()
             if count >= MAX_CLIENTS:
-                raise TooManyClients("Too many applications are registered")
+                # Keep room for applications in use: forget the oldest registration that
+                # never got a token rather than refuse a new one (#674). Only when every
+                # registration is in use is a new one refused.
+                oldest_unused = (
+                    select(OAuthClient.id)
+                    .where(~exists().where(ApiToken.oauth_client_id == OAuthClient.id))
+                    .order_by(OAuthClient.created_at)
+                    .limit(1)
+                    .scalar_subquery()
+                )
+                freed = await conn.execute(
+                    delete(OAuthClient).where(OAuthClient.id == oldest_unused)
+                )
+                if not freed.rowcount:
+                    raise TooManyClients("Too many applications are registered")
             row = (
                 await conn.execute(
                     insert(OAuthClient)
@@ -334,6 +370,21 @@ class OAuthService:
             return None
         return [bytes(d) for d in found]
 
+    async def revoke_grants(self, client_ids: Sequence[UUID]) -> list[bytes]:
+        """Removes the grants of these applications, keeping the applications; returns the
+        digests of the tokens removed, to close what they opened (#687)."""
+        if not client_ids:
+            return []
+        async with self._engine.begin() as conn:
+            removed = (
+                await conn.execute(
+                    delete(ApiToken)
+                    .where(ApiToken.oauth_client_id.in_(client_ids))
+                    .returning(ApiToken.token_hash)
+                )
+            ).scalars()
+            return [bytes(d) for d in removed]
+
     # Authorization.
 
     async def issue_code(
@@ -368,8 +419,10 @@ class OAuthService:
 
     async def exchange(
         self, client: ClientInfo, code: str, *, redirect_uri: str, verifier: str
-    ) -> Grant:
-        """The token for an authorization code, used once."""
+    ) -> tuple[Grant, list[bytes]]:
+        """The token for an authorization code, used once; and the digests of the grants it
+        replaces, so their sessions close. A new consent of the same application for the
+        person replaces the previous grant (#675)."""
         now = datetime.now(UTC)
         async with self._engine.begin() as conn:
             row = (
@@ -387,6 +440,18 @@ class OAuthService:
             or not _pkce_ok(verifier, row.code_challenge)
         ):
             raise InvalidGrant("Invalid, expired or used authorization code")
+        async with self._engine.begin() as conn:
+            replaced = (
+                await conn.execute(
+                    delete(ApiToken)
+                    .where(
+                        ApiToken.user_id == row.user_id,
+                        ApiToken.oauth_client_id == client.id,
+                    )
+                    .returning(ApiToken.token_hash)
+                )
+            ).scalars()
+            digests = [bytes(d) for d in replaced]
         refresh = REFRESH_PREFIX + secrets.token_urlsafe(32)
         try:
             secret, token = await self._tokens.create(
@@ -399,7 +464,7 @@ class OAuthService:
             )
         except IdentityError as exc:
             raise InvalidGrant(str(exc)) from exc
-        return Grant(secret, refresh, token)
+        return Grant(secret, refresh, token), digests
 
     async def refresh(self, client: ClientInfo, refresh_token: str) -> tuple[Grant, bytes]:
         """A new token and refresh token for a refresh token, which is used up; and the

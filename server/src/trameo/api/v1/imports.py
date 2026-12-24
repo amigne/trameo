@@ -268,7 +268,12 @@ async def get_import(import_id: UUID, services: ServicesDep, user: CurrentUser) 
     if job is None:
         raise missing
     await require(services, user, job.workspace_id, "read", missing=missing)
-    return ImportOut.of(job)
+    out = ImportOut.of(job)
+    # The people to map hold names taken from the source; only the account that started the
+    # import sees those questions (#679).
+    if job.user_id != user.user.id and "people" in out.report:
+        out.report = {key: value for key, value in out.report.items() if key != "people"}
+    return out
 
 
 class PersonAnswer(BaseModel):

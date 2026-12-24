@@ -53,6 +53,20 @@ async def merge_pages(
             raise MergeError(
                 "Only pages of this workspace outside the trash merge", "merge_not_a_page"
             )
+    # The workspace home and the AI guidelines page are set by an owner (#99), so a merge —
+    # a write-level action — must not move those roles by sending such a page to the trash
+    # (#720). Merging another page into one of them is fine: the role stays where it is.
+    workspace = await services.workspaces.get(workspace_id)
+    guidelines = await services.ai.guidelines_pages([workspace_id])
+    special = {
+        workspace.home_page_id if workspace is not None else None,
+        guidelines.get(workspace_id),
+    }
+    if other_id in special:
+        raise MergeError(
+            "The workspace home or guidelines page cannot be merged into another",
+            "merge_special_page",
+        )
     root_id = root_doc_id(workspace_id)
     root = await _copy_of(services, root_id)
     entries = root.get(PAGES, type=Map)
@@ -106,12 +120,4 @@ async def merge_pages(
             if "eraseAt" in merged:
                 del merged["eraseAt"]
     await _apply(services, root_id, root, before, user)
-
-    # What pointed at it in the settings of the workspace.
-    workspace = await services.workspaces.get(workspace_id)
-    if workspace is not None and workspace.home_page_id == other_id:
-        await services.workspaces.set_home(workspace_id, kept_id)
-    guidelines = await services.ai.guidelines_pages([workspace_id])
-    if guidelines.get(workspace_id) == other_id:
-        await services.ai.set_guidelines_page(workspace_id, kept_id, user.user.id)
     await services.projector.flush()

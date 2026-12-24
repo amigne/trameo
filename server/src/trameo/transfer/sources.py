@@ -291,6 +291,10 @@ class _Resolver:
         best = self.tree.best_note(name, self.dir)
         return PageTarget(best.item.id, best.title) if best is not None else None
 
+    def page_by_id(self, page_id: str) -> PageTarget | None:
+        # An import knows no link to a page of this instance (#782).
+        return None
+
     def file(self, target: str) -> FileTarget | None:
         for path in self._candidates(target):
             entry = self.tree.archive.get(path)
@@ -626,6 +630,9 @@ class _JoplinResolver:
         match = _JOPLIN_ID.match(target.strip())
         item = self.notes.get(match.group(1)) if match else None
         return PageTarget(item.id, item.title) if item else None
+
+    def page_by_id(self, page_id: str) -> PageTarget | None:
+        return None
 
     def file(self, target: str) -> FileTarget | None:
         match = _JOPLIN_ID.match(target.strip())

@@ -450,7 +450,9 @@ async def new_hook(
 async def list_runs(
     automation_id: UUID, services: ServicesDep, user: CurrentUser, limit: int = 50
 ) -> list[RunOut]:
-    await _managed(services, user, automation_id, change=False)
+    # A run holds what the automation did (its log and outputs): only its own manager or an
+    # owner reads it, not a manager of only their own automations (#680).
+    await _managed(services, user, automation_id)
     runs = await services.automations.runs(automation_id, max(1, min(limit, 200)))
     return [RunOut.of(r) for r in runs]
 
@@ -459,7 +461,7 @@ async def list_runs(
 async def get_run(
     automation_id: UUID, run_id: UUID, services: ServicesDep, user: CurrentUser
 ) -> RunOut:
-    await _managed(services, user, automation_id, change=False)
+    await _managed(services, user, automation_id)
     try:
         run = await services.automations.get_run(run_id)
     except NotFound as exc:

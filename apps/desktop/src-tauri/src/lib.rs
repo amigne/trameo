@@ -77,9 +77,11 @@ fn asset<R: Runtime>(app: &AppHandle<R>, path: &str) -> Response<Vec<u8>> {
 /// go through a navigation instead, which opens them in the browser.
 fn init_script() -> String {
     let mut script = format!(
-        "window.__TRAMEO_NATIVE__ = {{ platform: {:?}, version: {:?} }};",
+        "window.__TRAMEO_NATIVE__ = {{ platform: {:?}, version: {:?}, build: {:?} }};",
         std::env::consts::OS,
-        env!("CARGO_PKG_VERSION")
+        env!("CARGO_PKG_VERSION"),
+        // The build date, recorded by build.rs for packaged builds; empty otherwise (#757).
+        option_env!("TRAMEO_BUILD_DATE").unwrap_or("")
     );
     if cfg!(mobile) {
         script.push_str(

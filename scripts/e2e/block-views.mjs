@@ -59,11 +59,13 @@ try {
   await tab.keyboard.type("/linked-database");
   await tab.waitForTimeout(300);
   await tab.keyboard.press("Enter");
+  // The search field is focused on insertion; a few letters then Enter picks it (#774).
   await tab.getByLabel("Search a database").fill(DATABASE);
   await tab
-    .getByRole("list", { name: "Databases of the workspace" })
-    .getByText(DATABASE, { exact: true })
-    .click();
+    .getByRole("listbox", { name: "Databases of the workspace" })
+    .getByRole("option", { name: DATABASE, exact: true })
+    .waitFor();
+  await tab.getByLabel("Search a database").press("Enter");
   const block = tab.locator(`[data-database-embed="${DATABASE}"]`);
   const blockTabs = () => block.getByRole("tablist", { name: "Views" }).getByRole("tab");
   await block.getByRole("button", { name: "Add a view" }).waitFor();

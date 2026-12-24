@@ -655,6 +655,10 @@ async def test_people_of_a_backup_mapped_by_hand(
         ("AFFiNE user-1", None),
         ("AFFiNE user-2", None),
     ]
+    # The people questions hold names from the source: only the starter sees them (#679).
+    status_id = f"/api/v1/imports/{job['id']}"
+    assert "people" not in (await client.get(status_id, headers=bob.headers)).json()["report"]
+    assert (await client.get(status_id, headers=alice.headers)).json()["report"]["people"]
     people = f"/api/v1/imports/{job['id']}/people"
     # Only the account that started it answers; with people and members of the import.
     assert (await client.post(people, headers=bob.headers, json={"people": []})).status_code == 404
@@ -704,3 +708,23 @@ async def test_people_of_a_backup_mapped_by_hand(
     await services.importer.expire(time.monotonic() + WAITING_SECONDS + 1)
     expired = (await client.get(f"/api/v1/imports/{third['id']}", headers=alice.headers)).json()
     assert (expired["status"], expired["error_code"]) == ("interrupted", "import_expired")
+
+
+async def test_too_many_waiting_imports_are_refused(
+    client: httpx.AsyncClient, admin: Account, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#678: past the bound on imports waiting for answers, a new one fails instead of
+    holding another archive in memory."""
+    from trameo.api import importer
+
+    monkeypatch.setattr(importer, "MAX_WAITING", 0)
+    shared = await client.post("/api/v1/workspaces", headers=admin.headers, json={"name": "Plein"})
+    alice = Account(
+        admin.token, admin.user_id, admin.email, shared.json()["id"], shared.json()["root_doc_id"]
+    )
+    data = rich_sample(tmp_path, ("user-1", "user-2")).read_bytes()
+    url = f"/api/v1/workspaces/{alice.workspace_id}/imports?source=affine&name=Plein.affine"
+    job = await _wait(
+        client, alice, (await client.post(url, headers=alice.headers, content=data)).json()["id"]
+    )
+    assert (job["status"], job["error_code"]) == ("failed", "import_too_many_waiting"), job
