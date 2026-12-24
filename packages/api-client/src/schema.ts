@@ -641,7 +641,8 @@ export interface paths {
         /**
          * Create
          * @description Creates a page, from a template if one is given, with Markdown content and property
-         *     values. `[[Title]]` links point to the pages of the workspace with that title.
+         *     values. `[[Title]]` links point to the pages of the workspace with that title, and
+         *     `[label](/p/<id>)` to the page with that id.
          */
         post: operations["createPage"];
         delete?: never;
@@ -5421,6 +5422,11 @@ export interface components {
             id: string;
             /** Title */
             title: string;
+            /**
+             * Warnings
+             * @description Links that could not be made, and other notices about the content.
+             */
+            warnings?: string[];
         };
         /** PageInfoOut */
         PageInfoOut: {
@@ -5500,6 +5506,11 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Warnings
+             * @description Links that could not be made, and other notices about the content.
+             */
+            warnings?: string[];
         };
         /** PasswordIn */
         PasswordIn: {
