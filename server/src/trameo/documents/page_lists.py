@@ -25,6 +25,9 @@ DEFAULT_LIMIT = 10
 MAX_LIMIT = 100
 # Pages read to find open tasks, the last changed first.
 MAX_TASK_PAGES = 300
+# List blocks of a page whose items are computed when it is read; the rest are left empty,
+# so a page packed with lists cannot make one read load the workspace many times over (#677).
+MAX_LISTS = 50
 
 LoadDoc = Callable[[str], Awaitable[Doc[Any]]]
 
@@ -264,14 +267,33 @@ async def expand_page_lists(
 ) -> Node:
     """Writes into each list block of a page its items as they are now (`items`), for the
     reads that do not compute it: exports, PDF, search, assistant. With `levels` (a model
-    reads it), only the pages whose AI access is one of them (#670)."""
+    reads it), only the pages whose AI access is one of them (#670). At most `MAX_LISTS`
+    blocks are computed, and each workspace document is loaded once (#677)."""
     if not has_page_list(content):
         return content
 
+    # A read of one page loads each of the workspace's documents at most once, so several
+    # task lists do not scan the workspace again and again (#677).
+    cache: dict[str, Doc[Any]] = {}
+
+    async def load_once(doc_id: str) -> Doc[Any]:
+        doc = cache.get(doc_id)
+        if doc is None:
+            doc = await load_doc(doc_id)
+            cache[doc_id] = doc
+        return doc
+
+    remaining = MAX_LISTS
+
     async def walk(node: Node) -> Node:
+        nonlocal remaining
         if node.get("type") == PAGE_LIST:
             attrs = dict(_list_attrs(node))
-            attrs["items"] = await _items(attrs, page_id, root, load_doc, levels)
+            if remaining > 0:
+                attrs["items"] = await _items(attrs, page_id, root, load_once, levels)
+            else:
+                attrs["items"] = []
+            remaining -= 1
             return {**node, "attrs": attrs}
         children = node.get("content")
         if not children:
