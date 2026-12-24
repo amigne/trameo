@@ -166,6 +166,20 @@ def test_check_tasks() -> None:
     assert changed == 2
 
 
+def test_a_page_cannot_be_moved_under_a_template() -> None:
+    page, template, folder = uuid4(), uuid4(), uuid4()
+    root = _root(
+        (page, {"title": "P"}),
+        (template, {"title": "T", "template": True}),
+        (folder, {"title": "F", "kind": "folder"}),
+    )
+    with pytest.raises(OperationError):
+        move_page(root, page, template)
+    # A real folder is still a valid parent.
+    move_page(root, page, folder)
+    assert next(n for n in read_tree(root) if n.id == page).parent_id == folder
+
+
 def test_tags_move_trash_and_values() -> None:
     a, b, folder = uuid4(), uuid4(), uuid4()
     root = _root(
