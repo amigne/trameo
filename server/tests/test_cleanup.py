@@ -2,11 +2,13 @@
 merging two pages."""
 
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
+import pytest
 from fastapi import FastAPI
 from pycrdt import Doc, Map, XmlFragment
+from sqlalchemy import text
 
 from tests.conftest import Account, MakeAccount
 from tests.test_page_links import _page_doc, _page_link, _paragraph, _settle, _text, _write
@@ -138,3 +140,47 @@ async def test_cleanup_lists_dismisses_and_merges(
     await _settle(app, workspace_id)
     after = (await client.get(url, headers=bob.headers)).json()
     assert after["duplicates"] == []
+
+
+async def test_cleanup_answer_and_dismissals_are_bounded(
+    app: FastAPI, client: httpx.AsyncClient, admin: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#688: the clean-up answer is cut per kind, and a workspace keeps a bounded number
+    of dismissals."""
+    import trameo.links.service as links_service
+
+    monkeypatch.setattr(links_service, "MAX_CLEANUP_ITEMS", 1)
+    monkeypatch.setattr(links_service, "MAX_DISMISSALS", 1)
+    app.state.services.link_projector.delay = 0.05
+    shared = await client.post("/api/v1/workspaces", headers=admin.headers, json={"name": "Bnd"})
+    workspace_id, root_id = shared.json()["id"], shared.json()["root_doc_id"]
+    a, b, c = uuid4(), uuid4(), uuid4()
+    root: Doc[Any] = Doc()
+    add_items(
+        root,
+        [
+            NewItem(a, "page", "Seule A"),
+            NewItem(b, "page", "Seule B"),
+            NewItem(c, "page", "Seule C"),
+        ],
+        None,
+    )
+    await _write(app, root_id, root)
+    await _settle(app, workspace_id)
+    url = f"/api/v1/workspaces/{workspace_id}/cleanup"
+    found = (await client.get(url, headers=admin.headers)).json()
+    # Three orphans exist, but the answer is cut to the cap.
+    assert len(found["orphans"]) == 1
+
+    # The dismissal table is bounded: a second distinct key is not stored.
+    links = app.state.services.links
+    await links.dismiss(UUID(workspace_id), f"orphan:{a}", UUID(admin.user_id))
+    await links.dismiss(UUID(workspace_id), f"orphan:{b}", UUID(admin.user_id))
+    async with links._engine.connect() as conn:
+        count = (
+            await conn.execute(
+                text("SELECT count(*) FROM cleanup_dismissals WHERE workspace_id = :w"),
+                {"w": workspace_id},
+            )
+        ).scalar_one()
+    assert count == 1
