@@ -1,3 +1,3 @@
 """Trameo: a local-first, self-hosted notes and knowledge application."""
 
-__version__ = "0.4.0"
+__version__ = "0.4.1"
