@@ -237,6 +237,8 @@ Le bloc est en lecture seule et toujours à jour : un changement de valeur, du n
 - **Vue d'une base de données** (`/linked-database`) affiche une base existante de l'espace : cherchez-la, puis choisissez-la.
 - **Graphique** (`/chart`) affiche une base existante en [graphique](#graphique) : choisissez la base, puis les réglages du graphique. Le bloc a ses propres filtres, comme toute vue du bloc (voir plus bas).
 
+Juste après l'insertion d'une **Vue d'une base de données** ou d'un **Graphique**, le curseur est dans le champ **Chercher une base** : tapez quelques lettres, parcourez les résultats avec les touches ↑ et ↓, puis appuyez sur <kbd>Entrée</kbd> pour choisir celui en surbrillance. <kbd>Échap</kbd> quitte le bloc sans choisir. Vous pouvez toujours choisir un résultat à la souris.
+
 La base s'affiche avec ses vues, ou celles du bloc (voir plus bas), et se modifie là comme sur sa propre page. Dans une page que vous pouvez seulement lire, vous pouvez quand même changer de vue, sans que ce choix soit enregistré.
 
 ![Une vue d'une base dans une page](images/linked-database.png)
