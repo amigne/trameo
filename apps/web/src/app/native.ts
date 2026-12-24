@@ -9,8 +9,9 @@ import { api } from "./api.ts";
 
 declare global {
   interface Window {
-    /** Set by the native application before the page loads. */
-    __TRAMEO_NATIVE__?: { platform: string; version?: string };
+    /** Set by the native application before the page loads. `build` is the ISO date the
+     * client was built, absent in a development build (#757). */
+    __TRAMEO_NATIVE__?: { platform: string; version?: string; build?: string };
   }
 }
 
