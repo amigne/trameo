@@ -655,6 +655,10 @@ async def test_people_of_a_backup_mapped_by_hand(
         ("AFFiNE user-1", None),
         ("AFFiNE user-2", None),
     ]
+    # The people questions hold names from the source: only the starter sees them (#679).
+    status_id = f"/api/v1/imports/{job['id']}"
+    assert "people" not in (await client.get(status_id, headers=bob.headers)).json()["report"]
+    assert (await client.get(status_id, headers=alice.headers)).json()["report"]["people"]
     people = f"/api/v1/imports/{job['id']}/people"
     # Only the account that started it answers; with people and members of the import.
     assert (await client.post(people, headers=bob.headers, json={"people": []})).status_code == 404
