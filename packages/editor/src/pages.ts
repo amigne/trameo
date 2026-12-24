@@ -52,6 +52,47 @@ export interface PageHeading {
   readonly anchor: string;
 }
 
+const PAGE_PATH = /^\/p\/([^/#?]+)/;
+const PAGE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function decode(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+}
+
+/**
+ * The page a link points at when its address belongs to this instance (`/p/<id>`, or a full
+ * address of the same origin, each with an optional `#anchor`); null for any other link, so
+ * that a link to another site stays a web link (#782). `base` is the address of the page the
+ * link is read from (same default as `safeLinkHref`).
+ */
+export function instancePageTarget(
+  href: string,
+  base: string = typeof window === "undefined" ? "" : window.location.href,
+): { id: string; anchor: string | null } | null {
+  const trimmed = href.trim();
+  // A link to a heading of the same page (`#anchor`) is not a link to another page.
+  if (!trimmed || !base || trimmed.startsWith("#")) return null;
+  let url: URL;
+  let home: URL;
+  try {
+    url = new URL(trimmed, base);
+    home = new URL(base);
+  } catch {
+    return null;
+  }
+  if (url.origin !== home.origin) return null;
+  const match = PAGE_PATH.exec(url.pathname);
+  if (!match) return null;
+  const id = decode(match[1] ?? "");
+  if (!PAGE_ID.test(id)) return null;
+  const anchor = url.hash.length > 1 ? decode(url.hash.slice(1)) : null;
+  return { id: id.toLowerCase(), anchor: anchor || null };
+}
+
 export interface PageHost {
   /**
    * Pages whose title or an alias matches, best first. A page found by an alias comes once

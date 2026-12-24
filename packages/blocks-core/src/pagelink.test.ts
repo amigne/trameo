@@ -6,9 +6,10 @@ import { Editor, Node } from "@tiptap/core";
 import Code from "@tiptap/extension-code";
 import CodeBlock from "@tiptap/extension-code-block";
 import Paragraph from "@tiptap/extension-paragraph";
+import { Fragment, Schema } from "@tiptap/pm/model";
 import { findSuggestionMatch } from "@tiptap/suggestion";
 import { afterEach, describe, expect, it } from "vitest";
-import { pageLinkAllowed, pageLinkTrigger } from "./pagelink.tsx";
+import { convertPastedLinks, pageLinkAllowed, pageLinkTrigger } from "./pagelink.tsx";
 
 const Doc = Node.create({ name: "doc", topNode: true, content: "block+" });
 const Text = Node.create({ name: "text", group: "inline" });
@@ -44,6 +45,62 @@ function trigger(editor: Editor) {
   if (!match || !pageLinkAllowed(editor.state, match.range)) return null;
   return match;
 }
+
+const pasteSchema = new Schema({
+  nodes: {
+    doc: { content: "block+" },
+    paragraph: { group: "block", content: "inline*" },
+    text: { group: "inline" },
+    pageLink: {
+      group: "inline",
+      inline: true,
+      atom: true,
+      attrs: {
+        pageId: { default: null },
+        anchor: { default: null },
+        label: { default: null },
+        alias: { default: null },
+        title: { default: null },
+      },
+    },
+  },
+  marks: { link: { attrs: { href: {} } } },
+});
+
+describe("paste of an instance address (#782)", () => {
+  const id = "11111111-1111-1111-1111-111111111111";
+  const host = { get: (pageId: string) => (pageId === id ? { title: "Cible" } : null) };
+  const linkTo = (href: string) => pasteSchema.marks.link.create({ href });
+
+  it("turns a lone pasted page address into a page link", () => {
+    const out = convertPastedLinks(Fragment.from(pasteSchema.text(`/p/${id}`)), pasteSchema, host);
+    expect(out.firstChild?.type.name).toBe("pageLink");
+    expect(out.firstChild?.attrs.pageId).toBe(id);
+    expect(out.firstChild?.attrs.title).toBe("Cible");
+  });
+
+  it("turns a linked page address into a page link but leaves another site's link", () => {
+    const here = pasteSchema.text("the target", [linkTo(`/p/${id}#intro`)]);
+    const away = pasteSchema.text("docs", [linkTo(`https://other.example/p/${id}`)]);
+    const out = convertPastedLinks(
+      Fragment.fromArray([here, pasteSchema.text(" "), away]),
+      pasteSchema,
+      host,
+    );
+    expect(out.child(0).type.name).toBe("pageLink");
+    expect(out.child(0).attrs.anchor).toBe("intro");
+    expect(out.child(2).type.name).toBe("text");
+  });
+
+  it("leaves an address sitting inside ordinary text alone", () => {
+    const out = convertPastedLinks(
+      Fragment.from(pasteSchema.text(`see /p/${id} later`)),
+      pasteSchema,
+      host,
+    );
+    expect(out.firstChild?.type.name).toBe("text");
+  });
+});
 
 describe("page link trigger", () => {
   it.each(["(see [[", "foo[[", '"[[', "'[[", "2[[", ",[[", "[[", "see [["])(

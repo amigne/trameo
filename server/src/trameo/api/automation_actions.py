@@ -50,6 +50,9 @@ class _NoLinks:
     def page(self, target: str) -> PageTarget | None:
         return None
 
+    def page_by_id(self, page_id: str) -> PageTarget | None:
+        return None
+
     def file(self, target: str) -> FileTarget | None:
         return None
 

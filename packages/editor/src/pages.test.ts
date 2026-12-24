@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MarkdownSerializer } from "./markdown.ts";
-import { anchorOf, headingsOf, linkText } from "./pages.ts";
+import { anchorOf, headingsOf, instancePageTarget, linkText } from "./pages.ts";
 
 describe("ancres", () => {
   it("follow GitHub's rule, accents included", () => {
@@ -86,6 +86,28 @@ describe("conversion of a page", () => {
     const options = { pageTitle: (id: string) => (id === "p1" ? "Titre" : null) };
     expect(serializer.document(doc, options)).toBe("Titre[^1]\n\n[^1]: a\n");
     expect(serializer.document(doc)).toBe("?[^1]\n\n[^1]: a\n");
+  });
+});
+
+describe("instancePageTarget (#782)", () => {
+  const base = "https://notes.example/p/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+  const id = "11111111-1111-1111-1111-111111111111";
+
+  it("recognizes relative and same-origin page addresses, with the anchor", () => {
+    expect(instancePageTarget(`/p/${id}`, base)).toEqual({ id, anchor: null });
+    expect(instancePageTarget(`https://notes.example/p/${id}#intro`, base)).toEqual({
+      id,
+      anchor: "intro",
+    });
+    expect(instancePageTarget(`/p/${id.toUpperCase()}`, base)).toEqual({ id, anchor: null });
+  });
+
+  it("leaves another site, other paths and same-page anchors alone", () => {
+    expect(instancePageTarget(`https://other.example/p/${id}`, base)).toBeNull();
+    expect(instancePageTarget("https://notes.example/help", base)).toBeNull();
+    expect(instancePageTarget("/p/not-a-uuid", base)).toBeNull();
+    expect(instancePageTarget("#heading", base)).toBeNull();
+    expect(instancePageTarget("mailto:a@b.c", base)).toBeNull();
   });
 });
 

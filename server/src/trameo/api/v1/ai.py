@@ -1716,16 +1716,24 @@ async def _write_context(services: Services, page: Page) -> list[Page]:
 
 
 class _TitleResolver:
-    """`[[Title]]` links of the answer, to the pages of the workspace with that title."""
+    """`[[Title]]` links of the answer, to the pages of the workspace with that title, and
+    `/p/<id>` links to a page by id (#782)."""
 
     def __init__(self, pages: list[Page]) -> None:
         self._by_title: dict[str, Page] = {}
+        self._by_id: dict[str, Page] = {}
         for page in pages:
             if not page.in_trash and page.title.strip():
                 self._by_title.setdefault(page.title.strip().casefold(), page)
+            if not page.in_trash:
+                self._by_id[str(page.id)] = page
 
     def page(self, target: str) -> PageTarget | None:
         found = self._by_title.get(target.strip().casefold())
+        return PageTarget(found.id, found.title.strip()) if found else None
+
+    def page_by_id(self, page_id: str) -> PageTarget | None:
+        found = self._by_id.get(page_id)
         return PageTarget(found.id, found.title.strip()) if found else None
 
     def file(self, target: str) -> None:
