@@ -176,7 +176,9 @@ When a whole page or the sidebar cannot be shown, its notice gives the error and
 
 ## About Trameo
 
-To see which version of Trameo you are using, click your name at the bottom of the sidebar, then **About Trameo**. The window shows the **Version** and, depending on how the server was installed, the **Build date** or the **Commit** it was built from. Give them when you report a problem.
+To see which version of Trameo you are using, click your name at the bottom of the sidebar, then **About Trameo**. The window shows the **Version** and, depending on how the server was installed, the **Build date** or the **Commit** it was built from.
+
+In the Windows and Android apps, the window has two parts: **Application**, the version and build date of the app on your device, and **Server**, the version of the server it is connected to. Give both when you report a problem, since they may differ.
 
 ## Signing out
 
