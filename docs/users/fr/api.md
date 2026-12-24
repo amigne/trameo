@@ -55,7 +55,7 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/js
 ## Ce que couvre l'API
 
 - Les espaces, et l'arborescence d'un espace : pages, dossiers, bases de données, avec leurs tags ; les [modèles](templates.md) d'un espace, et ses [consignes pour l'IA](ai-assistant.md#consignes-pour-lia).
-- Les pages lues en Markdown ; les pages créées à partir de Markdown, éventuellement d'un modèle ; du Markdown ajouté à la fin d'une page ou à la place de son contenu, ou dans la section sous l'un de ses titres. Les liens `[[Titre]]` mènent aux pages de l'espace portant ce titre.
+- Les pages lues en Markdown ; les pages créées à partir de Markdown, éventuellement d'un modèle ; du Markdown ajouté à la fin d'une page ou à la place de son contenu, ou dans la section sous l'un de ses titres. Les liens `[[Titre]]` mènent aux pages de l'espace portant ce titre, et `[libellé](/p/<id>)` à la page portant cet identifiant.
 - Le déplacement d'une page sous un dossier ou une page, ou à la racine ; l'ajout et le retrait de ses tags par leur nom.
 - Les valeurs de propriétés des pages et des lignes de bases de données, par nom ou identifiant de propriété.
 - Les [bases de données](databases.md) : en lire une, ajouter, modifier et retirer des lignes, exporter en CSV.
@@ -75,6 +75,8 @@ Les outils d'IA compatibles avec le Model Context Protocol (assistants de bureau
 - avec un jeton **Lecture et écriture**, il peut aussi créer des pages, écrire dans une page ou dans une section sous un titre, définir des propriétés, déplacer des pages, définir leurs tags et ajouter des lignes de bases de données.
 
 L'outil lit aussi les [consignes pour l'IA](ai-assistant.md#consignes-pour-lia) de vos espaces, et la liste de leurs modèles, pour ranger et mettre en forme les pages comme ils l'attendent.
+
+Quand il écrit, l'outil peut lier une autre page de l'espace : `[[Titre]]` pour une page portant ce titre, ou `[libellé](/p/<id>)` pour une page par son identifiant. Un lien qu'il ne peut pas établir — une page inconnue, ou qu'il n'a pas le droit de lire — est conservé tel quel et signalé parmi les avertissements du résultat.
 
 Un outil peut aussi proposer vos pages, vos bases de données et vos [consignes pour l'IA](ai-assistant.md#consignes-pour-lia) comme ressources à joindre à une conversation, ainsi que deux prompts prêts à l'emploi :
 

@@ -59,6 +59,7 @@ FR: dict[str, str] = {
     "Last proven backup: {name}.": "Dernière sauvegarde prouvée : {name}.",
     "link": "lien",
     "Link not found: {target}": "Lien introuvable : {target}",
+    "Link to a page that is unknown or that you may not read: {target}": "Lien vers une page inconnue ou que vous n'avez pas le droit de lire : {target}",
     "Link to an AFFiNE document not imported ({id}): text kept": "Lien vers un document AFFiNE non importé ({id}) : texte conservé",
     "Meeting notes": "Notes de réunion",
     "Missing file, ignored: {name}": "Fichier manquant, ignoré : {name}",

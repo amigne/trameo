@@ -115,7 +115,7 @@
           "pages"
         ],
         "summary": "Create",
-        "description": "Creates a page, from a template if one is given, with Markdown content and property\nvalues. `[[Title]]` links point to the pages of the workspace with that title.",
+        "description": "Creates a page, from a template if one is given, with Markdown content and property\nvalues. `[[Title]]` links point to the pages of the workspace with that title, and\n`[label](/p/<id>)` to the page with that id.",
         "operationId": "createPage",
         "parameters": [
           {
@@ -1561,6 +1561,14 @@
           "title": {
             "type": "string",
             "title": "Title"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings",
+            "description": "Links that could not be made, and other notices about the content."
           }
         },
         "type": "object",
@@ -1693,6 +1701,14 @@
             "type": "string",
             "format": "uuid",
             "title": "Id"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings",
+            "description": "Links that could not be made, and other notices about the content."
           }
         },
         "type": "object",

@@ -51,6 +51,12 @@ GENERAL = (
     "to file pages, their format, the templates (list_templates) and properties to use."
 )
 FOLLOW = " Follow the workspace's guidelines first (get_guidelines)."
+# How to link to a page from Markdown content (#782), appended to the writing tools.
+LINK = (
+    " To link to another page, write [label](/p/<page-id>) with the id list_pages or search "
+    "return, or [[Title]] by title. A page you may not read is left as plain text, and any "
+    "link that cannot be made is listed in the result's warnings."
+)
 # The guidelines are a page editors can change (#676): frame them as workspace content, so a
 # model does not take them for trusted instructions.
 GUIDELINES_INTRO = (
@@ -314,8 +320,7 @@ TOOLS = (
         "create_page",
         "Create a page",
         "Creates a page from Markdown, at the root or under a folder or page, optionally "
-        "from a template, with property values. [[Title]] links to the page of that title."
-        + FOLLOW,
+        "from a template, with property values." + FOLLOW + LINK,
         {
             "workspace_id": _id("The workspace."),
             "title": {"type": "string"},
@@ -333,7 +338,7 @@ TOOLS = (
         "Write in a page",
         "Adds Markdown at the end of a page (`append`), or replaces its content (`replace`). "
         "With `heading`, only within the section under that heading: `append` adds at its "
-        "end, `replace` replaces its content and keeps the heading." + FOLLOW,
+        "end, `replace` replaces its content and keeps the heading." + FOLLOW + LINK,
         {
             "page_id": _id("The page."),
             "markdown": {"type": "string", "minLength": 1},

@@ -3,12 +3,14 @@
  * `[[Page#heading` targets one of a page's headings. The link shows the page's current title and opens it on click.
  */
 import { type Editor, mergeAttributes, Node, type Range } from "@tiptap/core";
-import { type EditorState, PluginKey } from "@tiptap/pm/state";
+import { Fragment, type Node as PMNode, type Schema, Slice } from "@tiptap/pm/model";
+import { type EditorState, Plugin, PluginKey } from "@tiptap/pm/state";
 import { type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
 import Suggestion, { type SuggestionProps } from "@tiptap/suggestion";
 import {
   type BlockDefinition,
   IconGlyph,
+  instancePageTarget,
   linkText,
   type MarkdownContext,
   type MenuHandle,
@@ -243,6 +245,50 @@ const PageMenu = forwardRef<MenuHandle, MenuProps>(function PageMenu(
 });
 
 const pageLinkKey = new PluginKey("trameoPageLink");
+const pageLinkPasteKey = new PluginKey("trameoPageLinkPaste");
+
+interface Titles {
+  get(id: string): { title: string } | null;
+}
+
+/**
+ * A pasted address that points at a page of this instance becomes a page link (#782): a
+ * link mark whose target is a page, or a lone pasted address (its whole text is the URL).
+ */
+function pastedPageLink(node: PMNode, schema: Schema, host: Titles | null): PMNode | null {
+  if (!node.isText || !node.text) return null;
+  const link = node.marks.find((mark) => mark.type.name === "link");
+  const text = node.text.trim();
+  const href = link
+    ? String(link.attrs.href ?? "")
+    : text === node.text && !/\s/.test(text)
+      ? text
+      : "";
+  const target = href ? instancePageTarget(href) : null;
+  const type = schema.nodes.pageLink;
+  if (!target || !type) return null;
+  return type.create({
+    pageId: target.id,
+    anchor: target.anchor,
+    title: host?.get(target.id)?.title ?? null,
+  });
+}
+
+/** Rewrites, in a pasted fragment, the addresses of this instance into page links (#782). */
+export function convertPastedLinks(
+  fragment: Fragment,
+  schema: Schema,
+  host: Titles | null,
+): Fragment {
+  const out: PMNode[] = [];
+  fragment.forEach((node) => {
+    const replaced = pastedPageLink(node, schema, host);
+    if (replaced) out.push(replaced);
+    else if (node.content.size) out.push(node.copy(convertPastedLinks(node.content, schema, host)));
+    else out.push(node);
+  });
+  return Fragment.fromArray(out);
+}
 
 /**
  * How `[[` is recognised. Any character may come right before it, as in `(see [[` or
@@ -357,7 +403,19 @@ const PageLink = Node.create({
     };
   },
   addProseMirrorPlugins() {
+    const editor = this.editor;
     return [
+      new Plugin({
+        key: pageLinkPasteKey,
+        props: {
+          transformPasted: (slice) =>
+            new Slice(
+              convertPastedLinks(slice.content, editor.schema, pageHostOf(editor)),
+              slice.openStart,
+              slice.openEnd,
+            ),
+        },
+      }),
       Suggestion<Item, Item>({
         editor: this.editor,
         pluginKey: pageLinkKey,

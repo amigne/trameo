@@ -180,6 +180,62 @@ async def test_write_with_a_read_write_token(client: httpx.AsyncClient, alice: A
     assert "More." in markdown.text
 
 
+async def test_links_to_a_page_by_id_round_trip(client: httpx.AsyncClient, alice: Account) -> None:
+    """A model links to a page with [x](/p/<id>); reading the page back keeps the link, and a
+    link that cannot be made is reported in the result's warnings, not dropped (#782)."""
+    mcp = Mcp(client, await _token(client, alice, "write"))
+    target = await client.post(
+        f"/api/v1/workspaces/{alice.workspace_id}/pages",
+        headers=alice.headers,
+        json={"title": "Target", "markdown": "Hello."},
+    )
+    target_id = target.json()["id"]
+    unknown = "00000000-0000-0000-0000-0000000000ff"
+    text, failed = await mcp.call(
+        "create_page",
+        workspace_id=alice.workspace_id,
+        title="Linker",
+        markdown=f"See [the target](/p/{target_id}) and [gone](/p/{unknown}).",
+    )
+    assert not failed, text
+    created = json.loads(text)
+    assert any(unknown in warning for warning in created["warnings"])
+    markdown = await client.get(f"/api/v1/pages/{created['id']}/markdown", headers=alice.headers)
+    # The resolved link comes back as a page link to the same id (round-trip).
+    assert f"[the target](/p/{target_id})" in markdown.text
+    # The unresolved one is kept, not dropped.
+    assert f"/p/{unknown}" in markdown.text
+
+
+async def test_a_model_does_not_link_to_a_page_it_may_not_read(
+    client: httpx.AsyncClient, alice: Account
+) -> None:
+    """#715/#782: a page the model may not read is not turned into a page link and its title
+    is not revealed; the link is reported and kept as a web link."""
+    from tests.test_ai_access import _restrict
+
+    mcp = Mcp(client, await _token(client, alice, "write"))
+    target = await client.post(
+        f"/api/v1/workspaces/{alice.workspace_id}/pages",
+        headers=alice.headers,
+        json={"title": "Secret", "markdown": "x"},
+    )
+    target_id = target.json()["id"]
+    await _restrict(client, alice.workspace_id, UUID(target_id), "local")
+    text, failed = await mcp.call(
+        "create_page",
+        workspace_id=alice.workspace_id,
+        title="Linker",
+        markdown=f"[look](/p/{target_id})",
+    )
+    assert not failed, text
+    created = json.loads(text)
+    assert created["warnings"]
+    markdown = await client.get(f"/api/v1/pages/{created['id']}/markdown", headers=alice.headers)
+    assert "Secret" not in markdown.text
+    assert f"/p/{target_id}" in markdown.text
+
+
 @pytest.mark.parametrize(
     ("name", "arguments", "error"),
     [

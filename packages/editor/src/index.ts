@@ -153,6 +153,7 @@ export { PageEditor, type PageEditorProps } from "./PageEditor.tsx";
 export {
   anchorOf,
   headingsOf,
+  instancePageTarget,
   linkText,
   type PageHeading,
   type PageHost,
