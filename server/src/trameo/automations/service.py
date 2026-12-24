@@ -839,6 +839,10 @@ class AutomationService:
                     device_error = replayed.error
 
         def run_row(state: str, reason: str | None) -> Any:
+            # A run not taken (stopped, refused) is never continued and shows no log, so it
+            # keeps neither the definition it would have run nor the device's log (#743,
+            # #751): only enough to say a run came and was turned away.
+            taken = state in ("queued", "failed", "succeeded")
             return (
                 insert(AutomationRun)
                 .values(
@@ -853,7 +857,7 @@ class AutomationService:
                     parent_run_id=None,
                     state=state,
                     reason=reason,
-                    definition=automation.steps,
+                    definition=automation.steps if taken else [],
                     cursor=cursor if state == "queued" else [],
                     variables={
                         "trigger": dict(trigger_data),
@@ -863,8 +867,7 @@ class AutomationService:
                         # Stopped inside an error handler: its error.
                         **({"error": device_error} if device_error is not None else {}),
                     },
-                    # A run not taken (stopped, refused) keeps no log of the device (#743).
-                    log=log if state in ("queued", "failed", "succeeded") else [],
+                    log=log if taken else [],
                     error=error if state in ("failed", "succeeded") else None,
                     due_at=now if state == "queued" else None,
                     finished_at=None if state == "queued" else now,
