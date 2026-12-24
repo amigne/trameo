@@ -104,7 +104,16 @@ async def dismiss(
 ) -> Response:
     """An item is not clutter: it is no longer listed, for every member."""
     await require(services, user, workspace_id, "write")
-    if not body.key.startswith(("duplicate:", "dead:", "orphan:")):
+    await services.projector.flush()
+    found = await services.links.cleanup(workspace_id)
+    # Only an item the workspace's clean-up actually lists may be dismissed, so a key for
+    # another workspace or for nothing cannot be stored (#742).
+    listed = (
+        {duplicate_key([p.page_id for p in group]) for group in found.duplicates}
+        | {dead_link_key(d.source_id, d.target_id) for d in found.dead_links}
+        | {orphan_key(p.page_id) for p in found.orphans}
+    )
+    if body.key not in listed:
         raise ApiError(status.HTTP_422_UNPROCESSABLE_CONTENT, "cleanup_invalid_key", "Unknown item")
     await services.links.dismiss(workspace_id, body.key, user.user.id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

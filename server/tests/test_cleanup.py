@@ -89,6 +89,10 @@ async def test_cleanup_lists_dismisses_and_merges(
     assert (
         await client.post(f"{url}/dismiss", headers=bob.headers, json={"key": "x"})
     ).status_code == 422
+    # A well-formed key for an item the workspace does not list is refused too (#742).
+    assert (
+        await client.post(f"{url}/dismiss", headers=bob.headers, json={"key": f"orphan:{uuid4()}"})
+    ).status_code == 422
     assert (await client.delete(f"{url}/dismiss", headers=bob.headers)).status_code == 204
     assert len((await client.get(url, headers=bob.headers)).json()["orphans"]) == len(
         found["orphans"]
