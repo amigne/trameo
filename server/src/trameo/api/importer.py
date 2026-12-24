@@ -123,7 +123,10 @@ class _NotionTask:
 
 
 # An import waiting for the people of the source to be mapped (#26) is dropped after this.
-WAITING_SECONDS = 24 * 3600
+# A paused import holds its whole plan and the archive it reads files from in memory, so
+# the wait is short and only a few may wait at once (#678).
+WAITING_SECONDS = 2 * 3600
+MAX_WAITING = 20
 # How often waiting imports are checked for expiry.
 SWEEP_SECONDS = 300
 
@@ -323,6 +326,11 @@ class Importer:
         else:
             questions = people_questions(plan, members, job.user_id)
             if questions:
+                if len(self._paused) >= MAX_WAITING:
+                    raise ArchiveError(
+                        "Too many imports are waiting for answers right now; try again later.",
+                        code="import_too_many_waiting",
+                    )
                 self._paused[job.id] = _Paused(task, plan, root_title, questions, time.monotonic())
                 await services.imports.update(
                     job.id,

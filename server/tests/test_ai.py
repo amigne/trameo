@@ -224,6 +224,18 @@ async def test_allowed_network_reaches_the_local_network() -> None:
             await client.get("http://127.0.0.1:9/")
 
 
+async def test_a_local_policy_reaches_only_the_local_network() -> None:
+    """A request for a local model (#682) reaches a local address, checked at connection, and
+    refuses a public one — even if the host resolved to a local address when it was checked."""
+    async with client_for(AddressPolicy.local()) as client:
+        assert isinstance(client._transport, GuardedTransport)
+        with pytest.raises(BlockedAddress):
+            await client.get("http://8.8.8.8:9/")
+        # A local address is reached: nothing listens on port 9.
+        with pytest.raises(httpx.ConnectError):
+            await client.get("http://127.0.0.1:9/")
+
+
 # --- Providers ----------------------------------------------------------------------------
 
 
@@ -703,6 +715,8 @@ class FakeProvider:
     # Models that generate images, listed after the chat models.
     image_models: list[str] = field(default_factory=list)
     images: list[dict[str, Any]] = field(default_factory=list)
+    # The usage each chat reports; the default is 40 input and 4 output tokens.
+    usage: dict[str, Any] | None = None
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith("/models"):
@@ -717,9 +731,8 @@ class FakeProvider:
         if self.fail_chat is not None:
             return httpx.Response(self.fail_chat)
         events = [(None, {"choices": [{"delta": {"content": part}}]}) for part in self.answer]
-        events.append(
-            (None, {"choices": [], "usage": {"prompt_tokens": 40, "completion_tokens": 4}})
-        )
+        counts = self.usage or {"prompt_tokens": 40, "completion_tokens": 4}
+        events.append((None, {"choices": [], "usage": counts}))
         events.append((None, "[DONE]"))
         return httpx.Response(200, content=_sse(*events))
 
@@ -1021,6 +1034,42 @@ async def test_provider_error_is_kept_in_the_history(
     conversation = events[0][1]["conversation_id"]
     detail = await client.get(f"/api/v1/ai/conversations/{conversation}", headers=alice.headers)
     assert detail.json()["messages"][-1]["error"] == "rate_limited"
+
+
+@pytest.mark.db
+async def test_deleting_a_conversation_follows_the_token_workspaces(
+    client: httpx.AsyncClient, fake: FakeProvider, alice: Account
+) -> None:
+    """A token limited to some workspaces cannot delete a conversation of another (#721)."""
+    await _add(client, alice)
+    events = await _chat(client, alice, workspace_id=alice.workspace_id, message="Bonjour")
+    conversation = events[0][1]["conversation_id"]
+
+    other = await client.post("/api/v1/workspaces", headers=alice.headers, json={"name": "Autre"})
+    assert other.status_code == 201, other.text
+
+    async def token(workspace_ids: list[str]) -> dict[str, str]:
+        created = await client.post(
+            "/api/v1/me/tokens",
+            headers=alice.headers,
+            json={"name": "Script", "access": "write", "workspace_ids": workspace_ids},
+        )
+        assert created.status_code == 201, created.text
+        return {"Authorization": f"Bearer {created.json()['token']}"}
+
+    # Limited to the other workspace: the conversation is out of reach and still there.
+    elsewhere = await token([other.json()["id"]])
+    refused = await client.delete(f"/api/v1/ai/conversations/{conversation}", headers=elsewhere)
+    assert refused.status_code == 404, refused.text
+    assert (
+        await client.get(f"/api/v1/ai/conversations/{conversation}", headers=alice.headers)
+    ).status_code == 200
+
+    # Covering the conversation's workspace, it deletes it.
+    here = await token([alice.workspace_id])
+    assert (
+        await client.delete(f"/api/v1/ai/conversations/{conversation}", headers=here)
+    ).status_code == 204
 
 
 @pytest.mark.db
@@ -1576,6 +1625,33 @@ async def test_edit_a_passage(
     assert forbidden.status_code == 403
     usage = (await client.get("/api/v1/ai/usage", headers=alice.headers)).json()
     assert sum(line["requests"] for line in usage) == 2
+
+
+@pytest.mark.db
+async def test_a_stopped_image_request_is_counted(
+    client: httpx.AsyncClient,
+    fake: FakeProvider,
+    alice: Account,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A request sent to the provider but stopped before the answer counts an estimated
+    image, as a stopped chat counts estimated tokens (#681)."""
+    fake.image_models = ["gpt-image-1"]
+    await _add(client, alice, label="Images")
+    workspace, (projet, _, _) = await _team(client, alice)
+
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+
+    async def stopped(*_args: Any, **_kwargs: Any) -> Any:
+        raise RuntimeError("stopped")
+
+    monkeypatch.setattr(services.ai, "generate", stopped)
+    body = {"workspace_id": workspace, "page_id": str(projet), "prompt": "Un tram"}
+    with pytest.raises(RuntimeError):
+        await client.post("/api/v1/ai/image", headers=alice.headers, json=body)
+
+    usage = (await client.get("/api/v1/ai/usage", headers=alice.headers)).json()
+    assert [line["images"] for line in usage] == [1]
 
 
 async def _image(client: httpx.AsyncClient, account: Account, **body: Any) -> list[tuple[str, Any]]:
@@ -2192,3 +2268,5 @@ async def test_chat_follows_the_workspace_guidelines(
     system = fake.chats[-1]["body"]["messages"][0]["content"]
     assert "<guidelines>" in system
     assert "Les comptes rendus vont sous **Réunions**." in system
+    # Framed as workspace content an editor may change, not as trusted instructions (#676).
+    assert "content from the workspace" in system

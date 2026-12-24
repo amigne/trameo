@@ -2,7 +2,7 @@
 
 Une automatisation travaille pour vous quand quelque chose se passe dans un espace : une page est créée dans un dossier, une propriété change, ou vous la démarrez vous-même. Elle exécute alors des étapes l'une après l'autre : créer une page à partir d'un modèle, insérer du contenu, définir des propriétés, cocher des tâches, ajouter des tags, déplacer une page, envoyer une notification.
 
-Les propriétaires d'un espace voient et modifient toutes ses automatisations. Un propriétaire peut aussi permettre à un éditeur de **Gérer les automatisations** ([Espaces et partage](workspaces-and-sharing.md#membres-et-rôles)) : cet éditeur crée des automatisations, et exécute, modifie, met en pause et supprime celles dont il est l'auteur. Il voit les autres et leur journal, mais pas leurs réglages, et ne peut pas les modifier.
+Les propriétaires d'un espace voient et modifient toutes ses automatisations. Un propriétaire peut aussi permettre à un éditeur de **Gérer les automatisations** ([Espaces et partage](workspaces-and-sharing.md#membres-et-rôles)) : cet éditeur crée des automatisations, et exécute, modifie, met en pause et supprime celles dont il est l'auteur. Il voit les autres, mais pas leurs réglages ni leur journal, et ne peut pas les modifier.
 
 ![Permettre à un éditeur de gérer les automatisations](images/automation-managers.png)
 
@@ -70,7 +70,7 @@ L'action **Exécuter un agent IA** confie une tâche à l'IA et écrit sa répon
 
 ![Une étape qui exécute un agent IA](images/automation-ai-agent.png)
 
-La réponse est écrite telle quelle, sans relecture ; l'historique de la page la montre comme écrite par l'automatisation. L'agent utilise les clés d'IA et le quota de la personne pour qui l'automatisation agit, et ne lit que ce que cette personne peut lire. Quand une automatisation écrite par un membre qui gère des automatisations agit pour quelqu'un d'autre, l'agent utilise plutôt les clés et le quota de son auteur, et ne lit que ce que les deux peuvent lire. Les étapes suivantes reçoivent la page (`page_id`) et la réponse (`text`) ; le journal des exécutions montre les jetons utilisés. Un fournisseur occupé ou injoignable est réessayé quelques fois.
+La réponse est écrite telle quelle, sans relecture ; l'historique de la page la montre comme écrite par l'automatisation. L'agent utilise les clés d'IA et le quota de l'auteur de l'automatisation, et ne lit que ce que l'auteur peut lire. Quand elle agit pour quelqu'un d'autre — par exemple une personne qui clique sur son bouton — il ne lit que ce que l'auteur et cette personne peuvent lire tous les deux. Les étapes suivantes reçoivent la page (`page_id`) et la réponse (`text`) ; le journal des exécutions montre les jetons utilisés. Un fournisseur occupé ou injoignable est réessayé quelques fois.
 
 ### Planifications et dates
 
@@ -163,11 +163,11 @@ Une automatisation ne modifie que des pages de son propre espace.
 ## Limites
 
 - Une automatisation ne se redémarre pas elle-même par ses propres modifications, et des automatisations qui se démarrent les unes les autres s'arrêtent au bout de quelques niveaux.
-- Une automatisation exécutée trop souvent est refusée, puis suspendue.
+- Une automatisation exécutée trop souvent est refusée, puis suspendue. Les clics d'un bouton sont comptés pour chaque personne séparément : une personne qui clique beaucoup n'est pas refusée pour les autres et ne la suspend pas.
 - Une exécution trop longue est arrêtée.
 - Les exécutions sont conservées 90 jours.
 - Un agent IA a besoin que l'IA soit configurée sur le serveur, avec une clé que la personne pour qui l'automatisation agit peut utiliser ; il ne s'exécute pas sur un appareil sans réseau.
 - Une date atteinte il y a plus de deux jours ne démarre pas d'automatisation.
-- Sur un appareil sans réseau, les étapes qui modifient le contenu d'une page (**Insérer du contenu**, **Cocher des tâches**), les valeurs d'une ligne de base de données, ou qui ont besoin d'une page que l'appareil ne connaît pas encore, attendent le serveur.
+- Sur un appareil sans réseau, les étapes qui modifient une page existante attendent le serveur : son contenu (**Insérer du contenu**, **Cocher des tâches**), ses propriétés ou les valeurs d'une ligne de base de données (**Définir des propriétés**), ses tags (**Ajouter ou retirer des tags**) et son emplacement (**Déplacer une page**). De même pour les étapes qui ont besoin d'une page que l'appareil ne connaît pas encore. Créer une page s'exécute sur l'appareil.
 - Une automatisation modifiée depuis que l'appareil l'a vue ne se poursuit pas sur le serveur : l'exécution s'arrête au retour du réseau.
 - Une exécution dont les étapes faites sur l'appareil ne correspondent pas à l'automatisation ne se poursuit pas sur le serveur, pas plus qu'une exécution qui donne comme page créée une page créée par quelqu'un d'autre, ni une exécution commencée avant la dernière modification de l'automatisation. Les valeurs produites sur l'appareil ne servent jamais dans l'adresse ni dans les en-têtes de **Appeler un webhook**.

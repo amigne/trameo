@@ -54,6 +54,10 @@ PERIODS: Final[tuple[Period, ...]] = get_args(Period)
 SETTINGS_ROW = 1
 MAX_LABEL = 100
 TITLE_LENGTH = 80
+# Sensible ceilings for the figures a request may record (#690): far above any real
+# request, so a provider cannot distort usage or cost with absurd counts.
+MAX_RECORDED_TOKENS = 100_000_000
+MAX_RECORDED_IMAGES = 10_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -205,6 +209,7 @@ class ConversationInfo:
     title: str
     created_at: datetime
     updated_at: datetime
+    local_only: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -755,9 +760,12 @@ class AiService:
         messages: list[Message],
         settings: AiSettings,
         tools: Sequence[ToolSpec] = (),
+        local: bool = False,
     ) -> AsyncIterator[StreamEvent]:
         secret = await self.key_secret(key.id)
-        policy = self.policy(key.level, key.base_url, settings)
+        # A request that carries content limited to local models reaches only a local address,
+        # checked when the connection is made (#682), whatever the key's level.
+        policy = AddressPolicy.local() if local else self.policy(key.level, key.base_url, settings)
         async with client_for(policy, self.transport) as client:
             async for event in stream_chat(
                 self.endpoint(key, secret, client), model, system, messages, tools
@@ -804,7 +812,12 @@ class AiService:
             return await embed(self.endpoint(key, secret, client), model, texts, purpose)
 
     async def start_conversation(
-        self, user_id: UUID, workspace_id: UUID, page_id: UUID | None, question: str
+        self,
+        user_id: UUID,
+        workspace_id: UUID,
+        page_id: UUID | None,
+        question: str,
+        local_only: bool = False,
     ) -> ConversationInfo:
         title = " ".join(question.split())
         if len(title) > TITLE_LENGTH:
@@ -815,6 +828,7 @@ class AiService:
             workspace_id=workspace_id,
             page_id=page_id,
             title=title,
+            local_only=local_only,
         )
         async with AsyncSession(self._engine, expire_on_commit=False) as session:
             session.add(row)
@@ -925,6 +939,11 @@ class AiService:
         images: int = 0,
     ) -> None:
         """Records a request, with its cost at today's prices (#76)."""
+        # A custom provider could send absurd figures: keep them within sensible limits so
+        # they cannot distort usage or cost (#690).
+        input_tokens = min(max(input_tokens, 0), MAX_RECORDED_TOKENS)
+        output_tokens = min(max(output_tokens, 0), MAX_RECORDED_TOKENS)
+        images = min(max(images, 0), MAX_RECORDED_IMAGES)
         settings = await self.settings()
         cost = cost_of(
             find_price(settings.price_list, key.provider, model),
@@ -949,6 +968,86 @@ class AiService:
                     cost=cost,
                 )
             )
+
+    async def reserve_usage(
+        self,
+        *,
+        user_id: UUID | None,
+        workspace_id: UUID | None,
+        key: KeyInfo,
+        model: str,
+        feature: str,
+        input_tokens: int,
+    ) -> int:
+        """Records a request while it is still running, so it counts toward the quota before
+        it finishes (#737): its known input tokens at today's prices. `settle_usage` replaces
+        it with the real cost once the request ends; `drop_usage` removes it if it produced
+        nothing. Returns the row's id."""
+        input_tokens = min(max(input_tokens, 0), MAX_RECORDED_TOKENS)
+        settings = await self.settings()
+        cost = cost_of(find_price(settings.price_list, key.provider, model), input_tokens, 0, 0)
+        async with self._engine.begin() as conn:
+            row = (
+                await conn.execute(
+                    insert(AiUsage)
+                    .values(
+                        user_id=user_id,
+                        workspace_id=workspace_id,
+                        key_id=key.id,
+                        level=key.level,
+                        provider=key.provider,
+                        model=model,
+                        feature=feature,
+                        input_tokens=input_tokens,
+                        output_tokens=0,
+                        images=0,
+                        estimated=True,
+                        cost=cost,
+                    )
+                    .returning(AiUsage.id)
+                )
+            ).one()
+        return int(row.id)
+
+    async def settle_usage(
+        self,
+        reservation: int,
+        *,
+        key: KeyInfo,
+        model: str,
+        input_tokens: int,
+        output_tokens: int,
+        estimated: bool,
+        images: int = 0,
+    ) -> None:
+        """Replaces a reservation with the request's real cost once it finished (#737)."""
+        input_tokens = min(max(input_tokens, 0), MAX_RECORDED_TOKENS)
+        output_tokens = min(max(output_tokens, 0), MAX_RECORDED_TOKENS)
+        images = min(max(images, 0), MAX_RECORDED_IMAGES)
+        settings = await self.settings()
+        cost = cost_of(
+            find_price(settings.price_list, key.provider, model),
+            input_tokens,
+            output_tokens,
+            images,
+        )
+        async with self._engine.begin() as conn:
+            await conn.execute(
+                update(AiUsage)
+                .where(AiUsage.id == reservation)
+                .values(
+                    input_tokens=input_tokens,
+                    output_tokens=output_tokens,
+                    images=images,
+                    estimated=estimated,
+                    cost=cost,
+                )
+            )
+
+    async def drop_usage(self, reservation: int) -> None:
+        """Removes a reservation whose request produced nothing (#737)."""
+        async with self._engine.begin() as conn:
+            await conn.execute(delete(AiUsage).where(AiUsage.id == reservation))
 
     async def usage(
         self, *, key_ids: Sequence[UUID] | None = None, user_id: UUID | None = None, days: int = 30
@@ -995,7 +1094,13 @@ class AiService:
 
 def _conversation(row: Any) -> ConversationInfo:
     return ConversationInfo(
-        row.id, row.workspace_id, row.page_id, row.title, row.created_at, row.updated_at
+        row.id,
+        row.workspace_id,
+        row.page_id,
+        row.title,
+        row.created_at,
+        row.updated_at,
+        row.local_only,
     )
 
 

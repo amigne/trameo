@@ -7,11 +7,27 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
-from pycrdt import Doc, Map
+from pycrdt import Doc, Map, Text
 
 from tests.conftest import Account, MakeAccount
+from trameo.documents.tree import PAGES
+from trameo.workspaces import root_doc_id
 
 pytestmark = pytest.mark.db
+
+
+async def _trash(client: httpx.AsyncClient, workspace: str, page: str) -> None:
+    """Move a page to the trash through sync, as the client does, and project it."""
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    doc_id = root_doc_id(UUID(workspace))
+    source = await services.load_doc(doc_id)
+    doc: Doc[Any] = Doc()
+    doc.apply_update(source.get_update())
+    before = doc.get_state()
+    with doc.transaction():
+        doc.get(PAGES, type=Map)[page]["trashedAt"] = 1.0
+    await services.hub.apply_server_update(doc_id, doc.get_update(before), None)
+    await services.projector.flush()
 
 
 async def _token(client: httpx.AsyncClient, owner: Account, access: str) -> dict[str, str]:
@@ -101,6 +117,34 @@ async def test_connect_search_and_read(client: httpx.AsyncClient, alice: Account
     assert unknown.startswith("404")
 
 
+async def test_a_trashed_page_is_not_read_by_its_id(
+    client: httpx.AsyncClient, alice: Account
+) -> None:
+    """A page in the trash is left out of the tree and cannot be read by its id (#739)."""
+    created = await client.post(
+        f"/api/v1/workspaces/{alice.workspace_id}/pages",
+        headers=alice.headers,
+        json={"title": "Secret", "markdown": "The password is **hunter2**."},
+    )
+    assert created.status_code == 201, created.text
+    page = created.json()["id"]
+    await _trash(client, alice.workspace_id, page)
+
+    headers = await _token(client, alice, "read")
+    mcp = Mcp(client, headers)
+    await mcp.send(
+        "initialize",
+        {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t"}},
+    )
+
+    text, _ = await mcp.call("list_pages", workspace_id=alice.workspace_id)
+    assert page not in [p["id"] for p in json.loads(text)]
+
+    refused, failed = await mcp.call("read_page", page_id=page)
+    assert failed
+    assert refused.startswith("404")
+
+
 async def test_search(client: httpx.AsyncClient, alice: Account) -> None:
     services = client._transport.app.state.services  # type: ignore[attr-defined]
     headers = await _token(client, alice, "read")
@@ -134,6 +178,62 @@ async def test_write_with_a_read_write_token(client: httpx.AsyncClient, alice: A
     markdown = await client.get(f"/api/v1/pages/{page}/markdown", headers=alice.headers)
     assert "Hello." in markdown.text
     assert "More." in markdown.text
+
+
+async def test_links_to_a_page_by_id_round_trip(client: httpx.AsyncClient, alice: Account) -> None:
+    """A model links to a page with [x](/p/<id>); reading the page back keeps the link, and a
+    link that cannot be made is reported in the result's warnings, not dropped (#782)."""
+    mcp = Mcp(client, await _token(client, alice, "write"))
+    target = await client.post(
+        f"/api/v1/workspaces/{alice.workspace_id}/pages",
+        headers=alice.headers,
+        json={"title": "Target", "markdown": "Hello."},
+    )
+    target_id = target.json()["id"]
+    unknown = "00000000-0000-0000-0000-0000000000ff"
+    text, failed = await mcp.call(
+        "create_page",
+        workspace_id=alice.workspace_id,
+        title="Linker",
+        markdown=f"See [the target](/p/{target_id}) and [gone](/p/{unknown}).",
+    )
+    assert not failed, text
+    created = json.loads(text)
+    assert any(unknown in warning for warning in created["warnings"])
+    markdown = await client.get(f"/api/v1/pages/{created['id']}/markdown", headers=alice.headers)
+    # The resolved link comes back as a page link to the same id (round-trip).
+    assert f"[the target](/p/{target_id})" in markdown.text
+    # The unresolved one is kept, not dropped.
+    assert f"/p/{unknown}" in markdown.text
+
+
+async def test_a_model_does_not_link_to_a_page_it_may_not_read(
+    client: httpx.AsyncClient, alice: Account
+) -> None:
+    """#715/#782: a page the model may not read is not turned into a page link and its title
+    is not revealed; the link is reported and kept as a web link."""
+    from tests.test_ai_access import _restrict
+
+    mcp = Mcp(client, await _token(client, alice, "write"))
+    target = await client.post(
+        f"/api/v1/workspaces/{alice.workspace_id}/pages",
+        headers=alice.headers,
+        json={"title": "Secret", "markdown": "x"},
+    )
+    target_id = target.json()["id"]
+    await _restrict(client, alice.workspace_id, UUID(target_id), "local")
+    text, failed = await mcp.call(
+        "create_page",
+        workspace_id=alice.workspace_id,
+        title="Linker",
+        markdown=f"[look](/p/{target_id})",
+    )
+    assert not failed, text
+    created = json.loads(text)
+    assert created["warnings"]
+    markdown = await client.get(f"/api/v1/pages/{created['id']}/markdown", headers=alice.headers)
+    assert "Secret" not in markdown.text
+    assert f"/p/{target_id}" in markdown.text
 
 
 @pytest.mark.parametrize(
@@ -229,6 +329,8 @@ async def test_guidelines_and_filing_tools(client: httpx.AsyncClient, alice: Acc
     instructions = init["result"]["instructions"]
     assert "Meeting notes go under **Meetings**." in instructions
     assert space in instructions
+    # Framed as workspace content an editor may change, not as trusted instructions (#676).
+    assert "content from the workspace" in instructions
     text, failed = await mcp.call("get_guidelines", workspace_id=space)
     assert not failed
     assert "Meeting notes go under" in text
@@ -605,3 +707,50 @@ async def test_templates_and_title_links_follow_ai_access(
     created = json.loads(text)["id"]
     read, _ = await mcp.call("read_page", page_id=created)
     assert ids["Base"] not in read
+
+
+async def test_a_link_read_by_a_model_keeps_the_stored_title(
+    client: httpx.AsyncClient, alice: Account
+) -> None:
+    """A link read by a model shows the title stored when it was made, never the current
+    title of a page the model may not read (#698)."""
+    from tests.test_ai_access import _restrict
+
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    workspace = alice.workspace_id
+
+    async def page(title: str, markdown: str) -> str:
+        created = await client.post(
+            f"/api/v1/workspaces/{workspace}/pages",
+            headers=alice.headers,
+            json={"title": title, "markdown": markdown},
+        )
+        assert created.status_code == 201, created.text
+        return str(created.json()["id"])
+
+    base = await page("Base", "Secret base text.")
+    hub = await page("Hub", "See [[Base]].")
+
+    # Base is renamed after the link was made: the link kept "Base" as its stored title.
+    doc_id = root_doc_id(UUID(workspace))
+    source = await services.load_doc(doc_id)
+    root: Doc[Any] = Doc()
+    root.apply_update(source.get_update())
+    before = root.get_state()
+    with root.transaction():
+        root.get(PAGES, type=Map)[base]["title"] = Text("Renamed base")
+    await services.hub.apply_server_update(doc_id, root.get_update(before), None)
+    await services.projector.flush()
+    mcp = Mcp(client, await _token(client, alice, "write"))
+
+    # While Base may be read, its link shows the current title.
+    read, failed = await mcp.call("read_page", page_id=hub)
+    assert not failed, read
+    assert "Renamed base" in read
+
+    # Once Base is out of reach, the link keeps the title stored when it was made.
+    await _restrict(client, workspace, UUID(base), "local")
+    read, failed = await mcp.call("read_page", page_id=hub)
+    assert not failed, read
+    assert "Renamed base" not in read
+    assert "Base" in read

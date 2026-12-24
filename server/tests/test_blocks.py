@@ -233,3 +233,40 @@ def test_link_chosen_by_an_alias_shows_it_while_the_page_keeps_it() -> None:
     assert registry.to_markdown(doc, titles.get, lambda _: []) == f"[Test1](/p/{page})\n"
     # Aliases not known: the alias is kept.
     assert registry.to_markdown(doc, titles.get) == f"[Alias1](/p/{page})\n"
+
+
+def test_a_task_due_date_with_trailing_text_is_not_written() -> None:
+    """#673: a due value is written only when it is a bare date; trailing text (the module
+    used to accept it) is never emitted into the Markdown."""
+
+    def task(due: str) -> dict[str, Any]:
+        return {
+            "type": "taskItem",
+            "attrs": {"checked": False, "due": due},
+            "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Faire"}]}],
+        }
+
+    doc = {
+        "type": "doc",
+        "content": [{"type": "taskList", "content": [task("2027-05-10"), task("2027-05-10](x)")]}],
+    }
+    md = registry.to_markdown(doc)
+    assert "📅 2027-05-10" in md
+    assert md.count("📅") == 1
+    assert "](x)" not in md
+
+    page = str(uuid.uuid4())
+    lst = {
+        "type": "pageList",
+        "attrs": {
+            "list": "tasks",
+            "items": [
+                {"id": page, "title": "P", "text": "Tâche", "due": "2027-05-10](x)"},
+                {"id": page, "title": "P", "text": "Autre", "due": "2027-05-10"},
+            ],
+        },
+    }
+    md2 = registry.to_markdown({"type": "doc", "content": [lst]}, {page: "P"}.get)
+    assert "📅 2027-05-10" in md2
+    assert md2.count("📅") == 1
+    assert "](x)" not in md2

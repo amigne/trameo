@@ -7,10 +7,11 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Literal
+from urllib.parse import urlsplit
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Request, status
 from pycrdt import Doc
 from pydantic import BaseModel, Field
 
@@ -48,16 +49,25 @@ MAX_MARKDOWN = 1_000_000
 
 
 class _Titles:
-    """`[[Title]]` links, to the pages of the workspace with that title."""
+    """`[[Title]]` links to the pages of the workspace with that title, and `/p/<id>` links
+    to a page by id (#782). The pages are already limited to those the writer may read, so a
+    page the AI may not read is not found here and its title is never revealed (#715)."""
 
     def __init__(self, pages: list[Page]) -> None:
         self._by_title: dict[str, Page] = {}
+        self._by_id: dict[str, Page] = {}
         for page in pages:
             if not page.in_trash and page.title.strip():
                 self._by_title.setdefault(page.title.strip().casefold(), page)
+            if not page.in_trash:
+                self._by_id[str(page.id)] = page
 
     def page(self, target: str) -> PageTarget | None:
         found = self._by_title.get(target.strip().casefold())
+        return PageTarget(found.id, found.title.strip()) if found else None
+
+    def page_by_id(self, page_id: str) -> PageTarget | None:
+        found = self._by_id.get(page_id)
         return PageTarget(found.id, found.title.strip()) if found else None
 
     def file(self, target: str) -> FileTarget | None:
@@ -83,6 +93,10 @@ class PageCreateIn(BaseModel):
 class PageCreatedOut(BaseModel):
     id: UUID
     title: str
+    warnings: list[str] = Field(
+        default_factory=list,
+        description="Links that could not be made, and other notices about the content.",
+    )
 
 
 class ContentIn(BaseModel):
@@ -122,6 +136,10 @@ class PropertiesIn(BaseModel):
 
 class PageWrittenOut(BaseModel):
     id: UUID
+    warnings: list[str] = Field(
+        default_factory=list,
+        description="Links that could not be made, and other notices about the content.",
+    )
 
 
 async def _copy(services: Services, doc_id: str) -> Doc[Any]:
@@ -135,13 +153,34 @@ def _refused(exc: Exception) -> ApiError:
     return ApiError(status.HTTP_422_UNPROCESSABLE_CONTENT, "page_write_refused", str(exc))
 
 
-async def _blocks(services: Services, workspace_id: UUID, markdown: str) -> list[dict[str, Any]]:
+def _origin(url: str | None) -> str | None:
+    if not url:
+        return None
+    parts = urlsplit(url)
+    return f"{parts.scheme}://{parts.netloc}".lower() if parts.scheme and parts.netloc else None
+
+
+def _instance_bases(services: Services, request: Request) -> tuple[str, ...]:
+    """Origins at which this instance is reached, so that a link to `<origin>/p/<id>`
+    becomes a page link (#782): the configured public address, and the one of this request."""
+    bases = {
+        origin
+        for origin in (_origin(services.settings.public_url), _origin(str(request.base_url)))
+        if origin is not None
+    }
+    return tuple(bases)
+
+
+async def _blocks(
+    services: Services, workspace_id: UUID, markdown: str, bases: tuple[str, ...]
+) -> tuple[list[dict[str, Any]], list[str]]:
     pages = await services.documents.list_pages(workspace_id)
     if for_model():
         # A model links only to the pages it may read (#715).
         pages = [p for p in pages if p.ai_access == "all"]
-    outcome = convert(markdown, _Titles(pages), Options(origin="api"))
-    return [dict(block) for block in outcome.doc.get("content", [])]
+    outcome = convert(markdown, _Titles(pages), Options(origin="api", page_url_bases=bases))
+    blocks = [dict(block) for block in outcome.doc.get("content", [])]
+    return blocks, outcome.warnings
 
 
 async def _variables(services: Services, user: SessionUser, title: str) -> dict[str, str]:
@@ -193,10 +232,15 @@ async def _set_properties(
     },
 )
 async def create(
-    workspace_id: UUID, body: PageCreateIn, services: ServicesDep, user: CurrentUser
+    workspace_id: UUID,
+    body: PageCreateIn,
+    services: ServicesDep,
+    user: CurrentUser,
+    request: Request,
 ) -> PageCreatedOut:
     """Creates a page, from a template if one is given, with Markdown content and property
-    values. `[[Title]]` links point to the pages of the workspace with that title."""
+    values. `[[Title]]` links point to the pages of the workspace with that title, and
+    `[label](/p/<id>)` to the page with that id."""
     await require(services, user, workspace_id, "write")
     for other in (body.parent_id, body.template_id):
         if other is not None:
@@ -236,8 +280,12 @@ async def create(
         )
     except OperationError as exc:
         raise _refused(exc) from exc
+    warnings: list[str] = []
     if body.markdown:
-        blocks += await _blocks(services, workspace_id, body.markdown)
+        more, warnings = await _blocks(
+            services, workspace_id, body.markdown, _instance_bases(services, request)
+        )
+        blocks += more
     await services.hub.apply_server_update(root_id, update, user)
     await services.projector.flush()
     if blocks:
@@ -246,7 +294,7 @@ async def create(
             await services.hub.apply_server_update(str(page_id), content, user)
     if body.properties:
         await _set_properties(services, user, workspace_id, page_id, body.properties)
-    return PageCreatedOut(id=page_id, title=title)
+    return PageCreatedOut(id=page_id, title=title, warnings=warnings)
 
 
 @router.post(
@@ -259,14 +307,16 @@ async def create(
     },
 )
 async def write(
-    page_id: UUID, body: ContentIn, services: ServicesDep, user: CurrentUser
+    page_id: UUID, body: ContentIn, services: ServicesDep, user: CurrentUser, request: Request
 ) -> PageWrittenOut:
     """Adds Markdown at the end of a page, or replaces its content with it; with a
     `heading`, the same within the section under that heading."""
     page, _ = await page_access(services, user, page_id, "write")
     if page.kind != "page":
         raise ApiError(404, "not_a_page", "This item is not a page")
-    blocks = await _blocks(services, page.workspace_id, body.markdown)
+    blocks, warnings = await _blocks(
+        services, page.workspace_id, body.markdown, _instance_bases(services, request)
+    )
     doc = await _copy(services, str(page_id))
     heading = (body.heading or "").strip()
     try:
@@ -286,7 +336,7 @@ async def write(
         raise _refused(exc) from exc
     if update is not None:
         await services.hub.apply_server_update(str(page_id), update, user)
-    return PageWrittenOut(id=page_id)
+    return PageWrittenOut(id=page_id, warnings=warnings)
 
 
 @router.patch(

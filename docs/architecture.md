@@ -259,7 +259,7 @@ erDiagram
 
 Test of 2026-11-28 on the dev server, with **uv 0.13.10 and Python 3.15.2**: the main packages all install as prebuilt wheels and import correctly. They are FastAPI 0.165, Pydantic 2.14, SQLAlchemy 2.1, asyncpg 0.32, pycrdt 0.14, procrastinate 3.12, psycopg 3.3, argon2-cffi and Uvicorn.
 
-**uv must be kept up to date** (`uv self update`). The list of Python versions it can download is built into the binary. An old uv therefore does not see new versions: 0.12.3 only offered 3.15.0rc1. For the same reason, the Docker image pins the uv version explicitly (`ghcr.io/astral-sh/uv:0.13.15`), and it is updated together with Python.
+**uv must be kept up to date** (`uv self update`). The list of Python versions it can download is built into the binary. An old uv therefore does not see new versions: 0.12.3 only offered 3.15.0rc1. For the same reason, the Docker image pins the uv version explicitly (`ghcr.io/astral-sh/uv:0.14.0`), and it is updated together with Python.
 
 ## 5. Frontend
 

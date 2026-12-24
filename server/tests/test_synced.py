@@ -285,3 +285,43 @@ async def test_contents_no_page_shows_are_removed_after_the_grace_period(
     # Removed contents are never orphans again.
     await services.search.refresh_orphans(UUID(admin.workspace_id))
     assert await _orphans(app, mine) == set()
+
+
+async def test_a_page_showing_a_template_is_reindexed_when_its_access_changes(
+    app: FastAPI, client: httpx.AsyncClient, admin: Account
+) -> None:
+    """A database row shows its template's content (#347); it is read again when the
+    template's AI access changes, so its indexed text no longer shows a template a model
+    may not read (#699)."""
+    services = app.state.services
+    services.indexer.delay = 0.05
+    database, template, row = uuid4(), uuid4(), uuid4()
+    root: Doc[Any] = Doc()
+    root.apply_update((await services.store.load(admin.root_doc_id)).doc.get_update())
+    before = root.get_state()
+    add_items(
+        root,
+        [
+            NewItem(database, "database", "Base"),
+            NewItem(template, "page", "Modèle", template=True),
+            NewItem(row, "page", "Ligne", parent_id=database),
+        ],
+        None,
+    )
+    with root.transaction():
+        root.get("pages", type=Map)[str(database)]["contentTemplate"] = str(template)
+    await services.hub.apply_server_update(admin.root_doc_id, root.get_update(before))
+    await _write(app, str(template), _page_doc(_p("Abracadabrantesque")))
+    await _write(app, str(row), _page_doc({"type": "templateContent"}))
+    await _settle(app)
+
+    # The row is found by the text of the template it shows.
+    assert "Ligne" in await _search(client, admin, "abracadabrantesque")
+
+    # The template is turned off: the row is read again and no longer shows it.
+    before = root.get_state()
+    with root.transaction():
+        root.get("pages", type=Map)[str(template)]["aiAccess"] = "off"
+    await services.hub.apply_server_update(admin.root_doc_id, root.get_update(before))
+    await _settle(app)
+    assert "Ligne" not in await _search(client, admin, "abracadabrantesque")

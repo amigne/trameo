@@ -19,7 +19,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, Protocol
 from uuid import UUID
 
-from sqlalchemy import and_, case, delete, func, or_, select, text, update
+from sqlalchemy import and_, case, delete, func, select, text, update
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
@@ -294,6 +294,8 @@ DEVICE_OUTPUTS: dict[str, tuple[str, ...]] = {
 DEVICE_CLOCK_SKEW = timedelta(minutes=10)
 # Names, in a run's variables, of the steps whose outputs a device sent (#359).
 DEVICE_STEPS = "device_steps"
+# A run started by a button click: its trigger data carries `via` = "button" (#744).
+_is_button = func.coalesce(AutomationRun.variables["trigger"]["via"].astext, "") == "button"
 
 
 class _NeedsServer(Exception):
@@ -711,6 +713,9 @@ class AutomationService:
             if (in_person or self.personal(automation)) and triggered_by is not None
             else automation.author_id
         )
+        # A button click is rate-limited against that person's own clicks, not the shared
+        # rate, so one member's clicks do not stop the automation for everyone (#744).
+        clicker = triggered_by if (trigger_data or {}).get("via") == "button" else None
         now = self.now()
         reason: str | None = None
         state = "queued"
@@ -752,7 +757,9 @@ class AutomationService:
                 .returning(*AutomationRun.__table__.c)
             )
 
-        row, state, reason = await self._guarded_insert(automation, state, reason, now, run_row)
+        row, state, reason = await self._guarded_insert(
+            automation, state, reason, now, run_row, clicker=clicker
+        )
         if row is None:
             return None
         run = _run(row)
@@ -760,7 +767,8 @@ class AutomationService:
             await self._suspend(automation, "author_left")
         elif reason == "depth":
             await self._report(automation, FAILED, run, "high", managers=True)
-        elif reason in ("per_minute", "per_day"):
+        elif reason in ("per_minute", "per_day") and clicker is None:
+            # A member's own clicks never suspend the automation for everyone (#744).
             await self._maybe_suspend_for_rate(automation, now)
         if state == "queued" and self.wake is not None:
             self.wake()
@@ -793,8 +801,12 @@ class AutomationService:
         automation = await self.get(automation_id)
         now = self.now()
         # When the device says it started, within what can be true (#375): not after now,
-        # nor before the definition it ran, give or take a device clock running late.
-        started = min(max(started_at, definition_at), now)
+        # nor before the definition it ran, give or take a device clock running late. A run
+        # the device finished is not continued, so its `definition_at` is never checked and
+        # could claim a time before the automation existed; its floor is the automation's
+        # own creation, which the server knows (#745).
+        floor = automation.created_at if finished else definition_at
+        started = min(max(started_at, floor), now)
         state, reason = ("failed" if failed else "succeeded"), None
         device_steps: dict[str, Any] = {}
         device_error: dict[str, Any] | None = None
@@ -827,6 +839,10 @@ class AutomationService:
                     device_error = replayed.error
 
         def run_row(state: str, reason: str | None) -> Any:
+            # A run not taken (stopped, refused) is never continued and shows no log, so it
+            # keeps neither the definition it would have run nor the device's log (#743,
+            # #751): only enough to say a run came and was turned away.
+            taken = state in ("queued", "failed", "succeeded")
             return (
                 insert(AutomationRun)
                 .values(
@@ -841,7 +857,7 @@ class AutomationService:
                     parent_run_id=None,
                     state=state,
                     reason=reason,
-                    definition=automation.steps,
+                    definition=automation.steps if taken else [],
                     cursor=cursor if state == "queued" else [],
                     variables={
                         "trigger": dict(trigger_data),
@@ -851,8 +867,7 @@ class AutomationService:
                         # Stopped inside an error handler: its error.
                         **({"error": device_error} if device_error is not None else {}),
                     },
-                    # A run not taken (stopped, refused) keeps no log of the device (#743).
-                    log=log if state in ("queued", "failed", "succeeded") else [],
+                    log=log if taken else [],
                     error=error if state in ("failed", "succeeded") else None,
                     due_at=now if state == "queued" else None,
                     finished_at=None if state == "queued" else now,
@@ -862,8 +877,9 @@ class AutomationService:
                 .returning(*AutomationRun.__table__.c)
             )
 
+        # A device run is a button click, rate-limited against that person's clicks (#744).
         row, state, reason = await self._guarded_insert(
-            automation, state, reason, now, run_row, device=True
+            automation, state, reason, now, run_row, device=True, clicker=triggered_by
         )
         if row is None:
             return await self.get_run(run_id), False
@@ -883,16 +899,23 @@ class AutomationService:
         statement: Callable[[str, str | None], Any],
         *,
         device: bool = False,
+        clicker: UUID | None = None,
     ) -> tuple[Any, str, str | None]:
         """Inserts a run (`statement` for its state and reason), refused when its workspace
         is held or the automation over its rate; the row (None when it existed already),
         the state and the reason. A run a `device` finished counts toward the rate too
-        (#730)."""
+        (#730). `clicker`: a button click, rate-limited against that person's clicks (#744)."""
         async with self._engine.begin() as conn:
+            # One automation's runs count and insert one at a time, so runs started at the
+            # same moment cannot each pass the rate before the others are recorded (#749).
+            # The lock is per automation and released when the transaction ends.
+            await conn.execute(
+                text("SELECT pg_advisory_xact_lock(hashtext(:id))"), {"id": str(automation.id)}
+            )
             if state == "queued" and await self._held(conn, automation.workspace_id):
                 state, reason = "refused", "held"
             if state == "queued" or (device and state in ("failed", "succeeded")):
-                reason = await self._over_rate(conn, automation.id, now)
+                reason = await self._over_rate(conn, automation.id, now, clicker)
                 if reason is not None:
                     state = "refused"
             row = (await conn.execute(statement(state, reason))).first()
@@ -963,14 +986,20 @@ class AutomationService:
             )
 
     async def _over_rate(
-        self, conn: AsyncConnection, automation_id: UUID, now: datetime
+        self, conn: AsyncConnection, automation_id: UUID, now: datetime, clicker: UUID | None = None
     ) -> str | None:
-        # Neither a refused run nor one a device sent for a definition changed since (#743)
-        # did anything.
-        counted = and_(
-            AutomationRun.state != "refused",
-            or_(AutomationRun.device.is_(None), AutomationRun.state != "stopped"),
-        )
+        """Whether the automation is over its per-minute or per-day rate. `clicker`: the run
+        is a button click by that person, so it counts only against that person's own clicks,
+        and the shared rate below counts every run but those clicks (#744). One member's
+        clicks then neither refuse another member's nor fill the automation's shared rate."""
+        # A refused run (held, over its rate, module off, author gone) did nothing and does
+        # not count. A device run stopped because the definition changed since still ran its
+        # steps on the device, so it counts toward the rate like any other run (#748).
+        counted = AutomationRun.state != "refused"
+        if clicker is not None:
+            counted = and_(counted, _is_button, AutomationRun.triggered_by == clicker)
+        else:
+            counted = and_(counted, ~_is_button)
         # A run reported by a device carries the time it started there, maybe long ago: it
         # counts from when it reached the server (queued or finished then, #731).
         seen = case(
@@ -1008,6 +1037,8 @@ class AutomationService:
                         AutomationRun.automation_id == automation.id,
                         AutomationRun.state == "refused",
                         AutomationRun.reason.in_(["per_minute", "per_day"]),
+                        # Clicks refused against one member's own rate never suspend (#744).
+                        ~_is_button,
                         AutomationRun.created_at > now - timedelta(hours=1),
                     )
                 )

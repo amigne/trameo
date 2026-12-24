@@ -1,6 +1,7 @@
 """AI access per folder or page (#112): off, local models only, or every model; the most
 restrictive of a page and its ancestors applies, and nothing excluded is sent."""
 
+from types import SimpleNamespace
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -10,6 +11,7 @@ from pycrdt import Doc, Map, Text
 
 from tests.conftest import Account
 from tests.test_ai import FakeProvider, _add, _chat, _team, fake  # noqa: F401
+from trameo.api import ai_context
 from trameo.core.network import local_url
 from trameo.documents.tree import PAGES, ai_levels, effective_parents, read_tree
 from trameo.workspaces import root_doc_id
@@ -46,6 +48,44 @@ async def test_local_url() -> None:
     assert not await local_url("https://8.8.8.8/v1")
     assert not await local_url(None)
     assert not await local_url("https://does-not-resolve.invalid/v1")
+
+
+async def test_the_local_host_cache_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Many distinct hosts do not grow the cache of local addresses without limit (#690)."""
+    from trameo.core import network
+
+    async def resolve(_host: str, _port: object) -> list[Any]:
+        return [(None, None, None, None, ("127.0.0.1", 0))]
+
+    monkeypatch.setattr(network.anyio, "getaddrinfo", resolve)
+    network._local_hosts.clear()
+    try:
+        for i in range(network._LOCAL_MAX + 50):
+            assert await local_url(f"http://host-{i}.test")
+        assert len(network._local_hosts) <= network._LOCAL_MAX
+    finally:
+        network._local_hosts.clear()
+
+
+async def test_a_local_page_is_not_embedded_on_an_online_index() -> None:
+    """On a page limited to local models, the question is not embedded when the index's
+    embedding model is online (#736): it would otherwise be sent to an online provider."""
+    key = SimpleNamespace(id=uuid4(), base_url="https://8.8.8.8/v1")
+    model = SimpleNamespace(id="text-embedding-3-small")
+
+    async def embedding_key(_settings: object) -> tuple[object, object]:
+        return key, model
+
+    services = SimpleNamespace(ai=SimpleNamespace(embedding_key=embedding_key))
+    result = await ai_context.question(
+        services,  # type: ignore[arg-type]
+        None,  # type: ignore[arg-type]
+        None,
+        "Budget?",
+        None,  # type: ignore[arg-type]
+        local=True,
+    )
+    assert result is None
 
 
 async def _restrict(client: httpx.AsyncClient, workspace: str, page: UUID, level: str) -> None:
@@ -168,3 +208,58 @@ async def test_local_models_only(
         key_id=online.json()["id"],
     )
     assert "42" not in fake.chats[-1]["body"]["messages"][0]["content"]
+
+
+async def test_a_local_conversation_refuses_an_online_key(
+    client: httpx.AsyncClient,
+    fake: FakeProvider,  # noqa: F811
+    alice: Account,
+    admin: Account,
+) -> None:
+    """A conversation started with a local model only cannot be continued with an online key
+    (#683): its history may hold the content of pages limited to local models."""
+    workspace, (projet, _tache, _) = await _team(client, alice)
+    online = await _add(client, alice, label="Online")
+    assert online.status_code == 201, online.text
+    local = await _add(
+        client,
+        admin,
+        level="global",
+        provider="custom",
+        base_url="http://127.0.0.1:11434/v1",
+        secret=None,
+        label="Local",
+    )
+    assert local.status_code == 201, local.text
+    await _restrict(client, workspace, projet, "local")
+
+    # Started under a page limited to local models: the conversation is local only.
+    events = await _chat(
+        client, alice, workspace_id=workspace, page_id=str(projet), message="Budget ?"
+    )
+    conversation = events[0][1]["conversation_id"]
+
+    # It cannot be continued with an online key.
+    refused = await client.post(
+        "/api/v1/ai/chat",
+        headers=alice.headers,
+        json={
+            "workspace_id": workspace,
+            "conversation_id": conversation,
+            "message": "Et après ?",
+            "key_id": online.json()["id"],
+        },
+    )
+    assert refused.status_code == 409
+    assert refused.json()["code"] == "ai_conversation_local_only"
+
+    # A local key still continues it.
+    await _chat(
+        client,
+        alice,
+        workspace_id=workspace,
+        conversation_id=conversation,
+        message="Et après ?",
+        key_id=local.json()["id"],
+    )
+    assert fake.chats[-1]["url"].startswith("http://127.0.0.1:11434/v1")

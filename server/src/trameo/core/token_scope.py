@@ -25,6 +25,8 @@ class TokenScope:
     workspaces: frozenset[UUID] | None
     # Given to a connected application (OAuth): for the MCP server only (#696).
     connector: bool = False
+    # The application the token was given to, when it is a connector (#687).
+    oauth_client_id: UUID | None = None
 
     @property
     def read_only(self) -> bool:

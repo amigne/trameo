@@ -83,6 +83,10 @@ async def _client(
     settings = await services.instance.get()
     if settings.oauth_policy == "off":
         raise _refused("oauth_disabled", "OAuth is turned off on this instance", 403)
+    base = public_base(request)
+    if base is None:
+        # OAuth needs a stable public address; without it, it is not served (#686).
+        raise _refused("oauth_disabled", "OAuth is not fully configured on this instance", 503)
     client = await services.oauth.client(client_id)
     if client is None:
         raise _refused("oauth_unknown_client", "Unknown application")
@@ -100,7 +104,7 @@ async def _client(
         check_challenge(challenge, method)
     except OAuthError as exc:
         raise _refused("oauth_invalid_request", exc.message) from exc
-    if resource and resource.rstrip("/") != mcp_resource(public_base(request)):
+    if resource and resource.rstrip("/") != mcp_resource(base):
         raise _refused("oauth_invalid_request", "Unknown resource")
     return client
 
@@ -187,7 +191,8 @@ async def answer_authorization(
         params["error"] = "access_denied"
     if body.state is not None:
         params["state"] = body.state
-    params["iss"] = public_base(request)
+    # _client above refused the request unless the public address is set (#686).
+    params["iss"] = public_base(request) or ""
     return AnswerOut(redirect_to=_back(body.redirect_uri, params))
 
 
@@ -271,6 +276,13 @@ async def set_oauth_settings(
 ) -> OAuthSettingsOut:
     hosts = tuple(dict.fromkeys(_host(h) for h in body.hosts if h.strip()))
     await services.instance.set_oauth(body.policy, hosts, admin.user.id)
+    # Applications no longer allowed lose their grants at once, so turning OAuth off (or
+    # narrowing the hosts) does not leave live tokens, nor grants that come back when it is
+    # turned on again (#687).
+    settings = await services.instance.get()
+    disallowed = [c.id for c in await services.oauth.clients() if not client_allowed(settings, c)]
+    for digest in await services.oauth.revoke_grants(disallowed):
+        services.revoke_session(digest)
     return await _admin_view(services)
 
 

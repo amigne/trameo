@@ -15,13 +15,13 @@ from uuid import UUID
 
 from fastapi import APIRouter, status
 from pycrdt import XmlFragment
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, RateLimiter, ServicesDep
 from trameo.automations import NotFound, Refused, without_secrets
-from trameo.automations.service import AutomationInfo
+from trameo.automations.service import AutomationInfo, RunInfo
 from trameo.blocks.content import fragment_to_json
 from trameo.documents.tree import CONTENT
 
@@ -66,6 +66,15 @@ class DeviceRunIn(BaseModel):
     id: UUID = Field(description="Chosen by the device: sent again, it is not recorded twice.")
     device: str = Field(max_length=200)
     started_at: datetime
+
+    @field_validator("device")
+    @classmethod
+    def _clean_device(cls, value: str) -> str:
+        """The device name is shown in the run log: keep it to one plain line, so a chosen
+        name cannot carry control characters or run over several lines (#750)."""
+        collapsed = " ".join(value.split())
+        return "".join(ch for ch in collapsed if ch.isprintable())[:200]
+
     definition_at: datetime = Field(description="`updated_at` of the definition it ran.")
     finished: bool = Field(description="Done on the device; otherwise the server continues.")
     failed: bool = False
@@ -84,6 +93,18 @@ class ButtonRunOut(BaseModel):
 
 def _not_found() -> ApiError:
     return ApiError(status.HTTP_404_NOT_FOUND, "button_not_found", "Button not found")
+
+
+def _run_out(run: RunInfo, button: ButtonOut) -> ButtonRunOut:
+    """The outcome for the person who clicked: whether it failed, not why. The detailed
+    error can tell what the automation does or which pages it touches, so only someone who
+    can see the run log (a manager) gets it here; the log keeps the details (#732)."""
+    return ButtonRunOut(
+        id=run.id,
+        state=run.state,
+        reason=run.reason,
+        error=run.error if button.can_see_log else None,
+    )
 
 
 def _find(node: Any, block_id: str) -> dict[str, Any] | None:
@@ -240,7 +261,7 @@ async def run_button(
         ) from exc
     if run is None:  # pragma: no cover - without a key, a run is always recorded
         raise _not_found()
-    return ButtonRunOut(id=run.id, state=run.state, reason=run.reason, error=run.error)
+    return _run_out(run, button)
 
 
 @router.post(
@@ -298,7 +319,7 @@ async def send_device_run(
     if run.automation_id != automation.id or run.triggered_by != user.user.id:
         # An id already used by another run.
         raise ApiError(status.HTTP_409_CONFLICT, "device_run_conflict", "Run id already used")
-    return ButtonRunOut(id=run.id, state=run.state, reason=run.reason, error=run.error)
+    return _run_out(run, button)
 
 
 @router.get("/pages/{page_id}/buttons/{block_id}/runs/{run_id}", operation_id="getButtonRun")
@@ -306,11 +327,11 @@ async def get_button_run(
     page_id: UUID, block_id: str, run_id: UUID, services: ServicesDep, user: CurrentUser
 ) -> ButtonRunOut:
     """The outcome of a run this person started with the button."""
-    automation, _ = await _button(services, user.user.id, page_id, block_id)
+    automation, button = await _button(services, user.user.id, page_id, block_id)
     try:
         run = await services.automations.get_run(run_id)
     except NotFound as exc:
         raise _not_found() from exc
     if automation is None or run.automation_id != automation.id or run.triggered_by != user.user.id:
         raise _not_found()
-    return ButtonRunOut(id=run.id, state=run.state, reason=run.reason, error=run.error)
+    return _run_out(run, button)

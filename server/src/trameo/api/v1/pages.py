@@ -189,6 +189,10 @@ async def _page_markdown(
     services: Services, user: SessionUser, page_id: UUID, levels: tuple[str, ...] | None = None
 ) -> tuple[Page, Node, str]:
     page, _ = await page_access(services, user, page_id)
+    # A page in the trash (itself or through an ancestor, #549) has no content to export,
+    # and must not be reachable by its id, e.g. through the MCP server (#739).
+    if page.in_trash:
+        raise ApiError(404, "page_not_found", "Page not found")
     if page.kind != "page":
         # A folder has no content; exporting a tree will come with the import.
         raise ApiError(404, "not_a_page", "This item is not a page")
@@ -197,9 +201,13 @@ async def _page_markdown(
     # Synced blocks show their content at every place (ADR 0028), a row its template (#347).
     content = await services.page_expander(page.workspace_id, levels)(content, page.id)
     # Current titles of the pages of the same workspace, for links between pages. Those of
-    # another workspace are not revealed: the link keeps the title stored when inserted.
+    # another workspace are not revealed: the link keeps the title stored when inserted. A
+    # model reads only the titles of pages it may read (#698): a link or mention to a page
+    # more restricted than the levels it holds keeps its stored title, as model_levels
+    # already leaves out what such pages show (#670).
     pages = await services.documents.list_pages(page.workspace_id)
-    titles = {str(other.id): _title(other) for other in pages}
+    shown = pages if levels is None else [other for other in pages if other.ai_access in levels]
+    titles = {str(other.id): _title(other) for other in shown}
     root = await services.store.load(root_doc_id(page.workspace_id))
     body = services.blocks.to_markdown(
         content, titles.get, lambda other: _aliases(root.doc, other) if other in titles else None
@@ -313,6 +321,10 @@ async def export_csv(
     page_id: UUID, services: ServicesDep, user: CurrentUser, request: Request
 ) -> PlainTextResponse:
     page, _ = await page_access(services, user, page_id)
+    # A database in the trash (itself or through an ancestor, #549) must not be reachable
+    # by its id, e.g. through the MCP server (#739).
+    if page.in_trash:
+        raise ApiError(404, "page_not_found", "Page not found")
     if page.kind != "database":
         raise ApiError(404, "not_a_database", "This item is not a database")
     root = await services.store.load(root_doc_id(page.workspace_id))

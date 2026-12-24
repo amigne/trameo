@@ -13,6 +13,7 @@
 import { type Editor, Extension } from "@tiptap/core";
 import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
+import { instancePageTarget, pageHostOf } from "./pages.ts";
 
 const HOVER_DELAY = 1000;
 /** Plugin key of the link toolbox (`LinkBubble`). */
@@ -243,6 +244,14 @@ export const LinkClick = Extension.create<object, { menu: boolean }>({
               // still opens a new tab).
               if (anchor !== null && press.button === 0 && !press.modified) {
                 editor.commands.revealAnchor(anchor);
+                return true;
+              }
+              // A web link to a page of this instance opens inside Trameo, not the browser
+              // (#782); a middle or modified click opens it in a new application tab (#186).
+              const page = instancePageTarget(press.href);
+              const host = page && pageHostOf(editor);
+              if (page && host) {
+                host.open(page.id, page.anchor, { newTab: press.button === 1 || press.modified });
                 return true;
               }
               openHref(press.href);

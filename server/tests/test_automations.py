@@ -417,6 +417,83 @@ async def test_rate_and_loops(engine_of: Any, make_account: MakeAccount) -> None
     assert (fine.state, fine.depth) == ("queued", 2)
 
 
+async def test_a_device_run_that_ran_its_steps_counts_toward_the_rate(
+    engine_of: Any, make_account: MakeAccount
+) -> None:
+    """A device run the server will not continue because the definition changed since still
+    ran its steps on the device, so it counts toward the rate like any other run (#748)."""
+    owner = await make_account()
+    service: AutomationService = engine_of(per_minute=1)
+    automation = await service.create(
+        UUID(owner.workspace_id), UUID(owner.user_id), _manual([_notify("n")])
+    )
+    me = UUID(owner.user_id)
+    stale = service.now() - timedelta(hours=1)
+    run, _recorded = await service.record_device_run(
+        automation.id,
+        UUID(int=0x748),
+        {"via": "button"},
+        me,
+        device="Laptop",
+        started_at=stale,
+        definition_at=stale,
+        finished=False,
+        failed=False,
+        log=[{"step": "n", "type": "action", "result": "ok", "action": "core.notify"}],
+        cursor=[{"path": [], "i": 1, "attempts": 0}],
+        variables={"steps": {}},
+    )
+    assert (run.state, run.reason) == ("stopped", "changed")
+    # It ran on the device, so that member's next click is over the per-minute rate (#744).
+    nxt = await service.start(automation.id, {"via": "button"}, triggered_by=me, personal_only=True)
+    assert (nxt.state, nxt.reason) == ("refused", "per_minute")
+
+
+async def test_simultaneous_runs_cannot_pass_the_same_rate(
+    engine_of: Any, make_account: MakeAccount
+) -> None:
+    """Runs started at the same moment are counted one at a time, so they cannot each slip
+    under the automation's rate before the others are recorded (#749)."""
+    owner = await make_account()
+    service: AutomationService = engine_of(per_minute=1)
+    automation = await service.create(
+        UUID(owner.workspace_id), UUID(owner.user_id), _manual([_notify("n")])
+    )
+    me = UUID(owner.user_id)
+    runs = await asyncio.gather(*(service.start(automation.id, triggered_by=me) for _ in range(4)))
+    assert sorted(r.state for r in runs) == ["queued", "refused", "refused", "refused"]
+    assert all(r.reason == "per_minute" for r in runs if r.state == "refused")
+
+
+async def test_one_members_clicks_do_not_stop_a_button_for_everyone(
+    engine_of: Any, client: httpx.AsyncClient, admin: Account, make_account: MakeAccount
+) -> None:
+    """A button's clicks are rate-limited against the clicking member's own clicks, so one
+    member clicking past the rate is refused but the automation stays active and another
+    member can still click it (#744)."""
+    made = await client.post("/api/v1/workspaces", headers=admin.headers, json={"name": "Clicks"})
+    workspace_id = made.json()["id"]
+    first = await make_account(workspace_id, "editor")
+    second = await make_account(workspace_id, "editor")
+    service: AutomationService = engine_of(per_minute=1, refused_to_suspend=2)
+    automation = await service.create(
+        UUID(workspace_id), UUID(admin.user_id), _manual([_notify("n")])
+    )
+
+    async def click(who: Account) -> Any:
+        return await service.start(
+            automation.id, {"via": "button"}, triggered_by=UUID(who.user_id), personal_only=True
+        )
+
+    assert (await click(first)).state == "queued"
+    for _ in range(3):
+        refused = await click(first)
+        assert (refused.state, refused.reason) == ("refused", "per_minute")
+    # One member's clicks neither suspend the automation nor refuse another member's click.
+    assert (await service.get(automation.id)).state == "active"
+    assert (await click(second)).state == "queued"
+
+
 async def test_holds(
     engine_of: Any, client: httpx.AsyncClient, admin: Account, make_account: MakeAccount
 ) -> None:
@@ -817,7 +894,8 @@ async def test_members_allowed_to_manage_their_automations(
     services: Any, client: httpx.AsyncClient, admin: Account, make_account: MakeAccount
 ) -> None:
     """#211: an owner grants "Manage automations" to an editor, who then creates and
-    manages their own automations, sees the others but cannot change them."""
+    manages their own automations, sees the others but cannot change them or read their
+    runs (#680)."""
     shared = await client.post("/api/v1/workspaces", headers=admin.headers, json={"name": "Dele"})
     workspace_id = shared.json()["id"]
     editor = await make_account(workspace_id, "editor")
@@ -856,8 +934,10 @@ async def test_members_allowed_to_manage_their_automations(
     # Its kind of trigger, never its settings (#717).
     assert seen["trigger"] == {"type": "core.manual"}
     assert seen["steps"] == []
-    assert (await client.get(f"{theirs}/runs", headers=editor.headers)).status_code == 200
+    # Reads the runs of their own automation, never another member's (#680).
+    assert (await client.get(f"{one}/runs", headers=editor.headers)).status_code == 200
     for method, path in (
+        ("get", f"{theirs}/runs"),
         ("put", theirs),
         ("delete", theirs),
         ("post", f"{theirs}/pause"),

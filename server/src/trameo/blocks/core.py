@@ -307,7 +307,7 @@ def _page_list(node: Node, ctx: MarkdownContext) -> str:
         text = item.get("text")
         if isinstance(text, str) and text:
             due = item.get("due")
-            when = f" 📅 {due}" if isinstance(due, str) and _DATE.match(due) else ""
+            when = f" 📅 {ctx.escape(due)}" if isinstance(due, str) and _DATE.match(due) else ""
             lines.append(f"- {ctx.escape(text)}{when} — {link}")
         else:
             lines.append(f"- {link}")
@@ -442,7 +442,6 @@ def _toc(_node: Node, ctx: MarkdownContext) -> str:
     return "\n".join(lines)
 
 
-_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _DATETIME = re.compile(r"(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})Z")
 
 

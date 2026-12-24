@@ -176,7 +176,9 @@ Quand une page entière ou la barre latérale ne peut pas s'afficher, son messag
 
 ## À propos de Trameo
 
-Pour savoir quelle version de Trameo vous utilisez, cliquez sur votre nom en bas de la barre latérale, puis sur **À propos de Trameo**. La fenêtre indique la **Version** et, selon la façon dont le serveur a été installé, la **Date de compilation** ou le **Commit** dont elle est issue. Donnez-les quand vous signalez un problème.
+Pour savoir quelle version de Trameo vous utilisez, cliquez sur votre nom en bas de la barre latérale, puis sur **À propos de Trameo**. La fenêtre indique la **Version** et, selon la façon dont le serveur a été installé, la **Date de compilation** ou le **Commit** dont elle est issue.
+
+Dans les applications Windows et Android, la fenêtre a deux parties : **Application**, la version et la date de compilation de l'application sur votre appareil, et **Serveur**, la version du serveur auquel elle est connectée. Donnez les deux quand vous signalez un problème, car elles peuvent différer.
 
 ## Se déconnecter
 

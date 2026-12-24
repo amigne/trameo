@@ -286,19 +286,27 @@ class LinkService:
             for pages in duplicates.values()
             if duplicate_key([p.page_id for p in pages]) not in dismissed
         ]
+        dead_kept = [d for d in dead if dead_link_key(d.source_id, d.target_id) not in dismissed]
+        orphan_kept = [p for p in orphans if orphan_key(p.page_id) not in dismissed]
+        # A large workspace could otherwise return an unbounded answer (#688).
         return Cleanup(
-            duplicates=groups,
-            dead_links=[
-                d for d in dead if dead_link_key(d.source_id, d.target_id) not in dismissed
-            ],
-            orphans=[p for p in orphans if orphan_key(p.page_id) not in dismissed],
+            duplicates=groups[:MAX_CLEANUP_ITEMS],
+            dead_links=dead_kept[:MAX_CLEANUP_ITEMS],
+            orphans=orphan_kept[:MAX_CLEANUP_ITEMS],
         )
 
     async def dismiss(self, workspace_id: UUID, key: str, user_id: UUID) -> None:
-        """A member says an item is not clutter: it is no longer listed."""
+        """A member says an item is not clutter: it is no longer listed. A workspace keeps
+        at most `MAX_DISMISSALS` of them (#688)."""
         async with self._engine.begin() as conn:
             await conn.execute(
-                _DISMISS, {"workspace_id": workspace_id, "key": key[:MAX_KEY], "user_id": user_id}
+                _DISMISS,
+                {
+                    "workspace_id": workspace_id,
+                    "key": key[:MAX_KEY],
+                    "user_id": user_id,
+                    "max": MAX_DISMISSALS,
+                },
             )
 
     async def restore_dismissed(self, workspace_id: UUID) -> int:
@@ -309,6 +317,10 @@ class LinkService:
 
 
 MAX_KEY = 2000
+# A workspace's clean-up answer is cut to this many items per kind, and keeps at most this
+# many dismissals, so neither grows without bound (#688).
+MAX_CLEANUP_ITEMS = 200
+MAX_DISMISSALS = 1000
 
 
 @dataclass(frozen=True, slots=True)
@@ -423,7 +435,10 @@ _DISMISSED = text("SELECT key FROM cleanup_dismissals WHERE workspace_id = :work
 _DISMISS = text(
     """
     INSERT INTO cleanup_dismissals (workspace_id, key, dismissed_by)
-    VALUES (:workspace_id, :key, :user_id)
+    SELECT :workspace_id, :key, :user_id
+    WHERE (
+        SELECT count(*) FROM cleanup_dismissals WHERE workspace_id = :workspace_id
+    ) < :max
     ON CONFLICT (workspace_id, key) DO NOTHING
     """
 )

@@ -92,6 +92,8 @@ To send a page to another member of the workspace, choose **Copy link** in **Pag
 
 The link keeps working when the page is renamed or moved. Opening it shows the page to members of its workspace only.
 
+When you paste the link of a page or a block into a page you are editing, it becomes a page link that shows the target's current title. A link in a page that points to another page of the workspace opens that page inside Trameo, in the same tab; hold <kbd>Ctrl</kbd> (<kbd>⌘</kbd> on a Mac) or use the middle mouse button to open it in a new tab.
+
 ![The menu of a page in the tree, on Copy link](images/copy-link.png)
 
 ### Copying the link of a block

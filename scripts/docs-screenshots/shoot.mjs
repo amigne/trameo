@@ -3023,8 +3023,8 @@ async function tutorialScene(lang, t, data, out, page) {
   await page.keyboard.press("Enter");
   await page.getByLabel(t("Search a database")).fill(content.database);
   await page
-    .getByRole("list", { name: t("Databases of the workspace") })
-    .getByText(content.database, { exact: true })
+    .getByRole("listbox", { name: t("Databases of the workspace") })
+    .getByRole("option", { name: content.database, exact: true })
     .click();
   const embedded = tripEditor.getByRole("button", { name: t("Add a view") });
   await embedded.waitFor();
@@ -3366,8 +3366,8 @@ async function tutorialScene(lang, t, data, out, page) {
   await page.keyboard.press("Enter");
   await page.getByLabel(t("Search a database")).fill(content.database);
   await page
-    .getByRole("list", { name: t("Databases of the workspace") })
-    .getByText(content.database, { exact: true })
+    .getByRole("listbox", { name: t("Databases of the workspace") })
+    .getByRole("option", { name: content.database, exact: true })
     .click();
   await page
     .locator(".ProseMirror figure")

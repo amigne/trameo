@@ -18,7 +18,15 @@ from pycrdt import Doc, Map, XmlFragment
 from trameo.blocks import BlockRegistry, Node, fragment_to_json
 from trameo.core.attributes import clean_aliases
 from trameo.documents.properties import COMPUTED_TYPES, page_values, readable_value
-from trameo.documents.tree import CONTENT, PAGES, read_tags, read_tree
+from trameo.documents.tree import (
+    CONTENT,
+    PAGES,
+    ai_levels,
+    effective_parents,
+    projected_nodes,
+    read_tags,
+    read_tree,
+)
 
 # tsvector values are limited to 1 MB: a very long page is indexed from its start.
 MAX_BODY = 200_000
@@ -62,6 +70,14 @@ def values_text(doc: Doc[Any], page_id: UUID, people: Mapping[str, str]) -> str:
         if prop.type != "checkbox" and prop.type not in COMPUTED_TYPES
     ]
     return " ".join(w for w in words if w)[:MAX_PROPS]
+
+
+def page_levels(doc: Doc[Any]) -> dict[UUID, str]:
+    """Effective AI level of every item of a workspace root document (#699). An indexed body
+    leaves out what the page shows from pages more restricted than itself (#670), so a page
+    that shows others must be read again when their level changes."""
+    nodes = projected_nodes(doc)
+    return ai_levels(nodes, effective_parents(nodes))
 
 
 def root_props(doc: Doc[Any], people: Mapping[str, str]) -> dict[UUID, PageProps]:
