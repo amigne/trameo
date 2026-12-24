@@ -42,7 +42,24 @@ let loading: Promise<Mermaid> | null = null;
 
 function library(): Promise<Mermaid> {
   loading ??= import("mermaid").then(({ default: mermaid }) => {
-    mermaid.initialize({ securityLevel: "strict" });
+    mermaid.initialize({
+      securityLevel: "strict",
+      // A diagram directive (`%%{init}%%`) cannot override these, so a source cannot set
+      // its own styles — in particular `themeCSS`, raw CSS applied to the page while the
+      // diagram is measured (#684). The first five are Mermaid's own defaults.
+      secure: [
+        "secure",
+        "securityLevel",
+        "startOnLoad",
+        "maxTextSize",
+        "maxEdges",
+        "themeCSS",
+        "themeVariables",
+        "fontFamily",
+        "altFontFamily",
+        "htmlLabels",
+      ],
+    });
     return mermaid;
   });
   return loading;
