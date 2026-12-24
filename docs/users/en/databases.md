@@ -235,6 +235,8 @@ The block is read-only and always up to date: a change of a value, of the name o
 - **View of a database** (`/linked-database`) shows an existing database of the workspace: search it, then choose it.
 - **Chart** (`/chart`) shows an existing database as a [chart](#chart): choose the database, then the settings of the chart. The block has its own filters, like any view of the block (see below).
 
+Right after you insert a **View of a database** or a **Chart**, the cursor is in the **Search a database** field: type a few letters, move through the results with the ↑ and ↓ keys, and press <kbd>Enter</kbd> to choose the highlighted one. <kbd>Escape</kbd> leaves the block without choosing. You can still pick a result with the mouse.
+
 The database is shown with its views, or those of the block (see below), and can be edited there as on its own page. In a page you can only read, you can still switch views, without saving the choice.
 
 ![A view of a database inside a page](images/linked-database.png)
