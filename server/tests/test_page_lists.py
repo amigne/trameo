@@ -12,7 +12,13 @@ from tests.conftest import Account, MakeAccount
 from tests.test_page_links import _page_doc, _paragraph, _settle, _text, _write
 from trameo.blocks import BlockRegistry, installed_modules
 from trameo.core.planned import PlannedValue
-from trameo.documents.page_lists import listed_pages, open_tasks, open_tasks_of
+from trameo.documents.page_lists import (
+    MAX_LISTS,
+    expand_page_lists,
+    listed_pages,
+    open_tasks,
+    open_tasks_of,
+)
 from trameo.documents.properties import database_columns
 from trameo.documents.tree import NewItem, add_items, read_tags
 
@@ -256,3 +262,43 @@ async def test_documents_read_by_a_model_follow_ai_access() -> None:
     assert await read(str(uuid4())) is not None  # unknown to the tree: empty
     assert await read(root_doc_id(workspace)) is root
     assert {n.id for n in read_tree(root)} >= {A, D}
+
+
+async def test_a_page_read_loads_each_document_once() -> None:
+    """#677: several task lists on one page scan the workspace, but each document is
+    loaded only once for the whole read."""
+    root = _root()
+    docs = {
+        str(A): _page_doc(_tasks(_task("A1"))),
+        str(C): _page_doc(_tasks(_task("C1"))),
+        str(D): _page_doc(_tasks(_task("D1"))),
+    }
+    loaded: list[str] = []
+
+    async def load(doc_id: str) -> Doc[Any]:
+        loaded.append(doc_id)
+        return docs.get(doc_id) or Doc()
+
+    content = {
+        "type": "doc",
+        "content": [_list("tasks"), _list("tasks"), _list("children", pageId=str(HOME))],
+    }
+    out = await expand_page_lists(content, HOME, root, load)
+    assert loaded, "the task lists should have scanned the workspace"
+    assert len(loaded) == len(set(loaded)), "a document was loaded more than once"
+    task_blocks = [n for n in out["content"] if n["attrs"]["list"] == "tasks"]
+    assert all(b["attrs"]["items"] for b in task_blocks)
+
+
+async def test_only_the_first_lists_of_a_page_are_computed() -> None:
+    """#677: past MAX_LISTS blocks, a list is left without items."""
+    root = _root()
+
+    async def load(doc_id: str) -> Doc[Any]:
+        return Doc()
+
+    blocks = [_list("children", pageId=str(HOME)) for _ in range(MAX_LISTS + 2)]
+    out = await expand_page_lists({"type": "doc", "content": blocks}, A, root, load)
+    computed = out["content"]
+    assert all(b["attrs"]["items"] for b in computed[:MAX_LISTS])
+    assert all(b["attrs"]["items"] == [] for b in computed[MAX_LISTS:])
