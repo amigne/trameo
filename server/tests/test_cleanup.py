@@ -142,6 +142,42 @@ async def test_cleanup_lists_dismisses_and_merges(
     assert after["duplicates"] == []
 
 
+async def test_the_home_page_cannot_be_merged_away(
+    app: FastAPI, client: httpx.AsyncClient, admin: Account
+) -> None:
+    """#720: a merge (write-level) must not move the home role by trashing the home page;
+    merging another page into the home is fine."""
+    shared = await client.post("/api/v1/workspaces", headers=admin.headers, json={"name": "Hm"})
+    workspace_id, root_id = shared.json()["id"], shared.json()["root_doc_id"]
+    a, b = uuid4(), uuid4()
+    root: Doc[Any] = Doc()
+    add_items(root, [NewItem(a, "page", "A"), NewItem(b, "page", "B")], None)
+    await _write(app, root_id, root)
+    await _write(app, str(a), _page_doc(_paragraph(_text("Un"))))
+    await _write(app, str(b), _page_doc(_paragraph(_text("Deux"))))
+    await _settle(app, workspace_id)
+    home = await client.put(
+        f"/api/v1/workspaces/{workspace_id}/home",
+        headers=admin.headers,
+        json={"page_id": str(a)},
+    )
+    assert home.status_code == 200, home.text
+    # Merging A (the home) into B is refused.
+    away = await client.post(
+        f"/api/v1/pages/{b}/merge", headers=admin.headers, json={"page_id": str(a)}
+    )
+    assert away.status_code == 422
+    assert away.json()["code"] == "merge_special_page"
+    # Merging B into A keeps A the home.
+    into = await client.post(
+        f"/api/v1/pages/{a}/merge", headers=admin.headers, json={"page_id": str(b)}
+    )
+    assert into.status_code == 204, into.text
+    listed = await client.get("/api/v1/workspaces", headers=admin.headers)
+    row = next(w for w in listed.json() if w["id"] == workspace_id)
+    assert row["home_page_id"] == str(a)
+
+
 async def test_cleanup_answer_and_dismissals_are_bounded(
     app: FastAPI, client: httpx.AsyncClient, admin: Account, monkeypatch: pytest.MonkeyPatch
 ) -> None:
