@@ -9,11 +9,19 @@ export const MARKER = (key) => `<!-- security-audit:${key} -->`;
 
 const SEVERITIES = ["critical", "high", "moderate", "low", "unknown"];
 
-/** The priority label of the repository for an advisory severity. */
+const PRIORITIES = {
+  critical: "priority:critical",
+  high: "priority:high",
+  moderate: "priority:medium",
+  low: "priority:low",
+};
+
+/**
+ * The priority label of the repository for an advisory severity (#823). An unknown severity
+ * counts as medium until someone reads the advisory: low would let it wait for a later version.
+ */
 export function priorityLabel(severity) {
-  if (severity === "critical" || severity === "high") return "priorité : haute";
-  if (severity === "moderate") return "priorité : moyenne";
-  return "priorité : faible";
+  return PRIORITIES[severity] ?? "priority:medium";
 }
 
 /** The advisory key shared by every tool: its GHSA id when it has one. */
