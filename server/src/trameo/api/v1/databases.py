@@ -21,6 +21,7 @@ from trameo.documents.linked import load_linked
 from trameo.documents.models import Page
 from trameo.documents.properties import (
     COMPUTED_TYPES,
+    MAX_TIME_MS,
     LinkedColumns,
     PropertyDef,
     ValueReader,
@@ -89,7 +90,10 @@ class ColumnOut(BaseModel):
 
 
 def _time(ms: float | None) -> datetime | None:
-    return datetime.fromtimestamp(ms / 1000, tz=UTC) if ms is not None else None
+    # Written by devices: a date Python cannot hold is left out, not an error.
+    if ms is None or not 0 <= ms <= MAX_TIME_MS:
+        return None
+    return datetime.fromtimestamp(ms / 1000, tz=UTC)
 
 
 class RowOut(BaseModel):
