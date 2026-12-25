@@ -1,6 +1,6 @@
 # Administration
 
-Cette section s'adresse à l'administrateur du serveur Trameo. Cliquez sur votre nom en bas de la barre latérale, puis sur **Administration**.
+Cette section s'adresse à l'administrateur du serveur Trameo. Pour installer ou mettre à jour le serveur lui-même, voir [Installer et mettre à jour un serveur](installation.md). Cliquez sur votre nom en bas de la barre latérale, puis sur **Administration**.
 
 Les onglets de gauche sont regroupés en rubriques :
 
@@ -74,7 +74,7 @@ L'onglet **Sauvegardes** montre l'état des sauvegardes du serveur :
 - les alertes prévues si une sauvegarde échoue ou est trop ancienne ;
 - chaque sauvegarde avec sa date, sa taille et son état : **Prouvée** (restaurée avec succès lors d'un essai), **Échec**, **En cours** ou **Non prouvée**.
 
-**Sauvegarder maintenant** lance une sauvegarde aussitôt.
+**Sauvegarder maintenant** lance une sauvegarde aussitôt. Les réglages, les copies sur une autre machine, le chiffrement et la restauration sont expliqués dans [Sauvegarder et restaurer](backup.md).
 
 Quand la dernière sauvegarde a échoué ou est en retard, un avertissement (**Sauvegarde en échec** ou **Sauvegarde en retard**) apparaît au-dessus de votre nom dans la barre latérale ; cliquez dessus pour ouvrir **Administration**.
 
@@ -140,7 +140,7 @@ L'onglet **Export PDF** choisit ce que fait **Exporter en PDF**, dans le menu d'
 
 ![L'onglet Export PDF, dans l'administration](images/admin-pdf.png)
 
-**Produit par le serveur** ne peut être choisi que tant que le service de rendu du serveur tourne ; il se démarre sur le serveur. S'il ne répond plus, les pages s'impriment par le navigateur jusqu'à son retour.
+**Produit par le serveur** ne peut être choisi que tant que le service de rendu du serveur tourne ; il se [démarre sur le serveur](installation.md#services-facultatifs). S'il ne répond plus, les pages s'impriment par le navigateur jusqu'à son retour.
 
 ## Limitations
 

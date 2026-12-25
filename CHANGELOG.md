@@ -6,14 +6,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- A [security policy](SECURITY.md) says how to report a vulnerability in private (#820).
+
 ### Changed
 
 - The jobs finished in the background are removed from the database after 7 days: they weighed on every backup (#805).
 - The Debian base image of the server is updated (#828).
+- PostgreSQL uses pgvector 1.0. An existing database keeps working, with no manual step (#830).
+- The PDF service uses Gotenberg 9. If an instance uses this service, download `docker-compose.yml` again when updating (#830).
+- The administration guides, installation included, are in the user documentation, in English and in French (#826).
 
 ### Fixed
 
 - The title typed while a new page opens no longer ends up in the content of the page (#814).
+- An image is offered as a cover or an icon as soon as a page uses it (#848).
 - **Administration › Connected applications** warns when no application can connect because `TRAMEO_PUBLIC_URL` is not set; the guide and the notes of 0.4.1 explain this requirement (#815).
 
 ## [0.4.1] - 2026-12-24

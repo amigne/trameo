@@ -1,10 +1,10 @@
 # Sauvegarder et restaurer une instance Trameo
 
-Trameo sauvegarde chaque nuit toute l'instance : comptes, espaces, pages, droits et fichiers joints. Chaque sauvegarde est aussitôt **restaurée dans une base jetable et contrôlée**. Une sauvegarde n'est marquée « prouvée » que si cette restauration a réussi. Si une sauvegarde échoue, ou si aucune sauvegarde prouvée n'a moins de 36 heures, une alerte part.
+Trameo sauvegarde chaque nuit toute l'instance : comptes, espaces, pages, droits et fichiers joints. Chaque sauvegarde est aussitôt _restaurée dans une base jetable et contrôlée_. Une sauvegarde n'est marquée « prouvée » que si cette restauration a réussi. Si une sauvegarde échoue, ou si aucune sauvegarde prouvée n'a moins de 36 heures, une alerte part.
 
-Ce guide s'adresse à la personne qui administre l'instance. Les choix sont expliqués dans l'[ADR 0012](adr/0012-backups.md) et, pour le chiffrement, l'[ADR 0047](adr/0047-backup-encryption.md). [English version](backup.md).
+Ce guide s'adresse à la personne qui administre l'instance.
 
-> Pour déplacer un seul espace vers une autre instance, ce n'est pas la sauvegarde qu'il faut : voir [amigne/trameo#11](https://github.com/amigne/trameo/issues/11).
+> Pour déplacer un seul espace vers une autre instance, utilisez un [export](export.md) plutôt qu'une sauvegarde.
 
 ## 1. Ce qui est sauvegardé, et où
 
@@ -15,32 +15,32 @@ backups/
   blobs/sha256/…              fichiers joints, partagés par toutes les sauvegardes
   2026-12-01T033000Z/
     db.dump                   base PostgreSQL (pg_dump, compressé)
-    db.dump.sealed            la même, chiffrée (sauvegardes chiffrées, voir § 5)
+    db.dump.age               la même, chiffrée (sauvegardes chiffrées, voir § 5)
     manifest.json             contenu, comptages, empreintes
     verification.json         résultat de la preuve
 ```
 
-- La **base** est sauvegardée en entier, dans une image cohérente même pendant que les gens écrivent.
-- Les **fichiers joints** ne sont copiés qu'une fois : une sauvegarde ne copie que les nouveaux.
-- Les **14 dernières sauvegardes prouvées** sont gardées. Les échecs sont retirés dès qu'une sauvegarde plus récente est prouvée.
+- La base est sauvegardée en entier, dans une image cohérente même pendant que les gens écrivent.
+- Les fichiers joints ne sont copiés qu'une fois : une sauvegarde ne copie que les nouveaux.
+- Les _14 dernières sauvegardes prouvées_ sont gardées. Les échecs sont retirés dès qu'une sauvegarde plus récente est prouvée.
 
 ## 2. Réglages
 
 Dans le fichier `.env`, à côté de `docker-compose.yml` :
 
-| Variable                         | Défaut             | Rôle                                                      |
-| -------------------------------- | ------------------ | --------------------------------------------------------- |
-| `TRAMEO_BACKUP_CRON`             | `30 3 * * *`       | heure de la sauvegarde quotidienne (format cron, **UTC**) |
-| `TRAMEO_BACKUP_KEEP`             | `14`               | nombre de sauvegardes prouvées gardées                    |
-| `TRAMEO_BACKUP_MAX_AGE_HOURS`    | `36`               | âge au-delà duquel une alerte part                        |
-| `TRAMEO_BACKUP_RECIPIENTS`       | —                  | destinataires age qui chiffrent les sauvegardes (§ 5)     |
-| `TRAMEO_BACKUP_IDENTITY`         | —                  | identité age qui relit les sauvegardes (§ 5)              |
-| `TRAMEO_ALERT_WEBHOOK_URL`       | —                  | adresse qui reçoit les alertes (POST JSON)                |
-| `TRAMEO_ALERT_EMAIL`             | —                  | adresse qui reçoit les alertes par courriel               |
-| `TRAMEO_SMTP_HOST`, `…_PORT`     | —, `587`           | serveur d'envoi de courriel                               |
-| `TRAMEO_SMTP_USER`, `…_PASSWORD` | —                  | identifiants du serveur d'envoi                           |
-| `TRAMEO_SMTP_FROM`               | `TRAMEO_SMTP_USER` | expéditeur                                                |
-| `TRAMEO_SMTP_SECURITY`           | `starttls`         | `starttls` (587), `tls` (465) ou `none` (relais local)    |
+| Variable                         | Défaut             | Rôle                                                   |
+| -------------------------------- | ------------------ | ------------------------------------------------------ |
+| `TRAMEO_BACKUP_CRON`             | `30 3 * * *`       | heure de la sauvegarde quotidienne (format cron, UTC)  |
+| `TRAMEO_BACKUP_KEEP`             | `14`               | nombre de sauvegardes prouvées gardées                 |
+| `TRAMEO_BACKUP_MAX_AGE_HOURS`    | `36`               | âge au-delà duquel une alerte part                     |
+| `TRAMEO_BACKUP_RECIPIENTS`       | —                  | destinataires age qui chiffrent les sauvegardes (§ 5)  |
+| `TRAMEO_BACKUP_IDENTITY`         | —                  | identité age qui relit les sauvegardes (§ 5)           |
+| `TRAMEO_ALERT_WEBHOOK_URL`       | —                  | adresse qui reçoit les alertes (POST JSON)             |
+| `TRAMEO_ALERT_EMAIL`             | —                  | adresse qui reçoit les alertes par courriel            |
+| `TRAMEO_SMTP_HOST`, `…_PORT`     | —, `587`           | serveur d'envoi de courriel                            |
+| `TRAMEO_SMTP_USER`, `…_PASSWORD` | —                  | identifiants du serveur d'envoi                        |
+| `TRAMEO_SMTP_FROM`               | `TRAMEO_SMTP_USER` | expéditeur                                             |
+| `TRAMEO_SMTP_SECURITY`           | `starttls`         | `starttls` (587), `tls` (465) ou `none` (relais local) |
 
 Puis :
 
@@ -50,7 +50,7 @@ docker compose up -d
 
 ### Alertes
 
-Configurez **au moins un canal**. Sans alerte, une sauvegarde qui échoue en silence ne protège de rien.
+Configurez _au moins un canal_. Sans alerte, une sauvegarde qui échoue en silence ne protège de rien.
 
 Une alerte part :
 
@@ -74,8 +74,8 @@ Le webhook reçoit :
 
 ## 3. Suivre les sauvegardes
 
-- **Dans Trameo** : menu du compte › **Administration** › **Sauvegardes**. On y trouve l'état, la liste des sauvegardes et le détail de chaque preuve. Le bouton **Sauvegarder maintenant** en lance une tout de suite. Un bandeau « Sauvegarde en échec » ou « Sauvegarde en retard » apparaît pour les administrateurs dans la barre latérale.
-- **En ligne de commande** :
+- Dans Trameo : menu du compte › **Administration** › **Sauvegardes**. On y trouve l'état, la liste des sauvegardes et le détail de chaque preuve. Le bouton **Sauvegarder maintenant** en lance une tout de suite. Un bandeau **Sauvegarde en échec** ou **Sauvegarde en retard** apparaît pour les administrateurs dans la barre latérale.
+- En ligne de commande :
 
   ```bash
   docker compose exec worker trameo backup list
@@ -101,17 +101,18 @@ Le webhook reçoit :
 | schéma          | la version du schéma restauré est celle de la sauvegarde                                                         |
 | comptages       | chaque table a autant de lignes qu'au moment de la sauvegarde                                                    |
 | documents       | les documents (jusqu'à 1 000) se relisent, contenu des pages compris                                             |
+| sealing         | sauvegardes chiffrées seulement : la base a été chiffrée, et sa copie en clair supprimée                         |
 
 Le compte PostgreSQL doit pouvoir créer une base. C'est le cas avec l'image `postgres` de `docker-compose.yml`.
 
 ## 4. Copier les sauvegardes hors de la machine
 
-Une sauvegarde sur le même disque ne protège ni d'une panne de ce disque, ni d'un vol, ni d'un incendie. **Copiez le volume `backups` ailleurs**, chaque jour, après l'heure de la sauvegarde.
+Une sauvegarde sur le même disque ne protège ni d'une panne de ce disque, ni d'un vol, ni d'un incendie. _Copiez le volume `backups` ailleurs_, chaque jour, après l'heure de la sauvegarde.
 
 Son contenu se prête bien à une copie incrémentale : des dossiers datés et des fichiers qui ne changent jamais. Quelques façons de faire :
 
-- **restic** ou **borg** vers un autre serveur ou un stockage objet (S3, B2…), avec chiffrement ;
-- **rsync** vers un NAS :
+- restic ou borg vers un autre serveur ou un stockage objet (S3, B2…), avec chiffrement ;
+- rsync vers un NAS :
 
   ```bash
   rsync -a --delete /var/lib/docker/volumes/trameo_backups/_data/ nas:/sauvegardes/trameo/
@@ -127,12 +128,12 @@ docker volume inspect trameo_backups --format '{{ .Mountpoint }}'
 
 ## 5. Chiffrer les sauvegardes
 
-Sans réglage, les sauvegardes sont écrites en clair : qui lit leur copie lit tout le contenu de l'instance. Avec des destinataires, la base et les fichiers joints sont chiffrés avec [age](https://age-encryption.org) avant d'être écrits dans le volume `backups`, avec des clés **post-quantiques**. Cette clé est distincte de `TRAMEO_SECRETS_KEY`.
+Sans réglage, les sauvegardes sont écrites en clair : qui lit leur copie lit tout le contenu de l'instance. Avec des destinataires, la base et les fichiers joints sont chiffrés avec [age](https://age-encryption.org) avant d'être écrits dans le volume `backups`, avec des clés _post-quantiques_. Cette clé est distincte de `TRAMEO_SECRETS_KEY`.
 
 Une clé age a deux parties :
 
-- le **destinataire** (`age1pq1…`, dans `TRAMEO_BACKUP_RECIPIENTS`) : il chiffre. Plusieurs destinataires peuvent être donnés, séparés par des virgules : chacune de leurs identités ouvre les sauvegardes ;
-- l'**identité** (`AGE-SECRET-KEY-PQ-1…`, dans `TRAMEO_BACKUP_IDENTITY`) : elle déchiffre. Sans elle, le serveur chiffre mais **ne peut pas relire** ses sauvegardes : quelqu'un qui prend le serveur ne lit pas les sauvegardes déjà faites. Gardez-la ailleurs (gestionnaire de mots de passe, coffre) et ne la donnez au serveur que pour restaurer ; ou mettez-la dans `.env` pour que la preuve puisse restaurer à nouveau les sauvegardes plus anciennes, si le serveur peut lire ses sauvegardes.
+- le _destinataire_ (`age1pq1…`, dans `TRAMEO_BACKUP_RECIPIENTS`) : il chiffre. Plusieurs destinataires peuvent être donnés, séparés par des virgules : chacune de leurs identités ouvre les sauvegardes ;
+- l'_identité_ (`AGE-SECRET-KEY-PQ-1…`, dans `TRAMEO_BACKUP_IDENTITY`) : elle déchiffre. Sans elle, le serveur chiffre mais _ne peut pas relire_ ses sauvegardes : quelqu'un qui prend le serveur ne lit pas les sauvegardes déjà faites. Gardez-la ailleurs (gestionnaire de mots de passe, coffre) et ne la donnez au serveur que pour restaurer ; ou mettez-la dans `.env` pour que la preuve puisse restaurer à nouveau les sauvegardes plus anciennes, si le serveur peut lire ses sauvegardes.
 
 Créer une clé :
 
@@ -142,7 +143,7 @@ docker compose run --rm --no-deps worker trameo backup keys
 
 affiche un destinataire (`TRAMEO_BACKUP_RECIPIENTS=…`) et son identité (`TRAMEO_BACKUP_IDENTITY=…`). Mettre le destinataire dans `.env`, puis `docker compose up -d`. Seuls les destinataires post-quantiques sont acceptés (`age1pq1…`, ou `age1tagpq1…` pour une clé matérielle). Le worker refuse de démarrer si une clé est mal recopiée, ou si l'identité n'est pas l'un des destinataires.
 
-> **Perdre l'identité, c'est perdre les sauvegardes chiffrées pour elle.** Gardez-la **hors du serveur et de la copie des sauvegardes**, à au moins deux endroits. Personne ne peut relire une sauvegarde sans elle.
+> _Perdre l'identité, c'est perdre les sauvegardes chiffrées pour elle._ Gardez-la _hors du serveur et de la copie des sauvegardes_, à au moins deux endroits. Personne ne peut relire une sauvegarde sans elle.
 
 Ce qui change :
 
@@ -174,7 +175,7 @@ Avant 0.4.0, les sauvegardes étaient chiffrées avec `TRAMEO_BACKUP_KEY` (clé 
 
 ## 6. Restaurer
 
-La restauration **remplace toute la base** de l'instance par celle de la sauvegarde, et recopie les fichiers joints manquants. Tout ce qui a été écrit après la sauvegarde est perdu.
+La restauration _remplace toute la base_ de l'instance par celle de la sauvegarde, et recopie les fichiers joints manquants. Tout ce qui a été écrit après la sauvegarde est perdu.
 
 1. Choisir la sauvegarde (de préférence une sauvegarde « ok », c'est-à-dire prouvée) :
 
@@ -212,7 +213,7 @@ Avant de restaurer, la commande vérifie l'empreinte du dump et la présence de 
 
 ### Ce que voient les appareils après une restauration
 
-Chaque restauration donne à l'instance une nouvelle **génération** ([ADR 0019](adr/0019-restore-generation.md)). Les appareils gardent une copie locale de leurs pages ; à leur prochaine connexion, ils voient que cette copie appartient à une génération précédente et **ne la renvoient pas** au serveur :
+Chaque restauration donne à l'instance une nouvelle _génération_. Les appareils gardent une copie locale de leurs pages ; à leur prochaine connexion, ils voient que cette copie appartient à une génération précédente et _ne la renvoient pas_ au serveur :
 
 - s'ils n'ont rien que la sauvegarde ignore, ils effacent leur copie locale et rechargent l'état restauré, sans rien demander ;
 - sinon, une fenêtre « L'instance a été restaurée » liste les pages modifiées depuis la sauvegarde (et les fichiers qui n'avaient pas été envoyés). « Télécharger (Markdown) » enregistre la version locale de ces pages dans un fichier ; « Continuer » efface la copie locale et recharge l'état restauré.
@@ -221,7 +222,7 @@ Rien n'est fusionné automatiquement : l'état restauré l'emporte. Un onglet re
 
 ### Sur une nouvelle machine
 
-1. Installer Trameo comme d'habitude (`.env` avec le **même** `POSTGRES_PASSWORD` ou un nouveau, peu importe), sans le démarrer. Pour des sauvegardes chiffrées, remettre les mêmes `TRAMEO_BACKUP_RECIPIENTS`, et donner l'identité à la restauration (§ 6, étape 3).
+1. Installer Trameo comme d'habitude (`.env` avec le _même_ `POSTGRES_PASSWORD` ou un nouveau, peu importe), sans le démarrer. Pour des sauvegardes chiffrées, remettre les mêmes `TRAMEO_BACKUP_RECIPIENTS`, et donner l'identité à la restauration (§ 6, étape 3).
 2. Recopier les sauvegardes dans le volume `backups` (par exemple avec `restic restore` ou `rsync` dans le chemin donné par `docker volume inspect`).
 3. Démarrer seulement la base, puis restaurer et tout démarrer :
 
@@ -255,4 +256,4 @@ La preuve automatique restaure chaque sauvegarde, mais pas sur une machine neuve
 | `sealed with the key … this instance …`         | la sauvegarde a été chiffrée pour d'autres destinataires ou avec une ancienne clé : les remettre pour la relire                                                                         |
 | `… is needed: TRAMEO_BACKUP_IDENTITY …`         | sauvegarde chiffrée : donner `TRAMEO_BACKUP_IDENTITY` (ou `TRAMEO_BACKUP_PRIVATE_KEY` pour l'ancien format) à la commande de restauration                                               |
 | `TRAMEO_BACKUP_RECIPIENTS: only post-quantum…`  | un destinataire age classique (`age1…`) : créer une clé post-quantique avec `trameo backup keys`                                                                                        |
-| « Sauvegarde en retard »                        | le worker ne tourne pas, ou les sauvegardes échouent : `docker compose ps`, puis `docker compose logs worker`                                                                           |
+| **Sauvegarde en retard**                        | le worker ne tourne pas, ou les sauvegardes échouent : `docker compose ps`, puis `docker compose logs worker`                                                                           |
