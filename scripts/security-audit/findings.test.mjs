@@ -162,9 +162,11 @@ describe("issues", () => {
       ],
     );
     assert.equal(severityOf(groups[0].items), "high");
-    assert.equal(priorityLabel("high"), "priorité : haute");
-    assert.equal(priorityLabel("moderate"), "priorité : moyenne");
-    assert.equal(priorityLabel("unknown"), "priorité : faible");
+    assert.equal(priorityLabel("critical"), "priority:critical");
+    assert.equal(priorityLabel("high"), "priority:high");
+    assert.equal(priorityLabel("moderate"), "priority:medium");
+    assert.equal(priorityLabel("low"), "priority:low");
+    assert.equal(priorityLabel("unknown"), "priority:medium");
   });
 
   test("the body names the refs, the package, the fix, and carries the marker", () => {
