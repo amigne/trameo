@@ -1,6 +1,6 @@
 /**
  * Changes made offline when the session ends (#860): the device keeps them, says so on the
- * sign-in screen, and sends them once the same account signs in again.
+ * sign-in screen, and sends them once the same account signs in again, on whatever page.
  *
  * Runs against a disposable Trameo whose administrator account exists (the CI stack):
  *   TRAMEO_URL=http://localhost:8080 TRAMEO_ADMIN_EMAIL=… TRAMEO_ADMIN_PASSWORD=… \
@@ -16,6 +16,12 @@ const created = await ok(
     data: { title: "Unsent changes", markdown: "Sent text." },
   }),
   "page",
+);
+const other = await ok(
+  await api.post(`/api/v1/workspaces/${space.id}/pages`, {
+    data: { title: "Another page", markdown: "Elsewhere." },
+  }),
+  "another page",
 );
 const markdown = async () => (await api.get(`/api/v1/pages/${created.id}/markdown`)).text();
 
@@ -72,7 +78,8 @@ try {
   log("the sign-in screen tells of the changes");
   if ((await markdown()).includes("Written offline.")) throw new Error("already sent");
 
-  await page.goto("/");
+  // Signing in on another page: the changed one is sent without being shown.
+  await page.goto(`/p/${other.id}`);
   await notice(page).waitFor({ timeout: 30_000 });
   await page.getByLabel("Email address").fill(ADMIN.email);
   await page.getByLabel("Password", { exact: true }).fill(ADMIN.password);
@@ -81,7 +88,8 @@ try {
     if (i === 60) throw new Error("the changes were not sent");
     await page.waitForTimeout(500);
   }
-  log("sent once signed in again");
+  if (!page.url().includes(other.id)) throw new Error(`not on the other page: ${page.url()}`);
+  log("sent once signed in again, from another page");
 
   // Everything sent: the end of the session erases the device.
   await open(page);

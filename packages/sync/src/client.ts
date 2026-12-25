@@ -86,6 +86,8 @@ export interface OpenDocument {
   /** Last refusal received since the connection, or null. */
   readonly denied: Denial | null;
   onDenied(listener: (denied: Denial | null) => void): () => void;
+  /** Called each time the server has been sent all this device holds, local copy included. */
+  onSent(listener: () => void): () => void;
   /** Frees the document when nobody uses it any more. */
   release(): void;
 }
@@ -100,6 +102,11 @@ interface Entry {
   syncedListeners: Set<(synced: boolean) => void>;
   denied: Denial | null;
   deniedListeners: Set<(denied: Denial | null) => void>;
+  /** The local copy is in the document. */
+  loaded: boolean;
+  /** The server was sent what it lacked, since the last connection. */
+  answered: boolean;
+  sentListeners: Set<() => void>;
   /** When this device last changed the document (0: never). */
   changedAt: number;
   refs: number;
@@ -287,6 +294,10 @@ export class SyncClient {
         current.deniedListeners.add(listener);
         return () => current.deniedListeners.delete(listener);
       },
+      onSent: (listener) => {
+        current.sentListeners.add(listener);
+        return () => current.sentListeners.delete(listener);
+      },
       release: () => {
         if (released) return;
         released = true;
@@ -354,6 +365,9 @@ export class SyncClient {
       syncedListeners: new Set(),
       denied: null,
       deniedListeners: new Set(),
+      loaded: persistence === undefined,
+      answered: false,
+      sentListeners: new Set(),
       changedAt: 0,
       refs: 0,
       cleanup: () => {
@@ -368,7 +382,21 @@ export class SyncClient {
         doc.destroy();
       },
     };
+    void whenLoaded.then(() => {
+      entry.loaded = true;
+      this.#whenSent(entry);
+    });
     return entry;
+  }
+
+  /**
+   * Everything is sent once the server has said what it lacks and the local copy is loaded,
+   * in either order: what is loaded after the answer is sent as it comes.
+   */
+  #whenSent(entry: Entry): void {
+    if (!entry.loaded || !entry.answered) return;
+    this.#options.onUnsent?.(entry.id, false);
+    for (const listener of [...entry.sentListeners]) listener();
   }
 
   #subscribe(entry: Entry): void {
@@ -397,7 +425,10 @@ export class SyncClient {
       const kind = syncProtocol.readSyncMessage(decoder, reply, entry.doc, this);
       if (encoding.length(reply) > replyStart) this.#send(reply);
       // The server said what it has: it was just sent everything else.
-      if (kind === syncProtocol.messageYjsSyncStep1) this.#options.onUnsent?.(docId, false);
+      if (kind === syncProtocol.messageYjsSyncStep1) {
+        entry.answered = true;
+        this.#whenSent(entry);
+      }
       if (kind === syncProtocol.messageYjsSyncStep2) {
         // A completed exchange: the server works, the next drop starts again from the
         // shortest delay (#553).
@@ -466,6 +497,7 @@ export class SyncClient {
       if (unsure && entry.synced && Date.now() - entry.changedAt < UNSURE) {
         this.#options.onUnsent?.(entry.id, true);
       }
+      entry.answered = false;
       this.#setSynced(entry, false);
       // The others' cursors are no longer reliable without a connection.
       const others = [...entry.awareness.getStates().keys()].filter(

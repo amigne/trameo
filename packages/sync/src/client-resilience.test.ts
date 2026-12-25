@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as syncProtocol from "y-protocols/sync";
 import * as Y from "yjs";
 import { CLOSE_UNAUTHORIZED, STABLE_CONNECTION, SyncClient } from "./client.ts";
-import { MESSAGE_SYNC, startFrame } from "./frames.ts";
+import { MESSAGE_SYNC, readFrame, startFrame } from "./frames.ts";
 
 /** A WebSocket the test drives: `sockets` lists those created, in order. */
 class FakeSocket {
@@ -78,6 +78,17 @@ function step1(docId: string): Uint8Array {
   return encoding.toUint8Array(encoder);
 }
 
+/** What a server would hold after the frames sent into `socket` for `docId`. */
+function received(socket: FakeSocket, docId: string): Y.Doc {
+  const doc = new Y.Doc();
+  for (const data of socket.sent) {
+    const frame = readFrame(data);
+    if (frame.docId !== docId || frame.messageType !== MESSAGE_SYNC) continue;
+    syncProtocol.readSyncMessage(frame.decoder, encoding.createEncoder(), doc, null);
+  }
+  return doc;
+}
+
 describe("changes the server has not received (#860)", () => {
   function tracked() {
     const unsent = new Set<string>();
@@ -135,6 +146,54 @@ describe("changes the server has not received (#860)", () => {
     expect([...unsent]).toEqual(["page-a"]);
     sync.destroy();
   });
+
+  for (const [order, slow] of [
+    ["before its local copy is loaded", true],
+    ["after its local copy is loaded", false],
+  ] as const) {
+    it(`sends a document reopened for its changes, the server answering ${order}`, async () => {
+      const stored = new Y.Doc();
+      stored.getText("t").insert(0, "offline");
+      let load = () => {};
+      const unsent = new Set(["page-a"]);
+      const sync = client({
+        persistence: (_id, doc) => ({
+          whenSynced: new Promise<void>((resolve) => {
+            load = () => {
+              Y.applyUpdate(doc, Y.encodeStateAsUpdate(stored), "indexeddb");
+              resolve();
+            };
+          }),
+          destroy: () => {},
+        }),
+        onUnsent: (id, waiting) => {
+          if (!waiting) unsent.delete(id);
+        },
+      });
+      // Like the application, which lets go of the page as soon as it is sent.
+      const page = sync.open("page-a");
+      const sent = vi.fn(() => page.release());
+      page.onSent(sent);
+      sync.connect();
+      if (!slow) {
+        load();
+        await page.whenLoaded;
+      }
+      last().open();
+      // The order of the server: what we lack, then what it has.
+      last().receive(step2("page-a"));
+      last().receive(step1("page-a"));
+      if (slow) {
+        expect(sent).not.toHaveBeenCalled();
+        expect([...unsent]).toEqual(["page-a"]);
+        load();
+      }
+      await vi.waitFor(() => expect(sent).toHaveBeenCalledOnce());
+      expect([...unsent]).toEqual([]);
+      expect(received(last(), "page-a").getText("t").toString()).toBe("offline");
+      sync.destroy();
+    });
+  }
 
   it("does not list what comes from the local copy", () => {
     const { sync, unsent, page } = tracked();
