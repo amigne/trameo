@@ -264,6 +264,9 @@ async def test_held_documents_wait_then_refuse_what_was_removed() -> None:
     # The device is told, and keeps what it wrote.
     assert sender.received
     assert sender in room.read_only
+    # The server's own writers are told too, rather than believing it was kept.
+    with pytest.raises(sync_hub.DocumentRemoved):
+        await hub.apply_server_update("page", update)
 
 
 def test_what_is_owed_adds_up() -> None:

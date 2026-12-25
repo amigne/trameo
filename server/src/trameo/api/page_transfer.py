@@ -627,6 +627,11 @@ class _Read:
     # What gets a new id: items, synced contents, files, threads and comments.
     renamed: set[str]
 
+    def touched(self) -> set[str]:
+        """The documents a move takes away or writes in, the trees apart."""
+        pages = {COMMENTS_PREFIX + str(i) for i in self.selection.of_kind("page")}
+        return {*self.documents, *pages, *(str(i) for i in self.row_databases)}
+
     def rows_of(self, doc_id: str, ids: Mapping[str, str]) -> frozenset[str] | None:
         """The rows kept of a database, by their new id."""
         database = UUID(doc_id)
@@ -798,29 +803,35 @@ async def transfer(
     async with services.transfers.slot(user_id):
         reader = _Reader(services, source_ws, dest_ws, chosen, parent, mode)
         copies = _Copies(services, dest_ws, user_id)
-        roots = [root_doc_id(source_ws), root_doc_id(dest_ws)]
         for turn in range(1, _ROUNDS + 1):
             read = await reader.read()
             await copies.prepare(read)
+            if mode == "copy":
+                # The source is left alone: nobody waits for it.
+                if allowed is not None:
+                    await allowed()
+                written = await _write_documents(services, user, read, copies)
+                async with services.hub.holding([root_doc_id(dest_ws)]) as held:
+                    await _write_tree(services, user, held, read, copies.ids, dest_ws, parent, mode)
+                break
             # From here on, what others write in the pages waits: it is either in the copies,
-            # or refused, never lost. A copy leaves its source alone.
-            kept = list(roots)
-            if mode == "move":
-                kept += read.documents
-                kept += [COMMENTS_PREFIX + str(i) for i in read.selection.of_kind("page")]
-                kept += [str(i) for i in read.row_databases]
+            # or refused, never lost.
+            kept = {root_doc_id(source_ws), root_doc_id(dest_ws), *read.touched()}
             async with services.hub.holding(kept) as held:
                 read = await reader.read()
                 late = not read.renamed <= copies.ids.keys()
-                moved = not {str(i) for i in read.row_databases} <= set(kept)
-                if (late or (moved and mode == "move")) and turn < _ROUNDS:
+                more = not read.touched() <= kept
+                if (late or more) and turn < _ROUNDS:
                     # A subpage, a file or a thread added meanwhile: prepared first.
                     continue
-                if moved and mode == "move":
+                if more:
                     raise TransferError("The pages keep changing.")
                 if allowed is not None:
                     await allowed()
-                written = await _write(services, user, held, read, copies, dest_ws, parent, mode)
+                await copies.prepare(read)
+                written = await _write_documents(services, user, read, copies)
+                await _write_tree(services, user, held, read, copies.ids, dest_ws, parent, mode)
+                await _clear(services, user, held, read, copies.ids)
             break
         await services.projector.flush()
         for written_id, cited in written.items():
@@ -831,20 +842,11 @@ async def transfer(
     return Outcome(dest_ws, {top: UUID(item_ids[str(top)]) for top in read.selection.tops})
 
 
-async def _write(
-    services: Services,
-    user: Any,
-    held: Held,
-    read: _Read,
-    copies: _Copies,
-    dest_ws: UUID,
-    parent: UUID | None,
-    mode: Mode,
+async def _write_documents(
+    services: Services, user: Any, read: _Read, copies: _Copies
 ) -> dict[UUID, frozenset[UUID]]:
-    """Writes the copies, then their entries in the destination, then removes the source of
-    a move. Returns the files each copy cites."""
-    await copies.prepare(read)
-    ids, selection = copies.ids, read.selection
+    """Writes the copies; returns the files each one cites."""
+    ids = copies.ids
     written: dict[UUID, frozenset[UUID]] = {}
     for doc_id, state in read.documents.items():
         copy, cited = await copies.of(doc_id, state, read.rows_of(doc_id, ids))
@@ -853,7 +855,21 @@ async def _write(
     for page_id, state in read.comments.items():
         copy, _ = await copies.of(COMMENTS_PREFIX + page_id, state)
         await services.hub.apply_server_update(COMMENTS_PREFIX + ids[page_id], copy, user)
+    return written
 
+
+async def _write_tree(
+    services: Services,
+    user: Any,
+    held: Held,
+    read: _Read,
+    ids: Mapping[str, str],
+    dest_ws: UUID,
+    parent: UUID | None,
+    mode: Mode,
+) -> None:
+    """Writes the entries of the copies in the destination."""
+    selection = read.selection
     row_values = {}
     for row_id, db_id in selection.rows_alone.items():
         db = read.row_databases[db_id]
@@ -874,9 +890,6 @@ async def _write(
     )
     if update is not None:
         await held.apply(dest_root_id, update, user)
-    if mode == "move":
-        await _clear(services, user, held, read, ids)
-    return written
 
 
 async def _clear(

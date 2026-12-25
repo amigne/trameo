@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { finishSignOut, PENDING_LOGOUT, signOut } from "./pending-logout.ts";
 
 const stored = new Map<string, string>();
-const answer = vi.fn<() => Promise<{ status: number }>>();
+const answer = vi.fn<() => Promise<{ ok: boolean }>>();
 
 beforeEach(() => {
   stored.clear();
@@ -17,7 +17,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 it("signs out at once when the server answers", async () => {
-  answer.mockResolvedValue({ status: 204 });
+  answer.mockResolvedValue({ ok: true });
   await signOut();
   expect(stored.has(PENDING_LOGOUT)).toBe(false);
   await finishSignOut();
@@ -29,9 +29,9 @@ it("keeps an offline sign-out until the server has received it", async () => {
   await signOut();
   expect(stored.has(PENDING_LOGOUT)).toBe(true);
   // Nothing else is asked of the server before.
-  answer.mockResolvedValueOnce({ status: 503 });
+  answer.mockResolvedValueOnce({ ok: false });
   await expect(finishSignOut()).rejects.toThrow();
-  answer.mockResolvedValueOnce({ status: 204 });
+  answer.mockResolvedValueOnce({ ok: true });
   await Promise.all([finishSignOut(), finishSignOut()]);
   expect(answer).toHaveBeenCalledTimes(3);
   expect(stored.has(PENDING_LOGOUT)).toBe(false);

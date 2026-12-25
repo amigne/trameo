@@ -47,6 +47,10 @@ async def transfer_pages(
     write in the destination."""
 
     async def allowed() -> None:
+        account = await services.identity.get_user(user.user.id)
+        revoked = user.token and await services.tokens.resolve_digest(user.session) is None
+        if account is None or account.disabled or revoked:
+            raise ApiError(status.HTTP_401_UNAUTHORIZED, "login_required", "Sign-in required")
         await require(services, user, workspace_id, "write" if body.mode == "move" else "read")
         await require(services, user, body.destination_workspace_id, "write")
 

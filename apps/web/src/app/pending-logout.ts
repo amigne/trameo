@@ -23,19 +23,22 @@ function setPending(pending: boolean): void {
 }
 
 async function send(): Promise<void> {
+  // Another tab may have done it while this one waited its turn.
+  if (!isPending()) return;
   const response = await fetch("/api/v1/auth/logout", {
     method: "POST",
     credentials: "same-origin",
   });
-  // The server failed: the session may still be open.
-  if (response.status >= 500) throw new Error("sign-out not received");
+  // Refused on the way or failed: the session may still be open.
+  if (!response.ok) throw new Error("sign-out not received");
   setPending(false);
 }
 
-/** Signs out, now or as soon as the server answers. */
-export async function signOut(): Promise<void> {
-  setPending(true);
-  await send().catch(() => undefined);
+/** One tab at a time: a late answer would sign out whoever signed in since in another one. */
+function inTurn(work: () => Promise<void>): Promise<void> {
+  // Absent outside HTTPS.
+  const locks = globalThis.navigator?.locks as LockManager | undefined;
+  return locks ? locks.request("trameo.logout", work) : work();
 }
 
 let finishing: Promise<void> | null = null;
@@ -43,8 +46,14 @@ let finishing: Promise<void> | null = null;
 /** Finishes an earlier sign-out; fails as long as the server has not received it. */
 export async function finishSignOut(): Promise<void> {
   if (!isPending()) return;
-  finishing ??= send().finally(() => {
+  finishing ??= inTurn(send).finally(() => {
     finishing = null;
   });
   await finishing;
+}
+
+/** Signs out, now or as soon as the server answers. */
+export async function signOut(): Promise<void> {
+  setPending(true);
+  await finishSignOut().catch(() => undefined);
 }

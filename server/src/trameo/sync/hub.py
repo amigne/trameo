@@ -178,6 +178,10 @@ def _known_part(state: bytes, update: bytes) -> bytes | None:
     return known if known != unchanged else None
 
 
+class DocumentRemoved(Exception):
+    """The server writes in a document whose item was removed for good meanwhile."""
+
+
 class Held:
     """Documents nobody else writes in meanwhile (`SyncHub.holding`)."""
 
@@ -432,7 +436,8 @@ class SyncHub:
         if bucket is None:
             now = time.monotonic()
             for other, kept in list(self._cost_buckets.items()):
-                if now - kept.updated > COSTLY_BURST / COSTLY_PER_SECOND:
+                # Full again: nothing is owed any more.
+                if kept.tokens + (now - kept.updated) * kept.rate >= kept.burst:
                     del self._cost_buckets[other]
             bucket = TokenBucket(COSTLY_BURST, COSTLY_PER_SECOND)
             self._cost_buckets[key] = bucket
@@ -489,7 +494,9 @@ class SyncHub:
         self, peer: Peer | None, room: Room, payload: bytes, principal: object | None
     ) -> tuple[bool, set[tuple[Any, ...]]]:
         """`_apply`, the lock of the room being held; also gives what is nested too deep."""
-        if peer is not None and room.retired:
+        if room.retired:
+            if peer is None:
+                raise DocumentRemoved(room.doc_id)
             return False, set()
         looked = await self._look(room, payload, self._roots if peer is not None else None)
         if looked is None:
