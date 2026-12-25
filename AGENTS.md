@@ -51,8 +51,11 @@ Run them all before pushing. They must all pass, with no finding of medium sever
 | Messages and guide                         | `pnpm messages:check` · `pnpm docs:check`                                                                                                                                                      |
 | Scripts                                    | `node --test scripts/bump-version.test.mjs` · `node --test scripts/security-audit/findings.test.mjs` · `node scripts/bump-version.mjs --check`                                                 |
 | Native clients (`apps/desktop/src-tauri/`) | `cargo fmt --check` · `cargo clippy --locked --all-targets -- -D warnings` · `cargo test --locked`, after `pnpm build`                                                                         |
+| Security                                   | `scripts/scan-secrets.sh` (secrets in the history) · the dependency audit, see [docs/security-audit.md](docs/security-audit.md#locally)                                                        |
 
 `uv run pytest` starts PostgreSQL in a container. A few backup tests are skipped when [age](https://github.com/FiloSottile/age) is not installed; the CI runs them.
+
+The secret scan reads every commit of the branch and hides the values it finds. A false positive is accepted by its fingerprint in `.gitleaksignore`. A real secret is revoked at once and reported privately, like a [vulnerability](#vulnerabilities): removing it is not enough, since it stays in the history.
 
 After a change to the API, run `pnpm api:generate` and commit the files it writes. A new migration also needs the expected revision updated in `server/tests/test_api.py`.
 
