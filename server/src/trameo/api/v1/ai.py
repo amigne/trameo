@@ -1171,7 +1171,7 @@ async def _markdown(
     to the pages it may read (#112, #670)."""
     root = await services.load_doc(root_doc_id(page.workspace_id))
     every = await services.documents.list_pages(page.workspace_id)
-    titles = {str(p.id): p.title.strip() or tr("Untitled") for p in every}
+    titles = ai_context.shown_titles(every, local)
 
     def aliases(other: str) -> list[str] | None:
         if other not in titles:

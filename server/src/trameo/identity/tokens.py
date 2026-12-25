@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from trameo.core.token_scope import TOKEN_ACCESS, TokenAccess, TokenScope
 from trameo.identity.credentials import token_hash
-from trameo.identity.models import ApiToken, User
+from trameo.identity.models import ApiToken, OAuthCode, User
 from trameo.identity.service import (
     _USER_COLUMNS,
     IdentityError,
@@ -43,6 +43,10 @@ class InvalidTokenAccess(IdentityError):
 
 class InvalidTokenExpiry(IdentityError):
     code = "invalid_token_expiry"
+
+
+class CodeUsed(IdentityError):
+    code = "code_used"
 
 
 class TooManyTokens(IdentityError):
@@ -145,11 +149,13 @@ class TokenService:
         workspace_ids: Collection[UUID] | None,
         expires_at: datetime | None,
         oauth: tuple[UUID, bytes, datetime] | None = None,
+        code: bytes | None = None,
     ) -> tuple[str, TokenInfo]:
         """Creates a token; returns its secret, shown once, and what is kept of it. The
         caller checks that `workspace_ids` are workspaces of the account. `oauth`: the
         client, the digest of the refresh token and its end, for a token given to an
-        application (#498)."""
+        application (#498). `code`: the digest of the authorization code it is given for,
+        used up along with it: a password changed meanwhile removes one or the other."""
         name = normalize_token_name(name)
         if access not in TOKEN_ACCESS:
             raise InvalidTokenAccess("Unknown access: read or write")
@@ -159,6 +165,10 @@ class TokenService:
         async with self._engine.begin() as conn:
             # One account at a time: two creations cannot both pass the limit.
             await conn.execute(select(User.id).where(User.id == user_id).with_for_update())
+            if code is not None:
+                used = await conn.execute(delete(OAuthCode).where(OAuthCode.code_hash == code))
+                if not used.rowcount:
+                    raise CodeUsed("Invalid, expired or used authorization code")
             # Grants of applications whose refresh token has expired are dead; remove them so
             # they no longer count toward the account's limit (#675).
             await conn.execute(

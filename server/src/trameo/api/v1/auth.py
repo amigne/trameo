@@ -385,6 +385,8 @@ async def logout(
         await services.identity.close_session(user.session)
         services.revoke_session(user.session)
     clear_session_cookie(request, response)
+    # Files are kept by the browser for a year: not for whoever uses it next.
+    response.headers["Clear-Site-Data"] = '"cache"'
 
 
 @router.patch("/me", operation_id="updateProfile")

@@ -264,7 +264,7 @@ async def location_template(
         current = parents[current]
     nodes = expand_template(template.id, contents.get, lambda i: parents.get(i))
     every = await services.documents.list_pages(workspace_id)
-    titles: dict[str, Any] = {str(p.id): p.title.strip() or tr("Untitled") for p in every}
+    titles: dict[str, Any] = {**shown_titles(every, local)}
     markdown = services.blocks.to_markdown({"type": "doc", "content": nodes}, titles.get)
     location_page = await services.documents.get_page(location_id)
     return ContextTemplate(
@@ -273,6 +273,12 @@ async def location_template(
         markdown=markdown.strip(),
         location=(location_page.title.strip() if location_page else "") or tr("Untitled"),
     )
+
+
+def shown_titles(pages: Iterable[Page], local: bool) -> dict[str, str]:
+    """The current titles of the pages the model may read (#112): a link to another one
+    keeps the title stored when it was inserted."""
+    return {str(p.id): p.title.strip() or tr("Untitled") for p in pages if allowed(p, local)}
 
 
 def chat_location(page: Page | None) -> UUID | None:
@@ -297,7 +303,7 @@ async def guidelines(services: Services, workspace_id: UUID, local: bool = False
     if not allowed(page, local):
         return None
     every = await services.documents.list_pages(workspace_id)
-    titles = {str(p.id): p.title.strip() or tr("Untitled") for p in every}
+    titles = shown_titles(every, local)
     doc = await services.load_doc(str(page.id))
     content: Node = fragment_to_json(doc.get(CONTENT, type=XmlFragment))
     content = await services.page_expander(workspace_id, levels_for(local))(content, page.id)

@@ -850,7 +850,8 @@ class AutomationService:
                     parent_run_id=source.run_id if source is not None else None,
                     state=state,
                     reason=reason,
-                    definition=automation.steps,
+                    # Never run, it keeps no definition (as for a device's run, #743).
+                    definition=automation.steps if state == "queued" else [],
                     cursor=[{"path": [], "i": 0, "attempts": 0}],
                     variables={"trigger": kept(trigger_data or {}), "steps": {}},
                     due_at=now if state == "queued" else None,

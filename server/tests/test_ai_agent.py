@@ -336,6 +336,7 @@ async def test_agent_online_refuses_what_a_local_step_wrote(
 
 async def test_agent_on_a_local_key_reaches_a_local_address_only(
     client: httpx.AsyncClient,
+    fake: FakeProvider,  # noqa: F811
     alice: Account,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -361,6 +362,6 @@ async def test_agent_on_a_local_key_reaches_a_local_address_only(
     agent = await _agent(
         client, alice, workspace, {"prompt": "Budget", "mode": "append", "page": str(autre)}
     )
-    await _run(client, alice, agent)
-    assert asked
+    run = await _run(client, alice, agent)
+    assert asked, (run.error, run.log)
     assert all(asked)

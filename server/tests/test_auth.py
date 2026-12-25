@@ -109,6 +109,7 @@ async def test_sign_in_and_sign_out(client: httpx.AsyncClient, alice: Account) -
     assert (await client.get("/api/v1/workspaces", headers=cookie(token))).status_code == 200
 
     out = await client.post("/api/v1/auth/logout", headers=cookie(token))
+    assert out.headers["clear-site-data"] == '"cache"'
     assert out.status_code == 204
     assert (await client.get("/api/v1/workspaces", headers=cookie(token))).status_code == 401
     # The account's other session stays valid.

@@ -35,6 +35,9 @@ BUTTON = "automationButton"
 MAX_DEVICE_STATE = 256 * 1024
 # Runs a device sends at a reconnection, per account: a backlog, never a flood (#743).
 device_run_limiter = RateLimiter(limit=120, window=60)
+# Clicks, and buttons linked to an automation.
+click_limiter = RateLimiter(limit=60, window=60)
+link_limiter = RateLimiter(limit=60, window=60)
 Allowed = Literal["editors", "readers"]
 
 
@@ -253,6 +256,7 @@ async def link_button(
 ) -> None:
     """Chooses the automation a button runs, among those the person manages. The device
     then writes it in the page."""
+    _limited(link_limiter, user.user.id)
     rights = services.automations.rights
     page = await services.documents.get_page(page_id) if _is_block_id(block_id) else None
     if page is None or not await rights.can(user.user.id, page_id, "write"):
@@ -271,6 +275,15 @@ async def link_button(
             "You can only change the automations you are the author of",
         )
     await services.automations.link_button(automation.id, block_id, user.user.id)
+
+
+def _limited(limiter: RateLimiter, user_id: UUID) -> None:
+    if limiter.attempt(f"user:{user_id}") is None:
+        raise ApiError(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "too_many_requests",
+            "Too many requests: try again in a moment",
+        )
 
 
 def _is_block_id(value: object) -> TypeGuard[str]:
@@ -327,6 +340,7 @@ async def run_button(
 ) -> ButtonRunOut:
     """A click: the automation runs with the rights of the person who clicks, with the
     page as its trigger data."""
+    _limited(click_limiter, user.user.id)
     automation, button = await _button(services, user.user.id, page_id, block_id)
     if automation is None or not button.can_click:
         raise ApiError(

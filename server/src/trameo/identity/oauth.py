@@ -430,12 +430,11 @@ class OAuthService:
         replaces, so their sessions close. A new consent of the same application for the
         person replaces the previous grant (#675)."""
         now = datetime.now(UTC)
-        async with self._engine.begin() as conn:
+        digest = token_hash(code)
+        async with self._engine.connect() as conn:
             row = (
                 await conn.execute(
-                    delete(OAuthCode)
-                    .where(OAuthCode.code_hash == token_hash(code))
-                    .returning(*OAuthCode.__table__.c)
+                    select(*OAuthCode.__table__.c).where(OAuthCode.code_hash == digest)
                 )
             ).first()
         if (
@@ -445,6 +444,7 @@ class OAuthService:
             or row.redirect_uri != redirect_uri
             or not _pkce_ok(verifier, row.code_challenge)
         ):
+            await self._forget_code(digest)
             raise InvalidGrant("Invalid, expired or used authorization code")
         async with self._engine.begin() as conn:
             replaced = (
@@ -467,10 +467,17 @@ class OAuthService:
                 workspace_ids=row.workspace_ids,
                 expires_at=now + ACCESS_LIFETIME,
                 oauth=(client.id, token_hash(refresh), now + REFRESH_LIFETIME),
+                code=digest,
             )
         except IdentityError as exc:
+            await self._forget_code(digest)
             raise InvalidGrant(str(exc)) from exc
         return Grant(secret, refresh, token), digests
+
+    async def _forget_code(self, digest: bytes) -> None:
+        """A code serves once, even badly."""
+        async with self._engine.begin() as conn:
+            await conn.execute(delete(OAuthCode).where(OAuthCode.code_hash == digest))
 
     async def refresh(self, client: ClientInfo, refresh_token: str) -> tuple[Grant, bytes]:
         """A new token and refresh token for a refresh token, which is used up; and the
