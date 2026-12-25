@@ -366,6 +366,15 @@ class FileService:
                     )
                     .on_conflict_do_nothing()
                 )
+                # The cleanup may have marked them before their use was recorded.
+                await conn.execute(
+                    update(Attachment)
+                    .where(
+                        Attachment.id.in_(list(attachment_ids)),
+                        Attachment.released_at.is_not(None),
+                    )
+                    .values(released_at=None)
+                )
                 # Kept while the page exists: its past versions show these files (#87).
                 await conn.execute(
                     insert(AttachmentHistoryRef)
