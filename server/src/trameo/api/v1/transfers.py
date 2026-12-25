@@ -45,8 +45,16 @@ async def transfer_pages(
     """Moves pages (with their subpages) to another workspace, or copies them there. A
     move needs the right to delete the pages in their workspace; both need the right to
     write in the destination."""
-    await require(services, user, workspace_id, "write" if body.mode == "move" else "read")
-    await require(services, user, body.destination_workspace_id, "write")
+
+    async def allowed() -> None:
+        account = await services.identity.get_user(user.user.id)
+        revoked = user.token and await services.tokens.resolve_digest(user.session) is None
+        if account is None or account.disabled or revoked:
+            raise ApiError(status.HTTP_401_UNAUTHORIZED, "login_required", "Sign-in required")
+        await require(services, user, workspace_id, "write" if body.mode == "move" else "read")
+        await require(services, user, body.destination_workspace_id, "write")
+
+    await allowed()
     try:
         outcome = await transfer(
             services,
@@ -56,6 +64,7 @@ async def transfer_pages(
             body.destination_workspace_id,
             body.parent_id,
             body.mode,
+            allowed,
         )
     except TransferError as exc:
         raise ApiError(status.HTTP_422_UNPROCESSABLE_CONTENT, exc.code, str(exc)) from exc

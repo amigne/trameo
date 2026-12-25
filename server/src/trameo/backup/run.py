@@ -36,7 +36,7 @@ from trameo.backup.layout import (
     write_json,
 )
 from trameo.blocks import fragment_to_json
-from trameo.core.pairs import Pairs, replay
+from trameo.core.pairs import settled
 
 logger = logging.getLogger(__name__)
 
@@ -641,8 +641,7 @@ async def _check_database(
 
 async def _load_doc(conn: AsyncConnection[Any], doc_id: str) -> Doc[Any]:
     """Like `DocStore.load`: the latest snapshot, then the following updates."""
-    doc: Doc[Any] = Doc()
-    pairs = Pairs()
+    parts: list[bytes] = []
     cur = await conn.execute(
         "SELECT upto_update_id, state FROM doc_snapshots WHERE doc_id = %s "
         "ORDER BY upto_update_id DESC LIMIT 1",
@@ -652,14 +651,15 @@ async def _load_doc(conn: AsyncConnection[Any], doc_id: str) -> Doc[Any]:
     after = 0
     if row is not None:
         after = int(row[0])
-        doc.apply_update(bytes(row[1]))
-        pairs = Pairs(bytes(row[1]))
+        parts.append(bytes(row[1]))
     cur = await conn.execute(
         "SELECT data FROM doc_updates WHERE doc_id = %s AND id > %s ORDER BY id",
         (doc_id, after),
     )
-    for (data,) in await cur.fetchall():
-        doc = replay(doc, pairs, bytes(data))
+    parts += [bytes(data) for (data,) in await cur.fetchall()]
+    doc: Doc[Any] = Doc()
+    for part in settled(parts)[0]:
+        doc.apply_update(part)
     return doc
 
 

@@ -13,7 +13,7 @@ and the entry of the version into the current documents.
 import asyncio
 import base64
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from datetime import datetime
 from typing import Annotated, Any, Literal
@@ -27,7 +27,7 @@ from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, ServicesDep
 from trameo.api.v1.pages import page_access
-from trameo.core.pairs import Pairs, replay
+from trameo.core.pairs import Cuts
 from trameo.documents.history import ContentChanges, blocks_of, entry_values, marks
 from trameo.identity import SessionUser
 from trameo.sync.history import Session, sessions_of
@@ -41,6 +41,9 @@ MAX_VERSIONS = 1000
 MAX_COMPARED = 200_000
 # Seconds spent comparing them, for one request.
 MAX_COMPARING = 5.0
+# Size from which an update is read in a thread, and shorter ones read without a pause.
+_LONG_UPDATE = 64 * 1024
+_READ_AT_ONCE = 100
 # Stamps of an entry (ADR 0022), written by the device along with the change itself: not a
 # change of their own.
 STAMPS = frozenset({"createdBy", "editedAt", "editedBy"})
@@ -104,6 +107,10 @@ class VersionStateOut(BaseModel):
     marks: list[MarkOut]
 
 
+async def _away[T](size: int, work: Callable[[bytes], T], data: bytes) -> T:
+    return work(data) if size < _LONG_UPDATE else await asyncio.to_thread(work, data)
+
+
 async def _content_changes(
     services: Services, page_id: str, sessions: Sequence[Session], upto: int
 ) -> dict[int, ContentChanges]:
@@ -117,7 +124,14 @@ async def _content_changes(
     }
     found: dict[int, ContentChanges] = {}
     doc: Doc[Any] = Doc()
-    pairs = Pairs()
+    # What later changes cut of the text is needed from the start: read once before.
+    cuts = Cuts()
+    count = 0
+    async for _, data in services.store.replay(page_id, upto):
+        await _away(len(data), cuts.read, data)
+        count += 1
+        if count % _READ_AT_ONCE == 0:
+            await asyncio.sleep(0)
     current: Session | None = None
     before: list[Any] = []
     compared = 0
@@ -146,7 +160,7 @@ async def _content_changes(
             await close()
             current = session
         try:
-            doc = replay(doc, pairs, data)
+            doc.apply_update(await _away(len(data), cuts.halved, data))
         except ValueError:
             continue
     await close()

@@ -3,12 +3,12 @@ and its outcome, offline capability."""
 
 import os
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
 from fastapi import FastAPI
-from pycrdt import Doc, XmlFragment
+from pycrdt import Doc, XmlElement, XmlFragment
 
 from tests.conftest import Account, MakeAccount, attach_page
 from trameo.api.v1.buttons import runs_offline
@@ -408,3 +408,25 @@ async def test_buttons_placed_before_are_listed_once(
     edited = await client.put(f"/api/v1/automations/{old}", headers=alice.headers, json=definition)
     assert edited.status_code == 200, edited.text
     assert await reason(page_id) == "not_linked"
+
+
+def test_no_page_keeps_the_instance_from_starting() -> None:
+    """What devices wrote in a button may be of any type."""
+    from trameo.api.v1.buttons import _placed_in
+
+    known, other = str(uuid4()), str(uuid4())
+    doc: Doc[Any] = Doc()
+    content = doc.get("content", type=XmlFragment)
+    for automation, block in (
+        ([known], "b1"),
+        ({"id": known}, "b2"),
+        (known, "b\x003"),
+        (known, ["b4"]),
+        (known, "x" * 65),
+        (other, "b5"),
+        (known, "b6"),
+    ):
+        content.children.append(
+            XmlElement("automationButton", {"automation": automation, "blockId": block})
+        )
+    assert _placed_in(doc, {known}) == {(UUID(known), "b6")}

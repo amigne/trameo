@@ -258,7 +258,9 @@ async def _index(
 
         async def record_usage(self, **_: Any) -> None: ...
 
-        async def embed(self, _key: Any, _model: str, texts: list[str], _settings: Any) -> Any:
+        async def embed(
+            self, _key: Any, _model: str, texts: list[str], _settings: Any, *, local: bool
+        ) -> Any:
             if any(refuses(t) for t in texts):
                 raise ProviderError("request_refused", 400)
             usage = SimpleNamespace(input_tokens=1, output_tokens=0, estimated=False)

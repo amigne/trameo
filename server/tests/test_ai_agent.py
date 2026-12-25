@@ -332,3 +332,36 @@ async def test_agent_online_refuses_what_a_local_step_wrote(
     with pytest.raises(StepError, match="local model"):
         await agent.run(context, {"prompt": "Budget", "mode": "append", "page": str(autre)})
     assert fake.chats == []
+
+
+async def test_agent_on_a_local_key_reaches_a_local_address_only(
+    client: httpx.AsyncClient,
+    fake: FakeProvider,  # noqa: F811
+    alice: Account,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The address is checked again when the connection is made: the name of the key may lead
+    elsewhere by then."""
+    from trameo.core.network import BlockedAddress
+
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    workspace, (_projet, _tache, autre) = await _team(client, alice)
+    await _add(client, alice)
+    asked: list[bool] = []
+
+    async def stream(*_args: Any, local: bool, **_kwargs: Any) -> Any:
+        asked.append(local)
+        raise BlockedAddress("elsewhere")
+        yield
+
+    async def is_local(_key: Any) -> bool:
+        return True
+
+    monkeypatch.setattr("trameo.api.ai_context.key_is_local", is_local)
+    monkeypatch.setattr(services.ai, "stream", stream)
+    agent = await _agent(
+        client, alice, workspace, {"prompt": "Budget", "mode": "append", "page": str(autre)}
+    )
+    run = await _run(client, alice, agent)
+    assert asked, (run.error, run.log)
+    assert all(asked)

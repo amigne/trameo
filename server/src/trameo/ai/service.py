@@ -760,7 +760,8 @@ class AiService:
         messages: list[Message],
         settings: AiSettings,
         tools: Sequence[ToolSpec] = (),
-        local: bool = False,
+        *,
+        local: bool,
     ) -> AsyncIterator[StreamEvent]:
         secret = await self.key_secret(key.id)
         # A request that carries content limited to local models reaches only a local address,
@@ -805,9 +806,12 @@ class AiService:
         texts: list[str],
         settings: AiSettings,
         purpose: Purpose = "document",
+        *,
+        local: bool,
     ) -> Embedded:
+        """`local`: the texts may only reach a local address, as for `stream`."""
         secret = await self.key_secret(key.id)
-        policy = self.policy(key.level, key.base_url, settings)
+        policy = AddressPolicy.local() if local else self.policy(key.level, key.base_url, settings)
         async with client_for(policy, self.transport) as client:
             return await embed(self.endpoint(key, secret, client), model, texts, purpose)
 

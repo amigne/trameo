@@ -8,10 +8,9 @@ devices', and what it writes of the document is not read back as it was.
 `Pairs` does on the server what Yjs does, before the change is applied.
 """
 
-import contextlib
 import re
 from array import array
-from bisect import bisect_left
+from bisect import bisect_left, insort
 from collections.abc import Sequence
 from typing import Any
 
@@ -204,12 +203,16 @@ def _holds(places: Sequence[int], at: int) -> bool:
 
 
 def halve(state: bytes, hit: set[tuple[int, int]]) -> bytes:
-    """A document, as an update, with these characters replaced as Yjs does."""
+    """A document or a change, as an update, with these characters replaced as Yjs does."""
     if not hit or not _WIDE.search(state):
         return state
     scan = _Scan(state, {})
-    found = ((client, _find(scan.lows, client, clock)) for client, clock in hit)
-    places = sorted(scan.at[client][index] for client, index in found if index is not None)
+    places = sorted(
+        scan.at[client][index]
+        for client, lows in scan.lows.items()
+        for index, low in enumerate(lows)
+        if (client, low) in hit
+    )
     return scan.halved(state, places)
 
 
@@ -228,14 +231,57 @@ def admit(doc: Doc[Any], pairs: Pairs, update: bytes) -> tuple[Doc[Any], bytes]:
     return doc, pairs.settle(look, update, doc.get_state())
 
 
-def replay(doc: Doc[Any], pairs: Pairs, update: bytes) -> Doc[Any]:
-    """Applies a stored update; returns the document, another one when it had to be made
-    again."""
-    # Malformed: stored by an earlier version, read as before.
-    with contextlib.suppress(UpdateMalformed):
-        doc, update = admit(doc, pairs, update)
-    doc.apply_update(update)
-    return doc
+class Cuts:
+    """What a series of updates, read in order, cuts. A character once cut stays so: replaced
+    from the start, it gives the same text at the end, and the document is made only once."""
+
+    def __init__(self) -> None:
+        self._low: _Places = {}
+        self._hit: set[tuple[int, int]] = set()
+
+    def read(self, update: bytes) -> None:
+        if not self._low and not _WIDE.search(update):
+            return
+        try:
+            scan = _Scan(update, self._low)
+        except UpdateMalformed:
+            # Stored by an earlier version, applied as it is.
+            return
+        self._hit |= scan.hit
+        for client, lows in scan.lows.items():
+            there = self._low.setdefault(client, array("Q"))
+            for low, at in zip(lows, scan.at[client], strict=True):
+                if not there or low > there[-1]:
+                    there.append(low)
+                elif _find(self._low, client, low) is None:
+                    insort(there, low)
+                if _holds(scan.places, at):
+                    self._hit.add((client, low))
+
+    def halved(self, update: bytes) -> bytes:
+        """One of the updates, ready to be applied."""
+        try:
+            return halve(update, self._hit)
+        except UpdateMalformed:
+            return update
+
+    def pairs(self) -> Pairs:
+        """The characters still whole after the updates."""
+        pairs = Pairs()
+        for client, lows in self._low.items():
+            whole = array("Q", (low for low in lows if (client, low) not in self._hit))
+            if whole:
+                pairs._low[client] = whole
+        return pairs
 
 
-__all__ = ["Pairs", "admit", "halve", "replay"]
+def settled(updates: Sequence[bytes]) -> tuple[list[bytes], Pairs]:
+    """The updates that make a document, ready to be applied one after the other, and the
+    characters of the document they give."""
+    cuts = Cuts()
+    for update in updates:
+        cuts.read(update)
+    return [cuts.halved(update) for update in updates], cuts.pairs()
+
+
+__all__ = ["Cuts", "Pairs", "admit", "halve", "settled"]

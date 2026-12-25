@@ -20,6 +20,7 @@ from trameo.access import AccessService, Membership, Role, allows
 from trameo.access import Action as RoleAction
 from trameo.access.scope import cap_role
 from trameo.ai import AiService, KeyBox
+from trameo.api.page_transfer import TransferSlots
 from trameo.api.print_tickets import PrintTickets
 from trameo.api.sync_tickets import SyncTickets
 from trameo.automations import AutomationService, Limits, full_registry
@@ -299,6 +300,8 @@ class Services:
     extensions: ExtensionService
     # Import runner (ADR 0010), created once the services are gathered.
     importer: Any = None
+    # Moves and copies between workspaces, a few at a time.
+    transfers: TransferSlots = field(default_factory=TransferSlots)
 
     async def load_doc(self, doc_id: str) -> Doc[Any]:
         """A document as held in memory by the hub, else as stored."""
@@ -481,7 +484,7 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
     automations = AutomationService(
         engine,
         full_registry(),
-        AutomationRights(access, documents),
+        AutomationRights(access, documents, identity),
         notifier=notifications,
         writer=HubWriter(hub),
         box=secrets_box(settings),
@@ -566,12 +569,22 @@ class PageOrigins:
 class AutomationRights:
     """Rights of the accounts automations act for (ADR 0038), from the workspace roles."""
 
-    def __init__(self, access: AccessService, documents: DocumentService) -> None:
+    def __init__(
+        self, access: AccessService, documents: DocumentService, identity: IdentityService
+    ) -> None:
         self._access = access
         self._documents = documents
+        self._identity = identity
+
+    async def _role(self, user_id: UUID, workspace_id: UUID) -> Role | None:
+        """A disabled account keeps its roles, but nothing acts for it."""
+        user = await self._identity.get_user(user_id)
+        if user is None or user.disabled:
+            return None
+        return await self._access.workspace_role(user_id, workspace_id)
 
     async def manages(self, user_id: UUID, workspace_id: UUID) -> bool:
-        return allows(await self._access.workspace_role(user_id, workspace_id), "manage")
+        return allows(await self._role(user_id, workspace_id), "manage")
 
     async def can(
         self, user_id: UUID, page_id: UUID, action: str, workspace_id: UUID | None = None
@@ -581,7 +594,7 @@ class AutomationRights:
             return False
         if workspace_id is not None and page.workspace_id != workspace_id:
             return False
-        role = await self._access.workspace_role(user_id, page.workspace_id)
+        role = await self._role(user_id, page.workspace_id)
         return allows(role, "write" if action == "write" else "read")
 
     async def workspace_of(self, page_id: UUID) -> UUID | None:
@@ -589,7 +602,7 @@ class AutomationRights:
         return page.workspace_id if page is not None else None
 
     async def allows(self, user_id: UUID, workspace_id: UUID, action: str) -> bool:
-        role = await self._access.workspace_role(user_id, workspace_id)
+        role = await self._role(user_id, workspace_id)
         return action in ("read", "comment", "write", "manage") and allows(
             role, cast(RoleAction, action)
         )

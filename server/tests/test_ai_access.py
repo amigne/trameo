@@ -310,3 +310,16 @@ async def test_a_conversation_continued_locally_stays_local(
     assert refused.status_code == 409
     assert refused.json()["code"] == "ai_conversation_local_only"
     assert len(fake.chats) == asked
+
+
+def test_titles_of_restricted_pages_are_not_shown() -> None:
+    from types import SimpleNamespace
+
+    from trameo.api.ai_context import shown_titles
+
+    pages: Any = [
+        SimpleNamespace(id=level, title=f"Page {level}", ai_access=level)
+        for level in ("all", "local", "off")
+    ]
+    assert list(shown_titles(pages, local=False)) == ["all"]
+    assert list(shown_titles(pages, local=True)) == ["all", "local"]

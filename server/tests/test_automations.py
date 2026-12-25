@@ -1011,3 +1011,26 @@ async def test_a_workspace_holds_so_many_automations(
     one = f"/api/v1/automations/{first.json()['id']}"
     assert (await client.delete(one, headers=alice.headers)).status_code == 204
     assert (await client.post(url, headers=alice.headers, json=body)).status_code == 201
+
+
+async def test_nothing_runs_for_a_disabled_account(
+    engine_of: Any, services: Any, make_account: MakeAccount
+) -> None:
+    owner = await make_account()
+    service: AutomationService = engine_of()
+    automation = await service.create(
+        UUID(owner.workspace_id), UUID(owner.user_id), _manual([_notify("say", "Hello")])
+    )
+    async with services.engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE users SET disabled_at = now() WHERE id = :id"), {"id": owner.user_id}
+        )
+    run = await service.start(automation.id, {})
+    assert run is not None
+    assert (run.state, run.reason) == ("refused", "author_left")
+    assert (await service.get(automation.id)).state == "suspended"
+    async with services.engine.connect() as conn:
+        kept = await conn.scalar(
+            text("SELECT definition FROM automation_runs WHERE id = :id"), {"id": run.id}
+        )
+    assert kept == []

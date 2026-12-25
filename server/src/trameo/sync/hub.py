@@ -12,10 +12,11 @@ reconnects.
 """
 
 import asyncio
+import contextlib
 import json
 import logging
 import time
-from collections.abc import Awaitable, Callable, Iterable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from functools import partial
 from typing import Any, Literal, Protocol
@@ -66,10 +67,13 @@ PENDING_TTL = 600.0
 # presence changes far less often.
 AWARENESS_BURST = 120
 AWARENESS_PER_SECOND = 30.0
-# Updates that wait for others an account may send: a burst, then a steady rate per second.
-# Each is compared with the whole document; an editor hardly ever sends one.
-INCOMPLETE_BURST = 20
-INCOMPLETE_PER_SECOND = 1.0
+# Updates that need all of the document read, those that wait for others or cut a character
+# in two, an account may send: a burst, then a steady rate per second. An editor hardly
+# ever sends one.
+COSTLY_BURST = 20
+COSTLY_PER_SECOND = 1.0
+# The size of a document that counts as one more.
+_COSTLY_SIZE = 256 * 1024
 # Presence clients kept per connection and page: one per tab of the browser.
 MAX_AWARENESS_CLIENTS = 8
 
@@ -120,6 +124,14 @@ class TokenBucket:
         self.tokens -= 1
         return True
 
+    def owe(self, cost: float) -> float:
+        """Takes `cost` tokens, in advance if they are missing: how long to wait for them,
+        after those already waited for."""
+        now = time.monotonic()
+        self.tokens = min(self.burst, self.tokens + (now - self.updated) * self.rate) - cost
+        self.updated = now
+        return max(0.0, -self.tokens / self.rate)
+
 
 @dataclass(eq=False)
 class Room:
@@ -139,12 +151,18 @@ class Room:
     # Server writes and subscriptions in progress (#548): the room is freed only once it
     # has neither those nor peers.
     users: int = 0
+    # Its item is gone for good: devices no longer write in it.
+    retired: bool = False
     # Its characters of two units (`core/pairs.py`); None: to be read from the document.
     pairs: Pairs | None = None
 
 
 async def _pause(seconds: float) -> None:
     await asyncio.sleep(seconds)
+
+
+def _cost_of(doc: Doc[Any]) -> float:
+    return 1 + len(doc.get_update()) / _COSTLY_SIZE
 
 
 def _known_part(state: bytes, update: bytes) -> bytes | None:
@@ -158,6 +176,27 @@ def _known_part(state: bytes, update: bytes) -> bytes | None:
     doc.apply_update(update)
     known = doc.get_update(before)
     return known if known != unchanged else None
+
+
+class DocumentRemoved(Exception):
+    """The server writes in a document whose item was removed for good meanwhile."""
+
+
+class Held:
+    """Documents nobody else writes in meanwhile (`SyncHub.holding`)."""
+
+    def __init__(self, hub: SyncHub, rooms: Mapping[str, Room]) -> None:
+        self._hub = hub
+        self._rooms = rooms
+
+    async def apply(self, doc_id: str, payload: bytes, principal: object | None = None) -> None:
+        await self._hub._apply_held(None, self._rooms[doc_id], payload, principal)
+
+    def retire(self, doc_ids: Iterable[str]) -> None:
+        """Devices that still have these documents open are told they cannot write there."""
+        for doc_id in doc_ids:
+            if doc_id in self._rooms:
+                self._rooms[doc_id].retired = True
 
 
 class SyncHub:
@@ -191,9 +230,10 @@ class SyncHub:
         # deadline on the monotonic clock).
         self._pending: dict[Peer, dict[str, tuple[bytes, float]]] = {}
         self._awareness: dict[Peer, TokenBucket] = {}
-        # Connections whose last update waited for others, and how many each account may send.
-        self._incomplete: set[Peer] = set()
-        self._incomplete_buckets: dict[object, TokenBucket] = {}
+        # What the last update of a connection cost, when all of the document had to be read
+        # for it, and how much each account may ask.
+        self._costs: dict[Peer, float] = {}
+        self._cost_buckets: dict[object, TokenBucket] = {}
         self._retrying = False
         # Accounts whose pending subscriptions the next pass decides again; None: all.
         self._retry_accounts: set[UUID] | None = set()
@@ -383,24 +423,24 @@ class SyncHub:
         if not written and peer not in room.read_only:
             room.read_only.add(peer)
             peer.send(encode_denied(frame.doc_id, "write"))
-        if peer in self._incomplete:
-            self._incomplete.discard(peer)
-            if not self._incomplete_bucket(peer).take():
-                # Nothing is lost: what the connection sends next is read later.
-                await _pause(1 / INCOMPLETE_PER_SECOND)
+        cost = self._costs.pop(peer, None)
+        if cost is not None and (wait := self._cost_bucket(peer).owe(cost)):
+            # Nothing is lost: what the connection sends next is read later.
+            await _pause(wait)
 
-    def _incomplete_bucket(self, peer: Peer) -> TokenBucket:
+    def _cost_bucket(self, peer: Peer) -> TokenBucket:
         """Shared by the connections of an account: a new one does not start afresh."""
         account = self._author_of(peer.principal) if self._author_of is not None else None
         key: object = peer if account is None else account
-        bucket = self._incomplete_buckets.get(key)
+        bucket = self._cost_buckets.get(key)
         if bucket is None:
             now = time.monotonic()
-            for other, kept in list(self._incomplete_buckets.items()):
-                if now - kept.updated > INCOMPLETE_BURST / INCOMPLETE_PER_SECOND:
-                    del self._incomplete_buckets[other]
-            bucket = TokenBucket(INCOMPLETE_BURST, INCOMPLETE_PER_SECOND)
-            self._incomplete_buckets[key] = bucket
+            for other, kept in list(self._cost_buckets.items()):
+                # Full again: nothing is owed any more.
+                if kept.tokens + (now - kept.updated) * kept.rate >= kept.burst:
+                    del self._cost_buckets[other]
+            bucket = TokenBucket(COSTLY_BURST, COSTLY_PER_SECOND)
+            self._cost_buckets[key] = bucket
         return bucket
 
     async def apply_server_update(
@@ -426,65 +466,97 @@ class SyncHub:
         if peer is not None:
             principal = peer.principal
         async with room.lock:
-            looked = await self._look(room, payload, self._roots if peer is not None else None)
-            if looked is None:
-                if peer is None:
-                    raise ValueError("update refused: malformed or nested too deep")
-                return False
-            if peer is not None and looked[0] is not payload:
-                self._incomplete.add(peer)
-                if peer not in room.asked:
-                    # Asked once for all it has: what was missing comes with the answer.
-                    room.asked.add(peer)
-                    peer.send(encode_sync(room.doc_id, SyncStep.STEP1, room.doc.get_state()))
-            elif peer is not None:
-                room.asked.discard(peer)
-            payload, extends = looked
-            if not payload:
-                logger.warning("sync: update of %s waits for changes it lacks", room.doc_id)
-                return True
-            # Kept for the room only once the update is accepted.
-            pairs, room.pairs = room.pairs, None
-            doc, pairs, payload = await self._mend(room.doc, pairs, payload)
-            if peer is not None and self._check is not None:
-                checked = await self._check(peer.principal, room.doc_id, doc, payload)
-                if checked is None:
-                    logger.warning("sync: update of %s refused by the content check", room.doc_id)
-                    return False
-                payload = checked
+            done, too_deep = await self._apply_held(peer, room, payload, principal)
+        if too_deep and self._roots is not None:
+            await self._prune(room, too_deep)
+        return done
+
+    @contextlib.asynccontextmanager
+    async def holding(self, doc_ids: Iterable[str]) -> AsyncIterator[Held]:
+        """Keeps these documents as they are, but for what is written with what it gives:
+        the updates of others wait. Within it, `apply_server_update` is for other documents
+        only. Taken in the same order by everyone: two holders never wait for each other."""
+        rooms: dict[str, Room] = {}
+        locked: list[Room] = []
+        try:
+            for doc_id in sorted(set(doc_ids)):
+                room = rooms[doc_id] = await self._acquire(doc_id)
+                await room.lock.acquire()
+                locked.append(room)
+            yield Held(self, rooms)
+        finally:
+            for room in locked:
+                room.lock.release()
+            for room in rooms.values():
+                self._release(room)
+
+    async def _apply_held(
+        self, peer: Peer | None, room: Room, payload: bytes, principal: object | None
+    ) -> tuple[bool, set[tuple[Any, ...]]]:
+        """`_apply`, the lock of the room being held; also gives what is nested too deep."""
+        if room.retired:
+            if peer is None:
+                raise DocumentRemoved(room.doc_id)
+            return False, set()
+        looked = await self._look(room, payload, self._roots if peer is not None else None)
+        if looked is None:
+            if peer is None:
+                raise ValueError("update refused: malformed or nested too deep")
+            return False, set()
+        if peer is not None and looked[0] is not payload:
+            self._costs[peer] = _cost_of(room.doc)
+            if peer not in room.asked:
+                # Asked once for all it has: what was missing comes with the answer.
+                room.asked.add(peer)
+                peer.send(encode_sync(room.doc_id, SyncStep.STEP1, room.doc.get_state()))
+        elif peer is not None:
+            room.asked.discard(peer)
+        payload, extends = looked
+        if not payload:
+            logger.warning("sync: update of %s waits for changes it lacks", room.doc_id)
+            return True, set()
+        # Kept for the room only once the update is accepted.
+        pairs, room.pairs = room.pairs, None
+        doc, pairs, payload = await self._mend(room.doc, pairs, payload)
+        if peer is not None and doc is not room.doc:
+            self._costs[peer] = _cost_of(doc)
+        if peer is not None and self._check is not None:
+            checked = await self._check(peer.principal, room.doc_id, doc, payload)
+            if checked is None:
+                logger.warning("sync: update of %s refused by the content check", room.doc_id)
+                return False, set()
+            payload = checked
+        try:
+            with tracking(doc, self._item_map, self._roots if extends else None) as tracked:
+                doc.apply_update(payload)
+        except ValueError as exc:
+            raise ProtocolError("invalid Yjs update") from exc
+        room.doc, room.pairs = doc, pairs
+        author = self._author_of(principal) if self._author_of is not None else None
+        acting = principal if isinstance(principal, Acting) else None
+        room.last_update_id = await self._store.append(
+            room.doc_id,
+            payload,
+            author,
+            tracked.record(),
+            acting.automation_id if acting else None,
+            acting.run_id if acting else None,
+            tracked.changes(),
+        )
+        room.updates_since_snapshot += 1
+        message = encode_sync(room.doc_id, SyncStep.UPDATE, payload)
+        for other in room.peers:
+            if other is not peer:
+                other.send(message)
+        if self._on_change is not None:
             try:
-                with tracking(doc, self._item_map, self._roots if extends else None) as tracked:
-                    doc.apply_update(payload)
-            except ValueError as exc:
-                raise ProtocolError("invalid Yjs update") from exc
-            room.doc, room.pairs = doc, pairs
-            author = self._author_of(principal) if self._author_of is not None else None
-            acting = principal if isinstance(principal, Acting) else None
-            room.last_update_id = await self._store.append(
-                room.doc_id,
-                payload,
-                author,
-                tracked.record(),
-                acting.automation_id if acting else None,
-                acting.run_id if acting else None,
-                tracked.changes(),
-            )
-            room.updates_since_snapshot += 1
-            message = encode_sync(room.doc_id, SyncStep.UPDATE, payload)
-            for other in room.peers:
-                if other is not peer:
-                    other.send(message)
-            if self._on_change is not None:
-                try:
-                    self._on_change(room.doc_id, room.doc, principal)
-                except Exception:
-                    logger.exception("sync: change callback failed for %s", room.doc_id)
-            if room.updates_since_snapshot >= SNAPSHOT_EVERY:
-                await self._store.snapshot(room.doc_id, room.last_update_id, room.doc.get_update())
-                room.updates_since_snapshot = 0
-        if tracked.too_deep and self._roots is not None:
-            await self._prune(room, tracked.too_deep)
-        return True
+                self._on_change(room.doc_id, room.doc, principal)
+            except Exception:
+                logger.exception("sync: change callback failed for %s", room.doc_id)
+        if room.updates_since_snapshot >= SNAPSHOT_EVERY:
+            await self._store.snapshot(room.doc_id, room.last_update_id, room.doc.get_update())
+            room.updates_since_snapshot = 0
+        return True, tracked.too_deep
 
     async def _look(
         self, room: Room, payload: bytes, roots: Mapping[str, Any] | None
@@ -675,7 +747,7 @@ class SyncHub:
         self._peers.discard(peer)
         self._pending.pop(peer, None)
         self._awareness.pop(peer, None)
-        self._incomplete.discard(peer)
+        self._costs.pop(peer, None)
         for room in list(self._rooms.values()):
             if peer not in room.peers:
                 continue
