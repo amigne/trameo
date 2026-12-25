@@ -454,12 +454,15 @@ class FileService:
                     )
                 ).scalars()
             )
-            if gone:
+            for start in range(0, len(gone), _BATCH):
+                batch = gone[start : start + _BATCH]
                 await conn.execute(
-                    delete(AttachmentRef).where(AttachmentRef.attachment_id.in_(gone))
+                    delete(AttachmentRef).where(AttachmentRef.attachment_id.in_(batch))
                 )
                 await conn.execute(
-                    delete(AttachmentHistoryRef).where(AttachmentHistoryRef.attachment_id.in_(gone))
+                    delete(AttachmentHistoryRef).where(
+                        AttachmentHistoryRef.attachment_id.in_(batch)
+                    )
                 )
         blobs = await self._delete_unused_blobs(now - blob_grace)
         stray = await self._delete_stray_files(blob_grace)

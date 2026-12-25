@@ -5,6 +5,7 @@ import io
 import tarfile
 import time
 import zipfile
+from collections.abc import AsyncIterator
 from pathlib import Path
 
 import httpx
@@ -77,6 +78,31 @@ def test_the_entries_of_a_zip_are_counted_before_they_are_read(
     monkeypatch.setattr(archive_module, "MAX_MEMBERS", 3)
     with pytest.raises(ArchiveError):
         Archive(_written(tmp_path, bytes(data)))
+    # And that its directory is elsewhere.
+    data[end + 16 : end + 20] = b"\xff\xff\xff\x7f"
+    with pytest.raises(ArchiveError):
+        Archive(_written(tmp_path, bytes(data)))
+
+
+async def test_what_follows_a_compressed_reply_is_not_read() -> None:
+    sent = 0
+
+    async def body() -> AsyncIterator[bytes]:
+        nonlocal sent
+        yield gzip.compress(b"abc")
+        for _ in range(1000):
+            sent += 1
+            yield bytes(64 * 1024)
+
+    def reply(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, headers={"content-encoding": "gzip"}, content=body())
+
+    async with (
+        client_for(AddressPolicy.restricted(()), httpx.MockTransport(reply)) as client,
+        client.stream("GET", "https://example.org/") as response,
+    ):
+        assert b"".join([piece async for piece in body_pieces(response)]) == b"abc"
+    assert sent <= 1
 
 
 def test_a_long_array_of_an_archive_is_refused_and_a_short_one_read_quickly() -> None:

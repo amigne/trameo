@@ -149,7 +149,8 @@ export function runRollup(
       if (valueType === "number") {
         const numbers = filled.filter((v): v is number => typeof v === "number");
         if (numbers.length === 0) return undefined;
-        return fn === "min" ? Math.min(...numbers) : Math.max(...numbers);
+        // Not spread: there may be more numbers than a call takes arguments.
+        return numbers.reduce((a, b) => (fn === "min" ? Math.min(a, b) : Math.max(a, b)));
       }
       const starts = dates(filled).map((d) => d.start);
       if (starts.length === 0) return undefined;

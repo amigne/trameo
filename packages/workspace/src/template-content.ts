@@ -88,16 +88,17 @@ export function expandTemplate(
       if (!(node instanceof Y.XmlElement || node instanceof Y.XmlText)) continue;
       if (budget <= 0) break;
       budget -= 1;
+      // Counted before it is read, the line that stands for the parent as well.
+      room -= node.toJSON().length;
+      if (room < 0) {
+        budget = 0;
+        break;
+      }
       if (isParentMacro(node)) {
         if (parent !== null && !seen.has(parent)) {
           out.push(...walk(parent, new Set([...seen, parent])));
         }
         continue;
-      }
-      room -= node.toJSON().length;
-      if (room < 0) {
-        budget = 0;
-        break;
       }
       out.push(node.clone());
     }

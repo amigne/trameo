@@ -205,9 +205,9 @@ function measureOf(measure: ChartMeasure, rows: number, numbers: readonly number
     case "average":
       return numbers.reduce((a, b) => a + b, 0) / numbers.length;
     case "min":
-      return Math.min(...numbers);
+      return numbers.reduce((a, b) => Math.min(a, b));
     case "max":
-      return Math.max(...numbers);
+      return numbers.reduce((a, b) => Math.max(a, b));
   }
 }
 

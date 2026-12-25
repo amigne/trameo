@@ -30,6 +30,8 @@ class MergeError(Exception):
 # Size of the two documents together, in bytes: a page merged again and again into another
 # doubles each time.
 MAX_MERGED: Final = 16 * 1024 * 1024
+# Blocks of one page times those of the other.
+MAX_MERGED_BLOCKS: Final = 10_000_000
 
 
 async def _copy_of(services: Services, doc_id: str) -> Doc[Any]:
@@ -86,6 +88,12 @@ async def merge_pages(
     kept = await _copy_of(services, str(kept_id))
     before = kept.get_state()
     if len(other.get_update()) + len(kept.get_update()) > MAX_MERGED:
+        raise MergeError("The merged page would be too long", "merge_too_long")
+    # Each block added goes past those already there.
+    blocks = len(kept.get(CONTENT, type=XmlFragment).children) * len(
+        other.get(CONTENT, type=XmlFragment).children
+    )
+    if blocks > MAX_MERGED_BLOCKS:
         raise MergeError("The merged page would be too long", "merge_too_long")
     with kept.transaction(origin="merge"):
         append_children(kept.get(CONTENT, type=XmlFragment), other.get(CONTENT, type=XmlFragment))

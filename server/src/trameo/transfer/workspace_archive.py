@@ -36,7 +36,7 @@ ROOT = "root"
 # A manifest is small; this bounds what is read before anything else is checked.
 MAX_MANIFEST = 50 * 1024**2
 # A document is read whole to be rebuilt.
-MAX_DOCUMENT = 32 * 1024**2
+MAX_DOCUMENT = 64 * 1024**2
 # Items of one array of a document: those Trameo writes are short.
 MAX_ARRAY = 10_000
 

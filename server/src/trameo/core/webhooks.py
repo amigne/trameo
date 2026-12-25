@@ -196,6 +196,8 @@ async def _read(response: httpx.Response) -> bytes:
                 content += machine.decompress(chunk, MAX_REPLY + 1 - len(content))
             except zlib.error:
                 return b""
+            if machine.eof:
+                break
         if len(content) > MAX_REPLY:
             break
     return bytes(content[: MAX_REPLY + 1])

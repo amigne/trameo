@@ -5,6 +5,7 @@ several of them (creating a workspace with its owner and its welcome page, accep
 invitation…) therefore live here too.
 """
 
+import asyncio
 import logging
 import time
 from dataclasses import dataclass, field
@@ -230,7 +231,10 @@ class DocumentAuthorizer:
         if not workspace_id:
             return None
         role = await self.role(principal, workspace_id)
-        reason, checked = review(doc, update, str(principal.user.id), allows(role, "manage"))
+        # Away from the loop: the check reads all the comments of the page. The room stays
+        # locked meanwhile, so the document does not change under it.
+        actor, may_manage = str(principal.user.id), allows(role, "manage")
+        reason, checked = await asyncio.to_thread(review, doc, update, actor, may_manage)
         if reason is not None:
             logger.warning("comments of page %s: update refused (%s)", page_id, reason)
             return None

@@ -214,7 +214,7 @@ class GuardedTransport(httpx.AsyncHTTPTransport):
 
 
 # What a reply may be compressed with: what `body_pieces` uncompresses within bounds.
-ACCEPT_ENCODING = "gzip, deflate"
+ACCEPT_ENCODING = "gzip"
 _PIECE = 64 * 1024
 
 
@@ -241,7 +241,10 @@ async def body_pieces(response: httpx.Response) -> AsyncIterator[bytes]:
             data = machine.unconsumed_tail
             if piece:
                 yield piece
-            elif not data:
+            if machine.eof:
+                # What follows the compressed reply is not read.
+                return
+            if not piece and not data:
                 break
 
 

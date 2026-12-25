@@ -152,7 +152,11 @@ class _Zip:
         if end[zipfile._ECD_SIZE] > MAX_DIRECTORY:  # type: ignore[attr-defined]
             raise _too_large()
         # The directory itself, before it is read: the count above is only what it says.
-        file.seek(max(0, end[zipfile._ECD_OFFSET]))  # type: ignore[attr-defined]
+        # Where `ZipFile` reads it: right before the end record, whatever offset is given.
+        start = end[zipfile._ECD_LOCATION] - end[zipfile._ECD_SIZE]  # type: ignore[attr-defined]
+        if start < 0:
+            raise zipfile.BadZipFile("Bad directory size")
+        file.seek(start)
         left = end[zipfile._ECD_SIZE]  # type: ignore[attr-defined]
         records, tail = 0, b""
         while left > 0:
