@@ -2,17 +2,21 @@ name: CI
 
 on:
   push:
-    branches: [master, dev, dev-0.3.1, dev-0.4.0]
+    # The version branches (dev-X.Y.Z) and the issue branches (issue/<number>-<description>).
+    branches: [master, dev, "dev-*", "issue/**"]
   pull_request:
   # Run again by hand, e.g. when GitHub lost the push event: the release workflow needs a
   # successful CI run on the tagged commit.
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
-  # Only pull requests (#575): a branch keeps the run of each commit, since a release tag
-  # needs a successful run on its commit.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # A newer push replaces the run of a pull request (#575) or of an issue branch. Each run of
+  # the other branches has a group of its own: a release tag needs a successful run on its
+  # commit, and GitHub also cancels the runs that wait in a shared group.
+  group: >-
+    ci-${{ github.ref }}-${{ (github.event_name == 'pull_request'
+    || startsWith(github.ref, 'refs/heads/issue/')) && 'latest' || github.run_id }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
