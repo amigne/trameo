@@ -5270,6 +5270,8 @@ export interface components {
             policy: "off" | "open" | "allowlist" | "approval";
             /** Hosts */
             hosts: string[];
+            /** Public Url Set */
+            public_url_set: boolean;
             /** Clients */
             clients: components["schemas"]["OAuthClientOut"][];
         };

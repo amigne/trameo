@@ -1082,6 +1082,7 @@
   "No AI key can be used here.": "No AI key can be used here.",
   "No AI key can be used here. Add your own key in My account, or ask the owner of the workspace or an administrator.": "No AI key can be used here. Add your own key in My account, or ask the owner of the workspace or an administrator.",
   "No alert set up: define TRAMEO_ALERT_WEBHOOK_URL or TRAMEO_ALERT_EMAIL (see the guide).": "No alert set up: define TRAMEO_ALERT_WEBHOOK_URL or TRAMEO_ALERT_EMAIL (see the guide).",
+  "No application can connect until the public address of the server is set: fill in TRAMEO_PUBLIC_URL in its .env file, then start it again.": "No application can connect until the public address of the server is set: fill in TRAMEO_PUBLIC_URL in its .env file, then start it again.",
   "No application yet.": "No application yet.",
   "No automation yet.": "No automation yet.",
   "No backup yet.": "No backup yet.",
