@@ -27,7 +27,7 @@ from trameo.automations import (
 )
 from trameo.automations.service import LEASE, MAX_RESUMED
 from trameo.automations.variables import MAX_KEPT, MAX_RESOLVED, TooLong, kept, resolve, size
-from trameo.blocks import BlockRegistry, installed_modules
+from trameo.blocks import BlockRegistry, Node, installed_modules
 from trameo.blocks.markdown import MAX_ADDED
 from trameo.comments.document import Comment, Thread
 from trameo.documents.history import MAX_MATCHES, block_diff
@@ -457,3 +457,21 @@ async def test_the_comments_of_a_page_are_recorded_whatever_their_number(
     await service.project(page, [], {admin.user_id})
     async with app.state.engine.connect() as conn:
         assert (await conn.execute(count, {"page": page})).scalar_one() == 0
+
+
+@pytest.mark.parametrize("count", [100, 1000, 6000])
+def test_two_edits_of_a_long_page_mark_two_blocks(count: int) -> None:
+    """The same answer whether the versions are compared whole or in parts."""
+    blank: Node = {"type": "paragraph"}
+
+    def line(value: str) -> Node:
+        return {"type": "paragraph", "content": [{"type": "text", "text": value}]}
+
+    before = [line(str(n // 2)) if n % 2 else blank for n in range(count)]
+    after = [line("first"), *before[1:-1], line("last")]
+    start = time.perf_counter()
+    diff = block_diff(before, after)
+    assert time.perf_counter() - start < 5
+    assert (diff.added, diff.edited, diff.removed) == ([], [0, count - 1], 0)
+    moved = block_diff(before, [line("first"), *before[1:50], line("new"), *before[50:-3]])
+    assert (moved.added, moved.edited, moved.removed) == ([50], [0], 3)

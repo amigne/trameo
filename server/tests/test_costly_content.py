@@ -162,7 +162,7 @@ async def test_lists_of_linked_values_have_a_limit() -> None:
         found = await load_linked(root, b, second, load)
     value = found.values[str(rows[0])]
     texts = [v for v in value.values() if isinstance(v, str)]
-    assert len(texts) > 100
+    assert len(texts) > 50
     assert all(v.endswith("…") and len(v) <= MAX_LIST + 3 for v in texts)
 
 

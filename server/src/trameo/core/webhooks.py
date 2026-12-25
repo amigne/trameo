@@ -188,7 +188,7 @@ async def _read(response: httpx.Response) -> bytes:
         return b""
     machine = None if encoding == "identity" else zlib.decompressobj(wbits=47)  # gzip or zlib
     content = bytearray()
-    async for chunk in response.aiter_raw():
+    async for chunk in response.aiter_bytes() if machine is None else response.aiter_raw():
         if machine is None:
             content += chunk
         else:

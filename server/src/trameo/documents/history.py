@@ -8,6 +8,7 @@ removed.
 """
 
 import json
+from bisect import bisect_left
 from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
@@ -52,34 +53,89 @@ def block_diff(before: Sequence[Node], after: Sequence[Node]) -> BlockDiff:
     new = [block_key(b) for b in after]
     diff = BlockDiff()
     # Most changes touch a few blocks: what is the same around them is left out.
-    head = 0
-    while head < min(len(old), len(new)) and old[head] == new[head]:
-        head += 1
-    tail = 0
-    while tail < min(len(old), len(new)) - head and old[-1 - tail] == new[-1 - tail]:
-        tail += 1
+    head, tail = _same_around(old, new)
     old, new = old[head : len(old) - tail], new[head : len(new) - tail]
-    for tag, i1, i2, j1, j2 in _opcodes(old, new):
-        j1, j2 = j1 + head, j2 + head
-        if tag == "insert":
-            diff.added.extend(range(j1, j2))
-        elif tag == "delete":
-            diff.removed += i2 - i1
-        elif tag == "replace":
-            paired = min(i2 - i1, j2 - j1)
-            diff.edited.extend(range(j1, j1 + paired))
-            diff.added.extend(range(j1 + paired, j2))
-            diff.removed += (i2 - i1) - paired
+    for i1, i2, j1, j2 in _differences(old, new):
+        first, paired = j1 + head, min(i2 - i1, j2 - j1)
+        diff.edited.extend(range(first, first + paired))
+        diff.added.extend(range(first + paired, j2 + head))
+        diff.removed += (i2 - i1) - paired
     return diff
 
 
-def _opcodes(old: list[str], new: list[str]) -> list[tuple[str, int, int, int, int]]:
-    """Those of `SequenceMatcher`, or one replacement of everything when many equal blocks
-    would make it too long."""
+def _same_around(old: Sequence[str], new: Sequence[str]) -> tuple[int, int]:
+    """How many blocks are the same at the start, then at the end of what is left."""
+    shortest = min(len(old), len(new))
+    head = 0
+    while head < shortest and old[head] == new[head]:
+        head += 1
+    tail = 0
+    while tail < shortest - head and old[-1 - tail] == new[-1 - tail]:
+        tail += 1
+    return head, tail
+
+
+type _Range = tuple[int, int, int, int]
+
+
+def _cost(old: Sequence[str], new: Sequence[str]) -> tuple[int, int]:
     counts = Counter(old)
-    if len(old) * len(new) > MAX_PAIRS or sum(counts[key] for key in new) > MAX_MATCHES:
-        return [("replace", 0, len(old), 0, len(new))]
-    return list(SequenceMatcher(a=old, b=new, autojunk=False).get_opcodes())
+    return len(old) * len(new), sum(counts[key] for key in new)
+
+
+def _matched(old: list[str], new: list[str]) -> list[_Range]:
+    opcodes = SequenceMatcher(a=old, b=new, autojunk=False).get_opcodes()
+    return [(i1, i2, j1, j2) for tag, i1, i2, j1, j2 in opcodes if tag != "equal"]
+
+
+def _differences(old: list[str], new: list[str]) -> list[_Range]:
+    """What differs, as ranges of both sides. When comparing everything would take too long
+    (long versions, many equal blocks such as empty lines), the blocks found once on each side
+    are matched first, then what lies between them, while it stays quick."""
+    pairs, matches = _cost(old, new)
+    if pairs <= MAX_PAIRS and matches <= MAX_MATCHES:
+        return _matched(old, new)
+    found: list[_Range] = []
+    pairs_left, matches_left = MAX_PAIRS, MAX_MATCHES
+    i = j = 0
+    for next_i, next_j in [*_unique_matches(old, new), (len(old), len(new))]:
+        head, tail = _same_around(old[i:next_i], new[j:next_j])
+        i1, i2, j1, j2 = i + head, next_i - tail, j + head, next_j - tail
+        i, j = next_i + 1, next_j + 1
+        if i1 == i2 and j1 == j2:
+            continue
+        between = old[i1:i2], new[j1:j2]
+        pairs, matches = _cost(*between)
+        if pairs > pairs_left or matches > matches_left:
+            found.append((i1, i2, j1, j2))
+            continue
+        pairs_left -= pairs
+        matches_left -= matches
+        found.extend((a + i1, b + i1, c + j1, d + j1) for a, b, c, d in _matched(*between))
+    return found
+
+
+def _unique_matches(old: list[str], new: list[str]) -> list[tuple[int, int]]:
+    """The blocks found once on each side, as many as can be matched without crossing."""
+    olds, news = Counter(old), Counter(new)
+    place = {key: index for index, key in enumerate(new) if news[key] == 1}
+    # The longest sequence that rises on both sides: `ends[n]` ends one of n + 1 matches.
+    ends: list[int] = []
+    steps: list[tuple[int, int, int | None]] = []
+    last: list[int] = []
+    for index, key in enumerate(old):
+        if olds[key] != 1 or key not in place:
+            continue
+        at = bisect_left(ends, place[key])
+        steps.append((index, place[key], last[at - 1] if at else None))
+        ends[at : at + 1] = [place[key]]
+        last[at : at + 1] = [len(steps) - 1]
+    out: list[tuple[int, int]] = []
+    step = last[-1] if last else None
+    while step is not None:
+        a, b, step = steps[step]
+        out.append((a, b))
+    return out[::-1]
 
 
 @dataclass(slots=True)

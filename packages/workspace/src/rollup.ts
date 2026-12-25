@@ -17,7 +17,6 @@ import {
   type DateRange,
   type FileValue,
   type FormulaOptions,
-  MAX_TEXT_VALUE,
   normalizeValue,
   optionNames,
   type PropertyRecord,
@@ -105,7 +104,7 @@ function itemKey(item: unknown): string {
  * Characters of a list, and of all those of a database: a few linked pages with long titles
  * would otherwise be written again in every row.
  */
-const MAX_LIST = MAX_TEXT_VALUE;
+const MAX_LIST = 10_000;
 const MAX_LISTED = 50_000_000;
 
 /**
@@ -172,8 +171,12 @@ export function runRollup(
       for (const value of filled) {
         for (const item of text(value)) {
           if (item === "") continue;
-          left -= item.length + 2;
-          if (left < 0) return [...out, "…"].join(", ");
+          if (item.length > left) {
+            // The start of the item, never half of a character.
+            const cut = item.slice(0, left).replace(/[\uD800-\uDBFF]$/, "");
+            return [...out, `${cut}…`].join(", ");
+          }
+          left = Math.max(left - item.length - 2, 0);
           out.push(item);
         }
       }

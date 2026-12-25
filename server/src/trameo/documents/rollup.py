@@ -28,7 +28,6 @@ from trameo.core.rollup_types import (  # noqa: F401  (re-exported)
 )
 from trameo.documents import formula
 from trameo.documents.properties import (
-    MAX_TEXT_VALUE,
     PROP_PREFIX,
     REVERSE_RELATION,
     ROLLUP,
@@ -50,7 +49,7 @@ from trameo.documents.tree import PAGES
 
 # Characters of a list, and of all those of a database: a few linked pages with long titles
 # would otherwise be written again in every row.
-MAX_LIST = MAX_TEXT_VALUE
+MAX_LIST = 10_000
 MAX_LISTED = 50_000_000
 
 
@@ -151,10 +150,12 @@ def run_rollup(
         out: list[str] = []
         left = MAX_LIST
         for item in (t for value in filled for t in text(value) if t != ""):
-            left -= _units(item) + 2
-            if left < 0:
-                out.append("…")
+            if _units(item) > left:
+                # The start of the item, never half of a character.
+                cut = item.encode("utf-16-le")[: 2 * left].decode("utf-16-le", "ignore")
+                out.append(cut + "…")
                 break
+            left = max(left - _units(item) - 2, 0)
             out.append(item)
         return ", ".join(out) if out else None
     return None
