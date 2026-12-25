@@ -1134,6 +1134,7 @@
   "No AI key can be used here.": "Aucune clé d'IA n'est utilisable ici.",
   "No AI key can be used here. Add your own key in My account, or ask the owner of the workspace or an administrator.": "Aucune clé d'IA n'est utilisable ici. Ajoutez votre propre clé dans Mon compte, ou demandez au propriétaire de l'espace ou à un administrateur.",
   "No alert set up: define TRAMEO_ALERT_WEBHOOK_URL or TRAMEO_ALERT_EMAIL (see the guide).": "Aucune alerte configurée : définissez TRAMEO_ALERT_WEBHOOK_URL ou TRAMEO_ALERT_EMAIL (voir le guide).",
+  "No application can connect until the public address of the server is set: fill in TRAMEO_PUBLIC_URL in its .env file, then start it again.": "Aucune application ne peut se connecter tant que l'adresse publique du serveur n'est pas définie : renseignez TRAMEO_PUBLIC_URL dans son fichier .env, puis relancez-le.",
   "No application yet.": "Aucune application pour l'instant.",
   "No automation yet.": "Aucune automatisation pour l'instant.",
   "No backup yet.": "Aucune sauvegarde pour l'instant.",
