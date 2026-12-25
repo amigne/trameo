@@ -2,6 +2,7 @@ import { type Editor, EditorContent, useEditor } from "@tiptap/react";
 import { i18n } from "@trameo/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type * as Y from "yjs";
+import { focusOnOpening } from "./autofocus.ts";
 import { BlockHandle } from "./BlockHandle.tsx";
 import { BubbleToolbar, LinkBubble } from "./BubbleToolbar.tsx";
 import type { ButtonHost } from "./buttons.ts";
@@ -226,8 +227,9 @@ export function PageEditor({
         setBrokenFor(extensions);
       },
       editable: editable && !broken,
-      // At the start: the caret at the end would scroll a long page to the bottom.
-      autofocus: autofocus ? "start" : false,
+      onCreate: ({ editor: e }) => {
+        if (autofocus) focusOnOpening(e);
+      },
       editorProps: {
         attributes: {
           class: "trameo-prose",
