@@ -43,5 +43,10 @@ updates:
     groups:
       crates:
         patterns: ["*"]
+    ignore:
+      # The Android client shares the JNI types of Tauri (tauri, tao, wry), which still need
+      # jni 0.21 (#829): 0.22 would only add a second copy. Remove this once Tauri moves.
+      - dependency-name: jni
+        versions: [">=0.22"]
     commit-message:
       prefix: build
