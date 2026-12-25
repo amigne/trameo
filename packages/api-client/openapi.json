@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Trameo",
-    "version": "0.4.2.dev0"
+    "version": "0.4.2"
   },
   "paths": {
     "/healthz": {
