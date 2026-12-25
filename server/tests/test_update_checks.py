@@ -5,6 +5,7 @@ import time
 import tracemalloc
 from types import SimpleNamespace
 from typing import Any, cast
+from uuid import UUID, uuid4
 
 import pytest
 from pycrdt import Doc, Map
@@ -28,6 +29,7 @@ from trameo.sync.protocol import (
     encode_awareness_update,
     encode_var_uint,
 )
+from trameo.sync.store import LoadedDoc
 
 USER = "11111111-1111-4111-8111-111111111111"
 
@@ -216,6 +218,8 @@ async def test_an_update_that_only_waits_is_not_stored(monkeypatch: pytest.Monke
 
     async def pause(seconds: float) -> None:
         slept.append(seconds)
+        for bucket in hub._cost_buckets.values():
+            bucket.updated -= seconds
 
     monkeypatch.setattr(hub, "_store", SimpleNamespace(append=append))
     monkeypatch.setattr(hub, "_authorize", allow)
@@ -223,19 +227,33 @@ async def test_an_update_that_only_waits_is_not_stored(monkeypatch: pytest.Monke
     monkeypatch.setattr(sync_hub, "_pause", pause)
     # A text after one the document does not have.
     waiting = _uint(1) + _uint(1) + _uint(9) + _uint(1) + _item(9, 1, 0) + _uint(0)
-    for _ in range(3):
+    for _ in range(4):
         await hub._on_update(sender, SyncFrame("page", SyncStep.UPDATE, waiting))
     assert (stored, other.received) == ([], [])
     # The device is asked, once, for all it has.
     asked = [decode_frame(data) for data in sender.received]
     assert [f.step for f in asked if isinstance(f, SyncFrame)] == [SyncStep.STEP1]
-    # The third one comes after a pause.
-    assert slept == [pytest.approx(1.0, abs=0.1)]
-    # What it waited for comes: the device sends both again, and they are kept.
+    # The fourth one comes after a pause: the third is owed.
+    assert sum(slept) == pytest.approx(1.0, abs=0.2)
+    # Its session ends while it waits: nothing is written after it, nor waited for.
+    slept.clear()
+    sender.left = True  # type: ignore[attr-defined]
+    await hub._on_update(sender, SyncFrame("page", SyncStep.UPDATE, waiting))
+    assert slept == []
+    sender.left = False  # type: ignore[attr-defined]
+    # What it waited for comes, and does not wait: the device sends both again, and they are kept.
     whole = _uint(1) + _uint(2) + _uint(9) + _uint(0) + _text_item() + _item(9, 1, 0) + _uint(0)
     await hub._on_update(sender, SyncFrame("page", SyncStep.UPDATE, whole))
     assert stored == [whole]
+    assert slept == []
     assert len(other.received) == 1
+    # One that cannot be read is owed all the same, whoever closes the connection.
+    hub._cost_buckets.clear()
+    unreadable = b"\x01\x01\x4d\x05\x06\x01\x01t\x01b\x04{{{{\x00"
+    with pytest.raises(ProtocolError):
+        await hub._on_update(sender, SyncFrame("page", SyncStep.UPDATE, unreadable))
+    (bucket,) = hub._cost_buckets.values()
+    assert bucket.tokens == pytest.approx(bucket.burst - 1, abs=0.1)
 
 
 async def test_held_documents_wait_then_refuse_what_was_removed() -> None:
@@ -267,6 +285,15 @@ async def test_held_documents_wait_then_refuse_what_was_removed() -> None:
     # The server's own writers are told too, rather than believing it was kept.
     with pytest.raises(sync_hub.DocumentRemoved):
         await hub.apply_server_update("page", update)
+    # Even once nobody has the document open.
+    hub._rooms.clear()
+    hub._store = cast(Any, SimpleNamespace(load=lambda _: asyncio.sleep(0, LoadedDoc(Doc(), 0, 0))))
+    with pytest.raises(sync_hub.DocumentRemoved):
+        await hub.apply_server_update("page", update)
+    # Nor in an entry that is gone from the tree.
+    hub._item_map = "pages"
+    with pytest.raises(sync_hub.DocumentRemoved):
+        await hub.apply_server_update("tree", update, item=uuid4())
 
 
 def test_what_is_owed_adds_up() -> None:
@@ -274,3 +301,40 @@ def test_what_is_owed_adds_up() -> None:
     bucket = sync_hub.TokenBucket(2, 1.0)
     waits = [bucket.owe(1) for _ in range(5)]
     assert waits == [pytest.approx(w, abs=0.1) for w in (0, 0, 1, 2, 3)]
+
+
+async def test_costly_updates_of_an_account_take_turns(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Its connections do not all go on together once what it owes is paid."""
+    hub, sender, _ = _hub_with_room()
+    hub._author_of = lambda principal: UUID(int=1)
+    going: list[int] = []
+    most: list[int] = []
+
+    async def write(peer: Any, room: Any, frame: Any) -> bool:
+        hub._note_cost(peer, room.doc)
+        try:
+            going.append(1)
+            most.append(len(going))
+            await asyncio.sleep(0)
+            going.pop()
+            return True
+        finally:
+            hub._admitted.discard(peer)
+
+    async def pause(seconds: float) -> None:
+        await asyncio.sleep(0)
+        for bucket in hub._cost_buckets.values():
+            bucket.updated -= seconds
+
+    monkeypatch.setattr(hub, "_write", write)
+    monkeypatch.setattr(sync_hub, "_pause", pause)
+    monkeypatch.setattr(sync_hub, "_cost_of", lambda doc: 1000.0)
+    room = hub._rooms["page"]
+    peers = [type(sender)() for _ in range(8)]
+    room.peers.update(peers)
+    frame = SyncFrame("page", SyncStep.UPDATE, b"\x01")
+    async with asyncio.timeout(5):
+        await asyncio.gather(*(hub._on_update(peer, frame) for peer in peers))
+    assert len(most) == 8
+    assert max(most) == 1
+    assert not hub._turns

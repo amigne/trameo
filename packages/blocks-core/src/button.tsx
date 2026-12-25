@@ -48,7 +48,7 @@ function reasonText(reason: string | null): string {
   }
 }
 
-function ButtonView({ node, editor, updateAttributes, selected }: NodeViewProps) {
+export function ButtonView({ node, editor, updateAttributes, selected }: NodeViewProps) {
   const host = buttonHostOf(editor);
   const [, refresh] = useReducer((n: number) => n + 1, 0);
   useEffect(() => host?.subscribe(refresh), [host]);
@@ -66,11 +66,15 @@ function ButtonView({ node, editor, updateAttributes, selected }: NodeViewProps)
   const why = state && !state.canClick ? reasonText(state.reason) : "";
   const offered = host?.automations() ?? [];
   const [linkFailed, setLinkFailed] = useState(false);
+  const [asking, setAsking] = useState(false);
   // The one it runs now, even when this person may not choose it.
   const automations =
     automationAttr && !offered.some((a) => a.id === automationAttr)
       ? [{ id: automationAttr, name: state?.name || t("Another automation") }, ...offered]
       : offered;
+  // Asked about one automation, never run another.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a change is the trigger.
+  useEffect(() => setAsking(false), [blockId, automationAttr]);
   // New settings: the state is read again once they had time to reach the server.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the settings are the trigger.
   useEffect(() => {
@@ -82,10 +86,11 @@ function ButtonView({ node, editor, updateAttributes, selected }: NodeViewProps)
   }, [host, blockId, automationAttr, allowAttr]);
 
   const choose = async (automation: string) => {
-    // A button copied in its own page has no identifier of its own yet.
-    const id = blockId || newBlockId();
-    if (automation) {
-      const linked = host ? await host.link(id, automation) : false;
+    // A button copied in its own page has no identifier of its own yet; one copied from
+    // another page gets its own, so that the first one stays as it is.
+    const id = blockId && !state?.confirm ? blockId : newBlockId();
+    if (automation || automationAttr) {
+      const linked = host ? await host.link(id, automation || null) : false;
       setLinkFailed(!linked);
       if (!linked) return;
     }
@@ -93,10 +98,16 @@ function ButtonView({ node, editor, updateAttributes, selected }: NodeViewProps)
     host?.reload(id);
   };
 
-  const click = async () => {
+  const click = async (confirmed: string | null) => {
     if (!host || disabled) return;
+    if (state?.confirm && confirmed !== state.automationId) {
+      setOutcome(null);
+      setAsking(true);
+      return;
+    }
+    setAsking(false);
     setOutcome({ state: "running" });
-    setOutcome(await host.click(blockId));
+    setOutcome(await host.click(blockId, confirmed));
   };
 
   return (
@@ -113,7 +124,7 @@ function ButtonView({ node, editor, updateAttributes, selected }: NodeViewProps)
           disabled={disabled}
           aria-disabled={disabled}
           title={why || undefined}
-          onClick={() => void click()}
+          onClick={() => void click(null)}
         >
           {icon && <span aria-hidden="true">{icon}</span>}
           <span>{text}</span>
@@ -147,6 +158,28 @@ function ButtonView({ node, editor, updateAttributes, selected }: NodeViewProps)
           {!outcome && why && <span className="trameo-button-why">{why}</span>}
         </span>
       </div>
+      {asking && !disabled && state && (
+        <div className="trameo-button-confirm" role="alert">
+          <span>
+            {t(
+              "This button comes from another page, or its automation was changed. Run “{{name}}”?",
+              {
+                name: state.name,
+              },
+            )}
+          </span>
+          <button
+            type="button"
+            className="trameo-button-log"
+            onClick={() => void click(state.automationId)}
+          >
+            {t("Run")}
+          </button>
+          <button type="button" className="trameo-button-log" onClick={() => setAsking(false)}>
+            {t("Cancel")}
+          </button>
+        </div>
+      )}
       {editable && open && (
         <div className="trameo-button-form">
           <label>
@@ -208,15 +241,16 @@ function ButtonView({ node, editor, updateAttributes, selected }: NodeViewProps)
               <option value="readers">{t("Everyone who can read the page")}</option>
             </select>
           </label>
-          {state?.reason === "not_linked" && offered.some((a) => a.id === automationAttr) && (
-            <button
-              type="button"
-              className="trameo-button-log"
-              onClick={() => void choose(automationAttr)}
-            >
-              {t("Choose this automation again")}
-            </button>
-          )}
+          {(state?.reason === "not_linked" || (state?.canClick && state.confirm)) &&
+            offered.some((a) => a.id === automationAttr) && (
+              <button
+                type="button"
+                className="trameo-button-log"
+                onClick={() => void choose(automationAttr)}
+              >
+                {t("Choose this automation again")}
+              </button>
+            )}
           {linkFailed && (
             <p className="trameo-button-hint" role="alert">
               {t("The automation could not be chosen. Check the network, then try again.")}
@@ -224,7 +258,7 @@ function ButtonView({ node, editor, updateAttributes, selected }: NodeViewProps)
           )}
           {offered.length === 0 && (
             <p className="trameo-button-hint">
-              {t("Only the owner of the workspace can choose the automation.")}
+              {t("Only someone who manages automations can choose the automation.")}
             </p>
           )}
         </div>

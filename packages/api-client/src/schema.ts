@@ -2921,7 +2921,8 @@ export interface paths {
         /**
          * Run Button
          * @description A click: the automation runs with the rights of the person who clicks, with the
-         *     page as its trigger data.
+         *     page as its trigger data. `confirmed`: the automation they were
+         *     asked about first (`confirm`).
          */
         post: operations["runButton"];
         delete?: never;
@@ -2943,7 +2944,7 @@ export interface paths {
          * Send Device Run
          * @description A click made without a network (#246): the run as the device made it, recorded in
          *     the log, and continued here when the device stopped at a step that needs the server.
-         *     The person must still be allowed to click.
+         *     The person must still be allowed to click; the device asked them first when needed.
          */
         post: operations["sendButtonDeviceRun"];
         delete?: never;
@@ -3458,9 +3459,9 @@ export interface components {
         ButtonLinkIn: {
             /**
              * Automation Id
-             * Format: uuid
+             * @description None: the button runs nothing any more.
              */
-            automation_id: string;
+            automation_id: string | null;
         };
         /** ButtonOut */
         ButtonOut: {
@@ -3476,6 +3477,8 @@ export interface components {
             can_click: boolean;
             /** Reason */
             reason: string | null;
+            /** Confirm */
+            confirm: boolean;
             /** Can See Log */
             can_see_log: boolean;
             definition?: components["schemas"]["ButtonDefinition"] | null;
@@ -12807,7 +12810,9 @@ export interface operations {
     };
     runButton: {
         parameters: {
-            query?: never;
+            query?: {
+                confirmed?: string | null;
+            };
             header?: never;
             path: {
                 page_id: string;

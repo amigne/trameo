@@ -171,7 +171,9 @@ async def _apply(services: Services, page: Page, updates: RowUpdates, user: Sess
     if updates.db is not None:
         await services.hub.apply_server_update(str(page.id), updates.db, user)
     if updates.root is not None:
-        await services.hub.apply_server_update(root_doc_id(page.workspace_id), updates.root, user)
+        await services.hub.apply_server_update(
+            root_doc_id(page.workspace_id), updates.root, user, item=page.id
+        )
 
 
 async def _linked(services: Services, page: Page, root: Doc[Any], db: Doc[Any]) -> LinkedColumns:
@@ -308,6 +310,8 @@ async def trash_database_row(
         raise ApiError(status.HTTP_404_NOT_FOUND, "row_not_found", "Row not found in this database")
     update = trash_row(root.doc, row_id)
     if update is not None:
-        await services.hub.apply_server_update(root_doc_id(page.workspace_id), update, user)
+        await services.hub.apply_server_update(
+            root_doc_id(page.workspace_id), update, user, item=row_id
+        )
         await services.projector.flush()
     return Response(status_code=204)

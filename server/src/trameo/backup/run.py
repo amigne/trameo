@@ -11,7 +11,7 @@ import secrets
 import shlex
 import shutil
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -302,14 +302,18 @@ class _Checks:
             self.errors.append(f"{name} : {detail}")
 
 
-async def verify_backup(config: BackupConfig, name: str) -> dict[str, Any]:
+async def verify_backup(
+    config: BackupConfig, name: str, *, allow_clear: bool = False
+) -> dict[str, Any]:
     """Restores the backup into a throwaway database and checks it; writes and returns the
-    result (`ok`, `checks`, `errors`)."""
+    result (`ok`, `checks`, `errors`). `allow_clear`: see `_refuse_clear`."""
     layout = Layout(config.root)
     folder = layout.dir(name)
     started = time.monotonic()
     checks = _Checks([], [])
     manifest = read_json(folder / MANIFEST)
+    if manifest is not None and not allow_clear:
+        _refuse_clear(config, folder, manifest)
     if manifest is None:
         checks.add("manifest", False, "missing or unreadable")
     else:
@@ -337,10 +341,39 @@ async def verify_backup(config: BackupConfig, name: str) -> dict[str, Any]:
     return result
 
 
+def _in_clear(folder: Path, manifest: dict[str, Any]) -> bool:
+    """Whether the dump that would be read is a clear one, whatever the manifest says."""
+    return sealed_key(manifest) is None or (
+        (folder / DUMP).is_file() and not _sealed(folder, manifest)
+    )
+
+
+def _refuse_clear(config: BackupConfig, folder: Path, manifest: dict[str, Any]) -> None:
+    """An instance that seals its backups does not run a clear dump found among them."""
+    if config.sealer is not None and _in_clear(folder, manifest):
+        raise BackupError(
+            "this backup is not encrypted, while this instance encrypts its backups: make sure"
+            " that it is yours (made before the encryption was set, for example), then run"
+            " again with --allow-clear"
+        )
+
+
+def forget_interrupted(config: BackupConfig, names: Iterable[str]) -> None:
+    """Removes the clear dumps of backups interrupted before their proof, once a later one
+    is proved. They are never sealed afterwards: anyone may have put them there."""
+    for name in names:
+        with contextlib.suppress(OSError):
+            (Layout(config.root).dir(name) / DUMP).unlink(missing_ok=True)
+
+
 def _seal_dump(config: BackupConfig, folder: Path, manifest: dict[str, Any]) -> None:
     """Seals the clear dump of a backup, then removes it (#295)."""
     sealer = config.sealer
     clear = folder / DUMP
+    if _sealed(folder, manifest):
+        # Done before: only the clear copy was left.
+        clear.unlink(missing_ok=True)
+        return
     if sealer is None or sealer.key_id != sealed_key(manifest):
         clear.unlink(missing_ok=True)
         raise BackupError("the key changed while the backup was made: clear dump removed")
@@ -385,7 +418,7 @@ def _clear_dump(
     """The clear dump of a backup, opened into a temporary file when it is sealed; None
     when the instance cannot read it back (public key without the private key)."""
     clear = folder / DUMP
-    if sealed_key(manifest) is None or clear.is_file():
+    if _in_clear(folder, manifest):
         yield clear
         return
     sealer = _opener(config, manifest)
@@ -413,8 +446,8 @@ def _clear_dump(
 
 
 def never_sealed(config: BackupConfig) -> list[str]:
-    """Backups to seal whose dump is still in clear, interrupted before their proof: the
-    proof seals it."""
+    """Backups to seal whose dump is still in clear, interrupted before their proof: see
+    `forget_interrupted`."""
     layout = Layout(config.root)
     found = []
     for name in layout.names():
@@ -500,7 +533,7 @@ async def _verify(
     checks: _Checks,
 ) -> None:
     sealed = sealed_key(manifest) is not None
-    if sealed and not (folder / DUMP).is_file():
+    if not _in_clear(folder, manifest):
         # An older backup: the sealed file is checked first, then opened when possible.
         target = folder / sealed_dump(manifest)
         if not target.is_file():
@@ -724,8 +757,11 @@ def _check_blobs(
 # --- Restore -----------------------------------------------------------------------------
 
 
-async def restore_backup(config: BackupConfig, name: str) -> dict[str, int]:
+async def restore_backup(
+    config: BackupConfig, name: str, *, allow_clear: bool = False
+) -> dict[str, int]:
     """Replaces the database and completes the instance's attached files from the backup.
+    `allow_clear`: see `_refuse_clear`.
 
     To run with the API and the worker stopped. Checks the dump and the expected files first."""
     layout = Layout(config.root)
@@ -733,6 +769,8 @@ async def restore_backup(config: BackupConfig, name: str) -> dict[str, int]:
     manifest = read_json(folder / MANIFEST)
     if manifest is None:
         raise BackupError("manifest missing or unreadable")
+    if not allow_clear:
+        _refuse_clear(config, folder, manifest)
     opener: Sealing | None = None
     if sealed_key(manifest) is not None:
         opener = _opener(config, manifest)

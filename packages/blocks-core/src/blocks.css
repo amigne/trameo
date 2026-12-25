@@ -2263,6 +2263,11 @@ body.trameo-resizing {
   text-decoration: underline;
 }
 
+.trameo-button-confirm {
+  margin-block-start: 6px;
+  font-size: 0.875em;
+}
+
 .trameo-button-form {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));

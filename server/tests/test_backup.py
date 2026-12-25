@@ -550,13 +550,20 @@ async def test_email_alert(monkeypatch: pytest.MonkeyPatch) -> None:
     assert message.get_content().strip() == "Détail"
 
 
-def test_clear_leftovers_are_removed(tmp_path: Path) -> None:
+async def test_clear_leftovers_are_removed(tmp_path: Path) -> None:
     """What a killed process leaves in clear next to a sealed backup goes at the next run;
     what is in use, or only misses its proof, stays."""
     import fcntl
     import os
 
-    from trameo.backup.run import BackupConfig, never_sealed, remove_clear_leftovers
+    from trameo.backup.run import (
+        BackupConfig,
+        forget_interrupted,
+        never_sealed,
+        remove_clear_leftovers,
+        restore_backup,
+        verify_backup,
+    )
 
     sealer = sealer_from(new_secret_key(), None)
     assert sealer is not None
@@ -596,6 +603,15 @@ def test_clear_leftovers_are_removed(tmp_path: Path) -> None:
     assert (clear / "db.dump").exists()
     # Sealed, but stopped before the manifest had the digest: sealed again.
     assert never_sealed(config) == [unproved.name, halfway.name]
+    # Nothing runs a clear dump found there, whatever its manifest says.
+    for found in (unproved, halfway, clear):
+        for action in (verify_backup, restore_backup):
+            with pytest.raises(BackupError, match="--allow-clear"):
+                await action(config, found.name)
+    # Never sealed by the instance afterwards: removed once a later backup is proved.
+    forget_interrupted(config, [unproved.name])
+    assert [p.name for p in unproved.iterdir()] == [MANIFEST]
+    assert never_sealed(config) == [halfway.name]
 
     # Without the lock, what a backup in progress writes stays.
     going = backup("2026-01-05T000000Z", None, "db.dump")

@@ -21,7 +21,7 @@ pytestmark = pytest.mark.db
 async def _write_button(services: Any, page_id: str, automation_id: str, allow: str) -> None:
     """A button chosen by the automation's author."""
     automation = await services.automations.get(UUID(automation_id))
-    await services.automations.link_button(automation.id, "b1", automation.author_id)
+    await services.automations.link_button(automation.id, "b1", automation.author_id, UUID(page_id))
     await _place_button(services, page_id, automation_id, allow)
 
 
@@ -341,11 +341,33 @@ async def test_who_chose_the_automation_of_a_button(
     await _place_button(services, page_id, members, "editors")
     assert await link(member, members) == 204
     assert await reason() is None
-    # A copy of the button in another page still works.
+    assert (await client.get(url, headers=admin.headers)).json()["confirm"] is False
+    # A copy of the button in another page still works, once the person confirms.
     copy = await attach_page(os.environ["TRAMEO_DATABASE_URL"], workspace_id)
     await _place_button(services, copy, members, "editors")
     copied = await client.get(f"/api/v1/pages/{copy}/buttons/b1", headers=admin.headers)
-    assert copied.json()["reason"] is None
+    assert (copied.json()["reason"], copied.json()["confirm"]) == (None, True)
+    run_copy = f"/api/v1/pages/{copy}/buttons/b1/run"
+    asked = await client.post(run_copy, headers=admin.headers)
+    assert (asked.status_code, asked.json()["code"]) == (409, "button_unconfirmed")
+    other = await client.post(run_copy, headers=admin.headers, params={"confirmed": owners})
+    assert other.status_code == 409
+    confirmed = await client.post(run_copy, headers=admin.headers, params={"confirmed": members})
+    assert confirmed.status_code == 202, confirmed.text
+
+    async def asks() -> bool:
+        return bool((await client.get(url, headers=admin.headers)).json()["confirm"])
+
+    # An earlier choice written back in the page is no longer at home there.
+    await _place_button(services, page_id, owners, "editors")
+    assert (await reason(), await asks()) == (None, True)
+    await _place_button(services, page_id, members, "editors")
+    assert (await reason(), await asks()) == (None, False)
+    cleared = await client.put(
+        f"{url}/automation", headers=member.headers, json={"automation_id": None}
+    )
+    assert cleared.status_code == 204
+    assert (await reason(), await asks()) == (None, True)
     await services.automations.set_manager(UUID(workspace_id), UUID(member.user_id), False)
     assert await reason() == "not_linked"
 
@@ -395,6 +417,8 @@ async def test_buttons_placed_before_are_listed_once(
     assert await reason(page_id) == "not_linked"
     await list_placed_buttons(services)
     assert await reason(page_id) is None
+    first = await client.get(f"/api/v1/pages/{page_id}/buttons/b1", headers=alice.headers)
+    assert first.json()["confirm"] is False
 
     later = await attach_page(os.environ["TRAMEO_DATABASE_URL"], alice.workspace_id)
     await _place_button(services, later, new, "editors")

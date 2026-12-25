@@ -62,6 +62,9 @@ class ButtonOut(BaseModel):
     # Why the person cannot click: no_right, paused, suspended, missing, not_a_button,
     # not_linked (its automation is to be chosen again).
     reason: str | None
+    # Copied from another page, or its automation written back after another choice: the
+    # person is asked before it runs, with the name of the automation, whatever its label.
+    confirm: bool
     can_see_log: bool
     # For a person who can click (#246).
     definition: ButtonDefinition | None = None
@@ -188,6 +191,11 @@ async def _button(
         automation = None
     if automation is not None and automation.workspace_id != page.workspace_id:
         automation = None
+    linked, home = (
+        await services.automations.button_link(automation, block_id)
+        if automation is not None
+        else (False, None)
+    )
     allowed_here = await rights.can(user_id, page_id, "write" if allowed == "editors" else "read")
     reason: str | None = None
     if automation is None:
@@ -195,7 +203,7 @@ async def _button(
     elif not services.automations.personal(automation):
         # Its runs would act with its author's rights, not the clicker's (#467).
         reason = "not_a_button"
-    elif not await services.automations.button_linked(automation, block_id):
+    elif not linked:
         reason = "not_linked"
     elif not allowed_here:
         reason = "no_right"
@@ -225,6 +233,7 @@ async def _button(
         offline=runs_offline(services, automation) if automation else False,
         can_click=reason is None,
         reason=reason,
+        confirm=automation is not None and home != page_id,
         can_see_log=manages and automation is not None,
         definition=definition,
     )
@@ -239,7 +248,7 @@ async def get_button(
 
 
 class ButtonLinkIn(BaseModel):
-    automation_id: UUID
+    automation_id: UUID | None = Field(description="None: the button runs nothing any more.")
 
 
 @router.put(
@@ -261,6 +270,9 @@ async def link_button(
     page = await services.documents.get_page(page_id) if _is_block_id(block_id) else None
     if page is None or not await rights.can(user.user.id, page_id, "write"):
         raise _not_found()
+    if body.automation_id is None:
+        await services.automations.unlink_button(block_id, page_id)
+        return
     try:
         automation = await services.automations.get(body.automation_id)
     except NotFound:
@@ -274,7 +286,7 @@ async def link_button(
             "automation_not_yours",
             "You can only change the automations you are the author of",
         )
-    await services.automations.link_button(automation.id, block_id, user.user.id)
+    await services.automations.link_button(automation.id, block_id, user.user.id, page_id)
 
 
 def _limited(limiter: RateLimiter, user_id: UUID) -> None:
@@ -315,13 +327,15 @@ async def list_placed_buttons(services: Services) -> None:
     if await services.automations.buttons_listed():
         return
     automations = {str(i) for i in await services.automations.ids()}
-    found: set[tuple[UUID, str]] = set()
+    # In several pages, nobody knows which is the first: None.
+    found: dict[tuple[UUID, str], UUID | None] = {}
     if automations:
         stored = await services.store.stored_doc_ids()
         for doc_id in await services.store.mentioning(stored, sorted(automations)):
             try:
                 doc = (await services.store.load(doc_id)).doc
-                found |= _placed_in(doc, automations)
+                for button in _placed_in(doc, automations):
+                    found[button] = None if button in found else UUID(doc_id)
             except Exception:
                 # Whatever a page holds, the instance starts.
                 logger.exception("buttons of %s cannot be listed", doc_id)
@@ -336,10 +350,15 @@ async def list_placed_buttons(services: Services) -> None:
     status_code=status.HTTP_202_ACCEPTED,
 )
 async def run_button(
-    page_id: UUID, block_id: str, services: ServicesDep, user: CurrentUser
+    page_id: UUID,
+    block_id: str,
+    services: ServicesDep,
+    user: CurrentUser,
+    confirmed: UUID | None = None,
 ) -> ButtonRunOut:
     """A click: the automation runs with the rights of the person who clicks, with the
-    page as its trigger data."""
+    page as its trigger data. `confirmed`: the automation they were
+    asked about first (`confirm`)."""
     _limited(click_limiter, user.user.id)
     automation, button = await _button(services, user.user.id, page_id, block_id)
     if automation is None or not button.can_click:
@@ -348,6 +367,12 @@ async def run_button(
             "button_refused",
             "This button cannot be used.",
             {"reason": button.reason or ""},
+        )
+    if button.confirm and confirmed != automation.id:
+        raise ApiError(
+            status.HTTP_409_CONFLICT,
+            "button_unconfirmed",
+            "Confirm to run the automation of this button",
         )
     try:
         run = await services.automations.start(
@@ -376,7 +401,7 @@ async def send_device_run(
 ) -> ButtonRunOut:
     """A click made without a network (#246): the run as the device made it, recorded in
     the log, and continued here when the device stopped at a step that needs the server.
-    The person must still be allowed to click."""
+    The person must still be allowed to click; the device asked them first when needed."""
     automation, button = await _button(services, user.user.id, page_id, block_id)
     if automation is None or not button.can_click:
         raise ApiError(

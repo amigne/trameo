@@ -65,6 +65,10 @@ services:
     # extension, same data directory.
     image: pgvector/pgvector:1.0.0-pg19-trixie@sha256:982950097fbc56a7e66f3e2a064d767c7421bd58cf879d9ea1e4be403e2bb837
     restart: unless-stopped
+    # Starts as root to own its data directory, then runs as `postgres`: nothing else.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    security_opt: ["no-new-privileges:true"]
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-trameo}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is empty or missing, choose one in .env with letters and digits only (for example openssl rand -hex 24)}
@@ -88,6 +92,9 @@ services:
         TRAMEO_BUILD_COMMIT: ${TRAMEO_BUILD_COMMIT:-}
         TRAMEO_BUILD_RELEASE: ${TRAMEO_BUILD_RELEASE:-}
     restart: unless-stopped
+    # Not root, and nothing in it may become so.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     command: ["trameo", "serve", "--migrate"]
     environment: *server-env
     volumes:
@@ -103,6 +110,8 @@ services:
   worker:
     image: ${TRAMEO_IMAGES:-ghcr.io/amigne}/trameo-server:${TRAMEO_VERSION:-latest}
     restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     command: ["trameo", "worker"]
     environment:
       <<: *server-env
@@ -167,6 +176,7 @@ services:
       - --pdf-disable-routes
       - --pdf-disable-stages
       - --webhook-disable
+    cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     deploy:
       resources:

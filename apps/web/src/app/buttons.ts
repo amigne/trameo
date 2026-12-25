@@ -42,7 +42,7 @@ function remembered(pageId: string, blockId: string): Known | null {
 function createButtonHost(
   pageId: string,
   workspaceId: string,
-  manages: boolean,
+  mayChoose: boolean,
   root: Y.Doc | null = null,
 ) {
   const listeners = new Set<Listener>();
@@ -68,6 +68,7 @@ function createButtonHost(
           canClick: data.can_click,
           reason: data.reason ?? null,
           canSeeLog: data.can_see_log,
+          confirm: data.confirm,
         };
         states.set(blockId, state);
         definitions.set(blockId, data.definition ?? null);
@@ -87,7 +88,7 @@ function createButtonHost(
   };
 
   const loadAutomations = async () => {
-    if (!manages) return;
+    if (!mayChoose) return;
     try {
       const { data } = await api.GET("/api/v1/workspaces/{workspace_id}/automations", {
         params: { path: { workspace_id: workspaceId } },
@@ -121,7 +122,13 @@ function createButtonHost(
   };
 
   /** A click without a network: the device runs what it can, the server the rest later. */
-  const clickOffline = async (blockId: string): Promise<ButtonOutcome> => {
+  const clickOffline = async (
+    blockId: string,
+    confirmed: string | null,
+  ): Promise<ButtonOutcome> => {
+    const state = states.get(blockId);
+    if (!state || (state.confirm && confirmed !== state.automationId))
+      return { state: "failed", error: t("The automation could not start.") };
     const definition = definitions.get(blockId);
     if (!root || !definition)
       return { state: "failed", error: t("This button needs the network.") };
@@ -174,7 +181,11 @@ function createButtonHost(
     state(blockId) {
       if (!states.has(blockId)) {
         const known = remembered(pageId, blockId);
-        states.set(blockId, known?.state ?? null);
+        // Remembered by an earlier version: whether it is a copy is not known.
+        states.set(
+          blockId,
+          known ? { ...known.state, confirm: known.state.confirm ?? true } : null,
+        );
         definitions.set(blockId, known?.definition ?? null);
         void load(blockId);
       }
@@ -197,11 +208,14 @@ function createButtonHost(
         return false;
       }
     },
-    async click(blockId) {
-      if (!navigator.onLine) return clickOffline(blockId);
+    async click(blockId, confirmed) {
+      if (!navigator.onLine) return clickOffline(blockId, confirmed);
       try {
         const { data, error } = await api.POST("/api/v1/pages/{page_id}/buttons/{block_id}/run", {
-          params: { path: { page_id: pageId, block_id: blockId } },
+          params: {
+            path: { page_id: pageId, block_id: blockId },
+            query: confirmed ? { confirmed } : {},
+          },
         });
         if (error || !data) {
           void load(blockId);
@@ -214,7 +228,7 @@ function createButtonHost(
         return await wait(blockId, data.id);
       } catch {
         // The network dropped meanwhile.
-        return clickOffline(blockId);
+        return clickOffline(blockId, confirmed);
       }
     },
     openLog(automationId) {
@@ -237,12 +251,12 @@ function createButtonHost(
 export function useButtonHost(
   pageId: string,
   workspaceId: string | null,
-  manages: boolean,
+  mayChoose: boolean,
   root: Y.Doc | null = null,
 ): ButtonHost | null {
   const host = useMemo(
-    () => (workspaceId ? createButtonHost(pageId, workspaceId, manages, root) : null),
-    [pageId, workspaceId, manages, root],
+    () => (workspaceId ? createButtonHost(pageId, workspaceId, mayChoose, root) : null),
+    [pageId, workspaceId, mayChoose, root],
   );
   useEffect(() => {
     if (!host) return;

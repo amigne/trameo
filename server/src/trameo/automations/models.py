@@ -123,7 +123,8 @@ class AutomationManager(Base):
 
 class AutomationButton(Base):
     """A button that may run an automation, by its block: a copy of the button, in a page
-    made from a template for example, keeps its block's identifier, and still runs it."""
+    made from a template for example, keeps its block's identifier, and still runs it once
+    the person who clicks confirms."""
 
     __tablename__ = "automation_buttons"
 
@@ -134,6 +135,8 @@ class AutomationButton(Base):
     # Who chose the automation; None for a button placed before this was recorded (0.4.3),
     # accepted until the automation is edited.
     linked_by: Mapped[UUID | None] = mapped_column(Uuid)
+    # The page it was chosen in; None when a button placed before was in several.
+    page_id: Mapped[UUID | None] = mapped_column(Uuid)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

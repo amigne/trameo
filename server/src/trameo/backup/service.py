@@ -16,6 +16,7 @@ from trameo.backup.run import (
     BackupConfig,
     collect_blobs,
     create_backup,
+    forget_interrupted,
     never_sealed,
     remove_backup,
     remove_clear_leftovers,
@@ -112,11 +113,15 @@ class BackupService:
         try:
             try:
                 await asyncio.to_thread(remove_clear_leftovers, self.settings.backup, alone=True)
-                for interrupted in await asyncio.to_thread(never_sealed, self.settings.backup):
-                    await verify_backup(self.settings.backup, interrupted)
+                interrupted = await asyncio.to_thread(never_sealed, self.settings.backup)
+                # While backups fail, only the latest stays in clear.
+                await asyncio.to_thread(forget_interrupted, self.settings.backup, interrupted[1:])
                 name = await create_backup(self.settings.backup, kind)
                 self.layout.relabel(name)
-                await verify_backup(self.settings.backup, name)
+                # Its dump is in clear until it is proved.
+                proof = await verify_backup(self.settings.backup, name, allow_clear=True)
+                if proof["ok"]:
+                    await asyncio.to_thread(forget_interrupted, self.settings.backup, interrupted)
             except Exception:
                 logger.exception("backup")
             self.prune()
@@ -126,15 +131,15 @@ class BackupService:
         info = self.layout.info(name) if name else self.backups()[0]
         return info
 
-    async def verify(self, name: str) -> BackupInfo:
+    async def verify(self, name: str, *, allow_clear: bool = False) -> BackupInfo:
         await asyncio.to_thread(remove_clear_leftovers, self.settings.backup)
-        await verify_backup(self.settings.backup, name)
+        await verify_backup(self.settings.backup, name, allow_clear=allow_clear)
         await self.check()
         return self.layout.info(name)
 
-    async def restore(self, name: str) -> dict[str, int]:
+    async def restore(self, name: str, *, allow_clear: bool = False) -> dict[str, int]:
         await asyncio.to_thread(remove_clear_leftovers, self.settings.backup)
-        return await restore_backup(self.settings.backup, name)
+        return await restore_backup(self.settings.backup, name, allow_clear=allow_clear)
 
     def prune(self) -> list[str]:
         """Keeps the last `keep` proven backups; removes failures older than the latest

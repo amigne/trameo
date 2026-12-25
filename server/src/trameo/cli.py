@@ -131,7 +131,7 @@ def _with_identity(action: str, email: str | None = None) -> None:
     asyncio.run(run())
 
 
-def _backup(action: str, name: str | None, *, yes: bool) -> None:
+def _backup(action: str, name: str | None, *, yes: bool, allow_clear: bool) -> None:
     from trameo.backup import BackupBusy, BackupError, BackupInfo, BackupService, settings_from_env
     from trameo.backup.age import new_identity
     from trameo.backup.crypto import CryptoError
@@ -174,7 +174,10 @@ def _backup(action: str, name: str | None, *, yes: bool) -> None:
                 for info in service.backups():
                     show(info)
             case "verify":
-                info = await service.verify(name or "")
+                try:
+                    info = await service.verify(name or "", allow_clear=allow_clear)
+                except BackupError as exc:
+                    sys.exit(f"proof refused: {exc}")
                 show(info)
                 for check in info.checks:
                     print(f"  {'✓' if check['ok'] else '✗'} {check['name']} : {check['detail']}")
@@ -193,7 +196,7 @@ def _backup(action: str, name: str | None, *, yes: bool) -> None:
                 if info.status != "ok":
                     logger.warning("the proof of this backup did not pass: %s", info.error)
                 try:
-                    result = await service.restore(info.name)
+                    result = await service.restore(info.name, allow_clear=allow_clear)
                 except BackupError as exc:
                     sys.exit(f"restore failed: {exc}")
                 print(
@@ -288,6 +291,12 @@ def main(argv: list[str] | None = None) -> None:
     restore = backup_sub.add_parser("restore", help="restore a backup (API stopped)")
     restore.add_argument("name")
     restore.add_argument("--yes", action="store_true", help="confirm the replacement")
+    for command in (verify, restore):
+        command.add_argument(
+            "--allow-clear",
+            action="store_true",
+            help="accept a backup that is not encrypted, on an instance that encrypts its own",
+        )
     backup_sub.add_parser("keys", help="print a new post-quantum age identity and its recipient")
     sub.add_parser(
         "generate-secrets-key",
@@ -327,7 +336,12 @@ def main(argv: list[str] | None = None) -> None:
         case "reset-password":
             _with_identity("reset", args.email)
         case "backup":
-            _backup(args.action, getattr(args, "name", None), yes=getattr(args, "yes", False))
+            _backup(
+                args.action,
+                getattr(args, "name", None),
+                yes=getattr(args, "yes", False),
+                allow_clear=getattr(args, "allow_clear", False),
+            )
         case "module":
             _module(args)
         case "generate-secrets-key":
