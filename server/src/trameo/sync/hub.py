@@ -241,12 +241,12 @@ class SyncHub:
         # deadline on the monotonic clock).
         self._pending: dict[Peer, dict[str, tuple[bytes, float]]] = {}
         self._awareness: dict[Peer, TokenBucket] = {}
-        # What the last update of a connection cost, when all of the document had to be read
-        # for it, and how much each account may ask.
-        self._costs: dict[Peer, float] = {}
+        # How many updates that need all of the document read each account may ask.
         self._cost_buckets: dict[object, TokenBucket] = {}
-        # Connections that waited for their turn.
-        self._waited: set[Peer] = set()
+        # Connections whose update in progress may cost, and accounts one of whose updates had
+        # to wait for its turn.
+        self._admitted: set[Peer] = set()
+        self._turns: set[object] = set()
         self._retrying = False
         # Accounts whose pending subscriptions the next pass decides again; None: all.
         self._retry_accounts: set[UUID] | None = set()
@@ -434,18 +434,19 @@ class SyncHub:
             written = await self._write(peer, room, frame)
         except _TooSoon:
             # Nothing is lost: what the connection sends next is read later.
-            wait = self._owed(peer)
-            while wait > 0 and not _left(peer):
-                await _pause(min(wait, 1.0))
-                wait -= 1
+            account = self._cost_key(peer)
+            while not _left(peer) and (account in self._turns or self._owed(peer)):
+                await _pause(min(max(self._owed(peer), 0.1), 1.0))
             if _left(peer) or self._rooms.get(frame.doc_id) is not room:
                 # Its session may be over: the device sends it again when it reconnects.
                 return
-            self._waited.add(peer)
+            # One at a time for an account, however many its connections.
+            self._turns.add(account)
+            self._admitted.add(peer)
             try:
                 written = await self._write(peer, room, frame)
             finally:
-                self._waited.discard(peer)
+                self._turns.discard(account)
         if not written and peer not in room.read_only:
             room.read_only.add(peer)
             peer.send(encode_denied(frame.doc_id, "write"))
@@ -456,9 +457,7 @@ class SyncHub:
                 await self._apply(peer, room, frame.payload)
             )
         finally:
-            # Refused or not: a connection closed for it does not start afresh.
-            if (cost := self._costs.pop(peer, None)) is not None:
-                self._cost_bucket(peer).owe(cost)
+            self._admitted.discard(peer)
 
     def _cost_key(self, peer: Peer) -> object:
         account = self._author_of(peer.principal) if self._author_of is not None else None
@@ -647,9 +646,11 @@ class SyncHub:
         """Before the work: it counts however the update ends. While the account still owes
         for others, `_TooSoon`: only what costs waits, never ordinary changes."""
         if peer is not None:
-            if peer not in self._waited and peer not in self._costs and self._owed(peer):
-                raise _TooSoon
-            self._costs[peer] = self._costs.get(peer, 0) + _cost_of(doc)
+            if peer not in self._admitted:
+                if self._cost_key(peer) in self._turns or self._owed(peer):
+                    raise _TooSoon
+                self._admitted.add(peer)
+            self._cost_bucket(peer).owe(_cost_of(doc))
 
     async def _mend(
         self, room: Room, payload: bytes, peer: Peer | None
@@ -820,7 +821,6 @@ class SyncHub:
         self._peers.discard(peer)
         self._pending.pop(peer, None)
         self._awareness.pop(peer, None)
-        self._costs.pop(peer, None)
         for room in list(self._rooms.values()):
             if peer not in room.peers:
                 continue

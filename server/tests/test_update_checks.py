@@ -5,7 +5,7 @@ import time
 import tracemalloc
 from types import SimpleNamespace
 from typing import Any, cast
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from pycrdt import Doc, Map
@@ -218,6 +218,8 @@ async def test_an_update_that_only_waits_is_not_stored(monkeypatch: pytest.Monke
 
     async def pause(seconds: float) -> None:
         slept.append(seconds)
+        for bucket in hub._cost_buckets.values():
+            bucket.updated -= seconds
 
     monkeypatch.setattr(hub, "_store", SimpleNamespace(append=append))
     monkeypatch.setattr(hub, "_authorize", allow)
@@ -232,7 +234,7 @@ async def test_an_update_that_only_waits_is_not_stored(monkeypatch: pytest.Monke
     asked = [decode_frame(data) for data in sender.received]
     assert [f.step for f in asked if isinstance(f, SyncFrame)] == [SyncStep.STEP1]
     # The fourth one comes after a pause: the third is owed.
-    assert slept == [pytest.approx(1.0, abs=0.1)]
+    assert sum(slept) == pytest.approx(1.0, abs=0.2)
     # Its session ends while it waits: nothing is written after it, nor waited for.
     slept.clear()
     sender.left = True  # type: ignore[attr-defined]
@@ -246,11 +248,12 @@ async def test_an_update_that_only_waits_is_not_stored(monkeypatch: pytest.Monke
     assert slept == []
     assert len(other.received) == 1
     # One that cannot be read is owed all the same, whoever closes the connection.
-    owed = hub._owed(sender)
+    hub._cost_buckets.clear()
     unreadable = b"\x01\x01\x4d\x05\x06\x01\x01t\x01b\x04{{{{\x00"
     with pytest.raises(ProtocolError):
         await hub._on_update(sender, SyncFrame("page", SyncStep.UPDATE, unreadable))
-    assert hub._owed(sender) > owed + 0.9
+    (bucket,) = hub._cost_buckets.values()
+    assert bucket.tokens == pytest.approx(bucket.burst - 1, abs=0.1)
 
 
 async def test_held_documents_wait_then_refuse_what_was_removed() -> None:
@@ -298,3 +301,40 @@ def test_what_is_owed_adds_up() -> None:
     bucket = sync_hub.TokenBucket(2, 1.0)
     waits = [bucket.owe(1) for _ in range(5)]
     assert waits == [pytest.approx(w, abs=0.1) for w in (0, 0, 1, 2, 3)]
+
+
+async def test_costly_updates_of_an_account_take_turns(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Its connections do not all go on together once what it owes is paid."""
+    hub, sender, _ = _hub_with_room()
+    hub._author_of = lambda principal: UUID(int=1)
+    going: list[int] = []
+    most: list[int] = []
+
+    async def write(peer: Any, room: Any, frame: Any) -> bool:
+        hub._note_cost(peer, room.doc)
+        try:
+            going.append(1)
+            most.append(len(going))
+            await asyncio.sleep(0)
+            going.pop()
+            return True
+        finally:
+            hub._admitted.discard(peer)
+
+    async def pause(seconds: float) -> None:
+        await asyncio.sleep(0)
+        for bucket in hub._cost_buckets.values():
+            bucket.updated -= seconds
+
+    monkeypatch.setattr(hub, "_write", write)
+    monkeypatch.setattr(sync_hub, "_pause", pause)
+    monkeypatch.setattr(sync_hub, "_cost_of", lambda doc: 1000.0)
+    room = hub._rooms["page"]
+    peers = [type(sender)() for _ in range(8)]
+    room.peers.update(peers)
+    frame = SyncFrame("page", SyncStep.UPDATE, b"\x01")
+    async with asyncio.timeout(5):
+        await asyncio.gather(*(hub._on_update(peer, frame) for peer in peers))
+    assert len(most) == 8
+    assert max(most) == 1
+    assert not hub._turns
