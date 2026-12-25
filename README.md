@@ -3,6 +3,7 @@
 Application de notes et de connaissances **local-first** et auto-hébergée, sous [licence BSD 3-Clause](LICENSE). Elle s'inspire de Notion, AFFiNE, Obsidian et Confluence.
 
 - Guide d'utilisation (anglais et français) : [docs/users/](docs/users/README.md)
+- Signaler une faille de sécurité, en privé : [SECURITY.md](SECURITY.md) (en anglais)
 - Contribuer : [AGENTS.md](AGENTS.md) (en anglais)
 - Architecture : [docs/architecture.md](docs/architecture.md)
 - Décisions : [docs/adr/](docs/adr/)
