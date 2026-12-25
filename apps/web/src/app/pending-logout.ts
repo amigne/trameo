@@ -5,7 +5,11 @@
  */
 export const PENDING_LOGOUT = "trameo.pendingLogout";
 
+// When the storage is full or unavailable: known to this tab only.
+let unsaved = false;
+
 function isPending(): boolean {
+  if (unsaved) return true;
   try {
     return localStorage.getItem(PENDING_LOGOUT) !== null;
   } catch {
@@ -15,10 +19,11 @@ function isPending(): boolean {
 
 function setPending(pending: boolean): void {
   try {
+    unsaved = false;
     if (pending) localStorage.setItem(PENDING_LOGOUT, "1");
     else localStorage.removeItem(PENDING_LOGOUT);
   } catch {
-    // Storage unavailable (private browsing): do without.
+    unsaved = pending;
   }
 }
 

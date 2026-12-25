@@ -61,7 +61,7 @@ describe("a click on a button", () => {
   it("runs at once in its own page", async () => {
     const click = show(false);
     await press("Say hello");
-    expect(click).toHaveBeenCalledWith("b1", false);
+    expect(click).toHaveBeenCalledWith("b1", null);
   });
 
   it("asks first in another page, with the name of the automation", async () => {
@@ -74,6 +74,6 @@ describe("a click on a button", () => {
     await press("Say hello");
     await press("Run");
     expect(click).toHaveBeenCalledOnce();
-    expect(click).toHaveBeenCalledWith("b1", true);
+    expect(click).toHaveBeenCalledWith("b1", "a");
   });
 });

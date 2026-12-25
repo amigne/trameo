@@ -36,3 +36,17 @@ it("keeps an offline sign-out until the server has received it", async () => {
   expect(answer).toHaveBeenCalledTimes(3);
   expect(stored.has(PENDING_LOGOUT)).toBe(false);
 });
+
+it("signs out even when the storage is full", async () => {
+  vi.stubGlobal("localStorage", {
+    getItem: () => null,
+    setItem: () => {
+      throw new Error("QuotaExceededError");
+    },
+    removeItem: () => undefined,
+  });
+  answer.mockResolvedValue({ ok: true });
+  await signOut();
+  await finishSignOut();
+  expect(answer).toHaveBeenCalledTimes(1);
+});

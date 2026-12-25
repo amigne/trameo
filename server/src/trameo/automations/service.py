@@ -348,6 +348,16 @@ def _unattributed(automation_id: UUID) -> Any:
     )
 
 
+def _left(block_id: str, page_id: UUID) -> Any:
+    """What a button ran before another choice is no longer at home in its page: its copies
+    in other pages go on, and it asks if it is written back."""
+    return (
+        update(AutomationButton)
+        .where(AutomationButton.block_id == block_id, AutomationButton.page_id == page_id)
+        .values(page_id=None)
+    )
+
+
 def _without_device_values(variables: Mapping[str, Any]) -> dict[str, Any]:
     """The variables without the outputs a device sent (#359)."""
     device = set(variables.get(DEVICE_STEPS) or ())
@@ -701,6 +711,7 @@ class AutomationService:
         """Records who chose the automation a button runs, and where (checked by the
         caller)."""
         async with self._engine.begin() as conn:
+            await conn.execute(_left(block_id, page_id))
             await conn.execute(
                 insert(AutomationButton)
                 .values(
@@ -711,6 +722,11 @@ class AutomationService:
                     set_={"linked_by": by, "page_id": page_id},
                 )
             )
+
+    async def unlink_button(self, block_id: str, page_id: UUID) -> None:
+        """The button of this page runs nothing any more."""
+        async with self._engine.begin() as conn:
+            await conn.execute(_left(block_id, page_id))
 
     async def button_link(
         self, automation: AutomationInfo, block_id: str

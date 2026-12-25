@@ -1,7 +1,7 @@
 {
   "Cancel": "Cancel",
   "Run": "Run",
-  "This button comes from another page. Run the automation “{{name}}”?": "This button comes from another page. Run the automation “{{name}}”?",
+  "This button comes from another page, or its automation was changed. Run “{{name}}”?": "This button comes from another page, or its automation was changed. Run “{{name}}”?",
   "“{{label}}” is no longer part of this workspace.": "“{{label}}” is no longer part of this workspace.",
   "“{{label}}” is not linked to any Trameo member.": "“{{label}}” is not linked to any Trameo member.",
   "{{count}} lines_one": "{{count}} lines",
@@ -257,7 +257,7 @@
   "Now": "Now",
   "Numbered list": "Numbered list",
   "numbers": "numbers",
-  "Only the owner of the workspace can choose the automation.": "Only the owner of the workspace can choose the automation.",
+  "Only someone who manages automations can choose the automation.": "Only someone who manages automations can choose the automation.",
   "Open {{name}} in a new tab": "Open {{name}} in a new tab",
   "Open in a new tab": "Open in a new tab",
   "Open tasks": "Open tasks",

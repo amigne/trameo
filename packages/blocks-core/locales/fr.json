@@ -1,7 +1,7 @@
 {
   "Cancel": "Annuler",
   "Run": "Lancer",
-  "This button comes from another page. Run the automation “{{name}}”?": "Ce bouton vient d'une autre page. Lancer l'automatisation « {{name}} » ?",
+  "This button comes from another page, or its automation was changed. Run “{{name}}”?": "Ce bouton vient d'une autre page, ou son automatisation a changé. Lancer « {{name}} » ?",
   "“{{label}}” is no longer part of this workspace.": "« {{label}} » ne fait plus partie de cet espace.",
   "“{{label}}” is not linked to any Trameo member.": "« {{label}} » n'est relié à aucun membre de Trameo.",
   "{{count}} lines_one": "{{count}} ligne",
@@ -258,7 +258,7 @@
   "Now": "Maintenant",
   "Numbered list": "Liste numérotée",
   "numbers": "numéros",
-  "Only the owner of the workspace can choose the automation.": "Seul le propriétaire de l'espace peut choisir l'automatisation.",
+  "Only someone who manages automations can choose the automation.": "Seule une personne qui gère des automatisations peut choisir l'automatisation.",
   "Open {{name}} in a new tab": "Ouvrir {{name}} dans un nouvel onglet",
   "Open in a new tab": "Ouvrir dans un nouvel onglet",
   "Open tasks": "Tâches ouvertes",

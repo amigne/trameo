@@ -11,7 +11,7 @@ import secrets
 import shlex
 import shutil
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -358,12 +358,12 @@ def _refuse_clear(config: BackupConfig, folder: Path, manifest: dict[str, Any]) 
         )
 
 
-def seal_interrupted(config: BackupConfig, name: str) -> None:
-    """Seals the dump of a backup interrupted before its proof, without running it."""
-    folder = Layout(config.root).dir(name)
-    manifest = read_json(folder / MANIFEST)
-    if manifest is not None:
-        _seal_dump(config, folder, manifest)
+def forget_interrupted(config: BackupConfig, names: Iterable[str]) -> None:
+    """Removes the clear dumps of backups interrupted before their proof, once a later one
+    is proved. They are never sealed afterwards: anyone may have put them there."""
+    for name in names:
+        with contextlib.suppress(OSError):
+            (Layout(config.root).dir(name) / DUMP).unlink(missing_ok=True)
 
 
 def _seal_dump(config: BackupConfig, folder: Path, manifest: dict[str, Any]) -> None:
@@ -447,7 +447,7 @@ def _clear_dump(
 
 def never_sealed(config: BackupConfig) -> list[str]:
     """Backups to seal whose dump is still in clear, interrupted before their proof: see
-    `seal_interrupted`."""
+    `forget_interrupted`."""
     layout = Layout(config.root)
     found = []
     for name in layout.names():

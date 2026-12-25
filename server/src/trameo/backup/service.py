@@ -16,11 +16,11 @@ from trameo.backup.run import (
     BackupConfig,
     collect_blobs,
     create_backup,
+    forget_interrupted,
     never_sealed,
     remove_backup,
     remove_clear_leftovers,
     restore_backup,
-    seal_interrupted,
     verify_backup,
 )
 from trameo.core.config import get_settings
@@ -113,15 +113,13 @@ class BackupService:
         try:
             try:
                 await asyncio.to_thread(remove_clear_leftovers, self.settings.backup, alone=True)
-                for interrupted in await asyncio.to_thread(never_sealed, self.settings.backup):
-                    try:
-                        await asyncio.to_thread(seal_interrupted, self.settings.backup, interrupted)
-                    except Exception:
-                        logger.exception("sealing of backup %s", interrupted)
+                interrupted = await asyncio.to_thread(never_sealed, self.settings.backup)
                 name = await create_backup(self.settings.backup, kind)
                 self.layout.relabel(name)
                 # Its dump is in clear until it is proved.
-                await verify_backup(self.settings.backup, name, allow_clear=True)
+                proof = await verify_backup(self.settings.backup, name, allow_clear=True)
+                if proof["ok"]:
+                    await asyncio.to_thread(forget_interrupted, self.settings.backup, interrupted)
             except Exception:
                 logger.exception("backup")
             self.prune()

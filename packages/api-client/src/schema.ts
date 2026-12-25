@@ -2921,7 +2921,8 @@ export interface paths {
         /**
          * Run Button
          * @description A click: the automation runs with the rights of the person who clicks, with the
-         *     page as its trigger data. `confirmed`: they were asked first (`confirm`).
+         *     page as its trigger data. `confirmed`: the automation they were
+         *     asked about first (`confirm`).
          */
         post: operations["runButton"];
         delete?: never;
@@ -3458,9 +3459,9 @@ export interface components {
         ButtonLinkIn: {
             /**
              * Automation Id
-             * Format: uuid
+             * @description None: the button runs nothing any more.
              */
-            automation_id: string;
+            automation_id: string | null;
         };
         /** ButtonOut */
         ButtonOut: {
@@ -12810,7 +12811,7 @@ export interface operations {
     runButton: {
         parameters: {
             query?: {
-                confirmed?: boolean;
+                confirmed?: string | null;
             };
             header?: never;
             path: {

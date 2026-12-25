@@ -89,8 +89,8 @@ export function ButtonView({ node, editor, updateAttributes, selected }: NodeVie
     // A button copied in its own page has no identifier of its own yet; one copied from
     // another page gets its own, so that the first one stays as it is.
     const id = blockId && !state?.confirm ? blockId : newBlockId();
-    if (automation) {
-      const linked = host ? await host.link(id, automation) : false;
+    if (automation || automationAttr) {
+      const linked = host ? await host.link(id, automation || null) : false;
       setLinkFailed(!linked);
       if (!linked) return;
     }
@@ -98,9 +98,9 @@ export function ButtonView({ node, editor, updateAttributes, selected }: NodeVie
     host?.reload(id);
   };
 
-  const click = async (confirmed: boolean) => {
+  const click = async (confirmed: string | null) => {
     if (!host || disabled) return;
-    if (state?.confirm && !confirmed) {
+    if (state?.confirm && confirmed !== state.automationId) {
       setOutcome(null);
       setAsking(true);
       return;
@@ -124,7 +124,7 @@ export function ButtonView({ node, editor, updateAttributes, selected }: NodeVie
           disabled={disabled}
           aria-disabled={disabled}
           title={why || undefined}
-          onClick={() => void click(false)}
+          onClick={() => void click(null)}
         >
           {icon && <span aria-hidden="true">{icon}</span>}
           <span>{text}</span>
@@ -161,11 +161,18 @@ export function ButtonView({ node, editor, updateAttributes, selected }: NodeVie
       {asking && !disabled && state && (
         <div className="trameo-button-confirm" role="alert">
           <span>
-            {t("This button comes from another page. Run the automation “{{name}}”?", {
-              name: state.name,
-            })}
+            {t(
+              "This button comes from another page, or its automation was changed. Run “{{name}}”?",
+              {
+                name: state.name,
+              },
+            )}
           </span>
-          <button type="button" className="trameo-button-log" onClick={() => void click(true)}>
+          <button
+            type="button"
+            className="trameo-button-log"
+            onClick={() => void click(state.automationId)}
+          >
             {t("Run")}
           </button>
           <button type="button" className="trameo-button-log" onClick={() => setAsking(false)}>
@@ -251,7 +258,7 @@ export function ButtonView({ node, editor, updateAttributes, selected }: NodeVie
           )}
           {offered.length === 0 && (
             <p className="trameo-button-hint">
-              {t("Only the owner of the workspace can choose the automation.")}
+              {t("Only someone who manages automations can choose the automation.")}
             </p>
           )}
         </div>

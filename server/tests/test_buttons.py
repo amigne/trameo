@@ -350,8 +350,24 @@ async def test_who_chose_the_automation_of_a_button(
     run_copy = f"/api/v1/pages/{copy}/buttons/b1/run"
     asked = await client.post(run_copy, headers=admin.headers)
     assert (asked.status_code, asked.json()["code"]) == (409, "button_unconfirmed")
-    confirmed = await client.post(run_copy, headers=admin.headers, params={"confirmed": "true"})
+    other = await client.post(run_copy, headers=admin.headers, params={"confirmed": owners})
+    assert other.status_code == 409
+    confirmed = await client.post(run_copy, headers=admin.headers, params={"confirmed": members})
     assert confirmed.status_code == 202, confirmed.text
+
+    async def asks() -> bool:
+        return bool((await client.get(url, headers=admin.headers)).json()["confirm"])
+
+    # An earlier choice written back in the page is no longer at home there.
+    await _place_button(services, page_id, owners, "editors")
+    assert (await reason(), await asks()) == (None, True)
+    await _place_button(services, page_id, members, "editors")
+    assert (await reason(), await asks()) == (None, False)
+    cleared = await client.put(
+        f"{url}/automation", headers=member.headers, json={"automation_id": None}
+    )
+    assert cleared.status_code == 204
+    assert (await reason(), await asks()) == (None, True)
     await services.automations.set_manager(UUID(workspace_id), UUID(member.user_id), False)
     assert await reason() == "not_linked"
 

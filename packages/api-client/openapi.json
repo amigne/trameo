@@ -8086,7 +8086,7 @@
           "automations"
         ],
         "summary": "Run Button",
-        "description": "A click: the automation runs with the rights of the person who clicks, with the\npage as its trigger data. `confirmed`: they were asked first (`confirm`).",
+        "description": "A click: the automation runs with the rights of the person who clicks, with the\npage as its trigger data. `confirmed`: the automation they were\nasked about first (`confirm`).",
         "operationId": "runButton",
         "parameters": [
           {
@@ -8113,8 +8113,15 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "boolean",
-              "default": false,
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
               "title": "Confirmed"
             }
           }
@@ -9553,9 +9560,17 @@
       "ButtonLinkIn": {
         "properties": {
           "automation_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Automation Id"
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Automation Id",
+            "description": "None: the button runs nothing any more."
           }
         },
         "type": "object",

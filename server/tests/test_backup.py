@@ -558,10 +558,10 @@ async def test_clear_leftovers_are_removed(tmp_path: Path) -> None:
 
     from trameo.backup.run import (
         BackupConfig,
+        forget_interrupted,
         never_sealed,
         remove_clear_leftovers,
         restore_backup,
-        seal_interrupted,
         verify_backup,
     )
 
@@ -608,10 +608,9 @@ async def test_clear_leftovers_are_removed(tmp_path: Path) -> None:
         for action in (verify_backup, restore_backup):
             with pytest.raises(BackupError, match="--allow-clear"):
                 await action(config, found.name)
-    manifest = {**sealed, "dump_sha256": hashlib.sha256(b"clear").hexdigest()}
-    (unproved / MANIFEST).write_text(json.dumps(manifest))
-    seal_interrupted(config, unproved.name)
-    assert sorted(p.name for p in unproved.iterdir()) == ["db.dump.sealed", MANIFEST]
+    # Never sealed by the instance afterwards: removed once a later backup is proved.
+    forget_interrupted(config, [unproved.name])
+    assert [p.name for p in unproved.iterdir()] == [MANIFEST]
     assert never_sealed(config) == [halfway.name]
 
     # Without the lock, what a backup in progress writes stays.

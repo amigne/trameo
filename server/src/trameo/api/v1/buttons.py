@@ -62,8 +62,8 @@ class ButtonOut(BaseModel):
     # Why the person cannot click: no_right, paused, suspended, missing, not_a_button,
     # not_linked (its automation is to be chosen again).
     reason: str | None
-    # Copied from another page: the person is asked before it runs, with the name of the
-    # automation, whatever its label says.
+    # Copied from another page, or its automation written back after another choice: the
+    # person is asked before it runs, with the name of the automation, whatever its label.
     confirm: bool
     can_see_log: bool
     # For a person who can click (#246).
@@ -233,7 +233,7 @@ async def _button(
         offline=runs_offline(services, automation) if automation else False,
         can_click=reason is None,
         reason=reason,
-        confirm=linked and home != page_id,
+        confirm=automation is not None and home != page_id,
         can_see_log=manages and automation is not None,
         definition=definition,
     )
@@ -248,7 +248,7 @@ async def get_button(
 
 
 class ButtonLinkIn(BaseModel):
-    automation_id: UUID
+    automation_id: UUID | None = Field(description="None: the button runs nothing any more.")
 
 
 @router.put(
@@ -270,6 +270,9 @@ async def link_button(
     page = await services.documents.get_page(page_id) if _is_block_id(block_id) else None
     if page is None or not await rights.can(user.user.id, page_id, "write"):
         raise _not_found()
+    if body.automation_id is None:
+        await services.automations.unlink_button(block_id, page_id)
+        return
     try:
         automation = await services.automations.get(body.automation_id)
     except NotFound:
@@ -351,10 +354,11 @@ async def run_button(
     block_id: str,
     services: ServicesDep,
     user: CurrentUser,
-    confirmed: bool = False,
+    confirmed: UUID | None = None,
 ) -> ButtonRunOut:
     """A click: the automation runs with the rights of the person who clicks, with the
-    page as its trigger data. `confirmed`: they were asked first (`confirm`)."""
+    page as its trigger data. `confirmed`: the automation they were
+    asked about first (`confirm`)."""
     _limited(click_limiter, user.user.id)
     automation, button = await _button(services, user.user.id, page_id, block_id)
     if automation is None or not button.can_click:
@@ -364,11 +368,11 @@ async def run_button(
             "This button cannot be used.",
             {"reason": button.reason or ""},
         )
-    if button.confirm and not confirmed:
+    if button.confirm and confirmed != automation.id:
         raise ApiError(
             status.HTTP_409_CONFLICT,
             "button_unconfirmed",
-            "This button was copied from another page: confirm to run its automation",
+            "Confirm to run the automation of this button",
         )
     try:
         run = await services.automations.start(

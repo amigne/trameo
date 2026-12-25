@@ -213,7 +213,7 @@ function PageContent({
   const rowTemplate = useRowTemplateHost(pageId);
   const showsTemplate =
     rowOf !== null && !record?.isTemplate && contentTemplateOf(tree, rowOf) !== null;
-  const buttons = useButtonHost(pageId, workspace.info?.id ?? null, canManage, workspace.doc);
+  const buttons = useButtonHost(pageId, workspace.info?.id ?? null, canWrite, workspace.doc);
   const editorRef = useRef<Editor | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [moving, setMoving] = useState(false);
