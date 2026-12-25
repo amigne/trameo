@@ -24,6 +24,35 @@ export function priorityLabel(severity) {
   return PRIORITIES[severity] ?? "priority:medium";
 }
 
+/** Whether a severity fails the CI (#817): medium or higher, or unknown. */
+export function blocks(severity) {
+  return severity !== "low";
+}
+
+/**
+ * The findings with the severities that their tool leaves out (pip-audit and cargo-audit
+ * give none), looked up by GHSA or CVE id. `lookup(id)` gives the severity as GitHub writes
+ * it, or null; each id is asked once.
+ */
+export function completeSeverities(findings, lookup) {
+  const known = new Map();
+  const ask = (id) => {
+    if (!known.has(id)) {
+      const found = lookup(id);
+      const severity = found === "medium" ? "moderate" : found;
+      known.set(id, SEVERITIES.includes(severity) ? severity : "unknown");
+    }
+    return known.get(id);
+  };
+  return findings.map((finding) => {
+    if (finding.severity !== "unknown") return finding;
+    // Only plain ids: they become an address (#525).
+    const ids = finding.ids.filter((id) => /^(GHSA(-[a-z0-9]{4}){3}|CVE-\d{4}-\d+)$/.test(id));
+    const severity = ids.map(ask).find((found) => found !== "unknown");
+    return severity ? { ...finding, severity } : finding;
+  });
+}
+
 /** The advisory key shared by every tool: its GHSA id when it has one. */
 function keyOf(id, aliases) {
   const key = [id, ...aliases].find((name) => name?.startsWith("GHSA-")) ?? id;
@@ -39,7 +68,13 @@ function keyOf(id, aliases) {
  *   fixed: string, paths: string[] }} Finding
  */
 
-/** `pnpm audit --prod --json`. */
+/** npm also has "info", under "low". */
+function npmSeverity(severity) {
+  if (severity === "info") return "low";
+  return SEVERITIES.includes(severity) ? severity : "unknown";
+}
+
+/** `pnpm audit --json`. */
 export function fromPnpm(report, ref) {
   const out = [];
   for (const advisory of Object.values(report?.advisories ?? {})) {
@@ -55,7 +90,7 @@ export function fromPnpm(report, ref) {
         version: found.version,
         title: advisory.title ?? "",
         url: advisory.url ?? "",
-        severity: SEVERITIES.includes(advisory.severity) ? advisory.severity : "unknown",
+        severity: npmSeverity(advisory.severity),
         fixed: advisory.patched_versions ?? "",
         paths: (found.paths ?? []).slice(0, 5),
       });
@@ -64,7 +99,7 @@ export function fromPnpm(report, ref) {
   return out;
 }
 
-/** `pip-audit --format json`: it gives no severity. */
+/** `pip-audit --format json`: it gives no severity (see `completeSeverities`). */
 export function fromPip(report, ref) {
   const out = [];
   for (const dependency of report?.dependencies ?? []) {

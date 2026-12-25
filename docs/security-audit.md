@@ -1,33 +1,44 @@
-# Nightly dependency audit
+# Dependency audit
 
-A workflow checks every night whether a dependency of Trameo, direct or transitive, has a known vulnerability (#512). It covers the latest published release and every development branch (`dev` and `dev-*`), so that a fix can go out in a patch release without waiting for a security review.
+Two audits check whether a dependency of Trameo, direct or transitive, has a known vulnerability. They share their tools, their parsing and the list of accepted advisories.
+
+- **In the CI** (#817), on every push and pull request: a vulnerability of medium severity or higher fails the run, so that a change cannot bring one in.
+- **Every night** (#512): the latest published release and every development branch (`dev` and `dev-*`) are audited again, since advisories are also published after a merge. A finding opens an issue.
 
 ## What it audits
 
-| Lockfile                            | Tool                | Scope                                                                |
-| ----------------------------------- | ------------------- | -------------------------------------------------------------------- |
-| `server/uv.lock`                    | `pip-audit`         | every dependency group and extra                                     |
-| `pnpm-lock.yaml`                    | `pnpm audit --prod` | production dependencies of the web app, the packages and the modules |
-| `apps/desktop/src-tauri/Cargo.lock` | `cargo audit`       | the native clients (Windows, Android)                                |
+| Lockfile                            | Tool          | Scope                                                            |
+| ----------------------------------- | ------------- | ---------------------------------------------------------------- |
+| `server/uv.lock`                    | `pip-audit`   | every dependency group and extra                                 |
+| `pnpm-lock.yaml`                    | `pnpm audit`  | web app, packages and modules, development dependencies included |
+| `apps/desktop/src-tauri/Cargo.lock` | `cargo audit` | the native clients (Windows, Android)                            |
 
-`cargo audit` also warns about unmaintained, unsound or yanked crates. These warnings open no issue; only vulnerabilities do.
+`cargo audit` also warns about unmaintained, unsound or yanked crates. These warnings are not reported; only vulnerabilities are.
 
-## When it runs
+`pip-audit` and `cargo audit` give no severity: it is looked up in the GitHub advisory database, by the GHSA or CVE id.
+
+## In the CI
+
+The job **Known vulnerabilities of the dependencies** lists each advisory found and fails on a severity of medium, high or critical, or one that stays unknown after the lookup. A low one is only shown as a warning. It opens no issue: raise the package in the same change, or accept the advisory (see below).
+
+An advisory published overnight can make the CI fail on a change that has nothing to do with it. Handle it in an issue of its own first.
+
+## Every night
 
 - Every night at 03:17 UTC (`schedule`), and on demand from the **Actions** tab (**Security audit** › **Run workflow**).
 - GitHub runs scheduled workflows from the default branch only: the audit is active once `.github/workflows/security-audit.yml` is on `master`.
 - On a pull request that changes the workflow, its script or the ignore list, it runs in **dry-run** mode: the report job prints the issues it would open, and writes nothing.
 
-## What it reports
+### What it reports
 
 One issue per advisory, labelled `security` and a priority from its severity:
 
-| Severity                                 | Label               |
-| ---------------------------------------- | ------------------- |
-| critical                                 | `priority:critical` |
-| high                                     | `priority:high`     |
-| moderate, unknown (pip-audit gives none) | `priority:medium`   |
-| low                                      | `priority:low`      |
+| Severity                             | Label               |
+| ------------------------------------ | ------------------- |
+| critical                             | `priority:critical` |
+| high                                 | `priority:high`     |
+| moderate, unknown (after the lookup) | `priority:medium`   |
+| low                                  | `priority:low`      |
 
 An unknown severity counts as medium until someone reads the advisory and corrects the label.
 
@@ -58,21 +69,26 @@ When an advisory does not apply to Trameo (for example the vulnerable function i
 
 - `id`: any id of the advisory, as the issue lists them (GHSA, CVE, PYSEC, RUSTSEC…).
 - `reason`: why it does not apply, for the next reader.
-- `review_by`: a date (`YYYY-MM-DD`). After it, the advisory is reported again, saying that its review is overdue.
+- `review_by`: a date (`YYYY-MM-DD`). After it, the advisory is reported again, and fails the CI again, saying that its review is overdue.
 
-An entry without a reason or a valid date makes the report job fail.
+An entry without a reason or a valid date makes both audits fail.
 
 ## Locally
 
-The tests of the report: `node --test scripts/security-audit/findings.test.mjs` (also run by the CI).
-
-To see what a run would report, put the reports in one folder per ref, each with a `ref.txt` holding the ref and any of `pip.json`, `pnpm.json` and `cargo.json`. Then run:
+The audit of the CI, on Linux:
 
 ```bash
-node scripts/security-audit/report.mjs <folder> --dry-run
+scripts/security-audit/collect.sh . /tmp/audit/local && echo local > /tmp/audit/local/ref.txt
+node scripts/security-audit/check.mjs /tmp/audit
 ```
 
-It needs `gh`, signed in, to look for existing issues.
+The issues that the nightly audit would open for the same reports, without writing them:
+
+```bash
+node scripts/security-audit/report.mjs /tmp/audit --dry-run
+```
+
+Both need `gh`, signed in. The tests: `node --test scripts/security-audit/findings.test.mjs` (also run by the CI).
 
 ## Related
 
