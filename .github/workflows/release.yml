@@ -2,7 +2,7 @@
 # releases (a PR from dev, merged once its CI passed), publishes the Docker images on GHCR
 # (ghcr.io/<owner>/trameo-server and trameo-web), builds the Windows installer and the
 # Android APK (ADR 0041), then creates the GitHub release with them, and the notes of
-# docs/releases/<tag>.md when they exist.
+# docs/releases/<tag>.md when they exist. The user guide then goes to the wiki (#825).
 # Actions are pinned to commit SHAs (#130): this workflow can write packages.
 name: Release
 
@@ -257,3 +257,15 @@ jobs:
           fi
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "Trameo $VERSION" "${flags[@]}" installers/*
+
+  # Called rather than started by the release: GitHub starts no workflow for an event created
+  # with the token of a workflow (#825).
+  wiki:
+    name: Wiki
+    needs: [check, release]
+    if: needs.check.outputs.prerelease == 'false'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/wiki.yml
+    with:
+      tag: ${{ github.ref_name }}
