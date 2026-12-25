@@ -29,6 +29,7 @@ from trameo.automations.service import LEASE, MAX_RESUMED
 from trameo.automations.variables import MAX_KEPT, MAX_RESOLVED, TooLong, kept, resolve, size
 from trameo.blocks import BlockRegistry, installed_modules
 from trameo.blocks.markdown import MAX_ADDED
+from trameo.comments.document import Comment, Thread
 from trameo.documents.history import MAX_MATCHES, block_diff
 from trameo.documents.markdown_export import MAX_DIRECTORY, RootFacts, export_layout, front_matter
 from trameo.documents.page_lists import listed_pages
@@ -433,3 +434,26 @@ async def test_the_outputs_and_settings_of_a_run_have_a_limit(
     assert calls == ["first", "o" * 20]
     with pytest.raises(DefinitionError, match="characters in all"):
         await _started(service, owner, "{{trigger.x}}" * 100_000)
+
+
+@pytest.mark.db
+async def test_the_comments_of_a_page_are_recorded_whatever_their_number(
+    app: FastAPI, admin: Account
+) -> None:
+    now = datetime.now(UTC).timestamp() * 1000
+    body = {"type": "doc", "content": [{"type": "paragraph"}]}
+    comments = tuple(
+        Comment(uuid4().hex, "t", admin.user_id, now + n, None, body) for n in range(6000)
+    )
+    thread = Thread("t", now, admin.user_id, None, None, None, comments)
+    service = app.state.services.comments
+    page = uuid4()
+    start = time.perf_counter()
+    assert await service.project(page, [thread], {admin.user_id}) == 0
+    assert time.perf_counter() - start < 15
+    async with app.state.engine.connect() as conn:
+        count = text("SELECT count(*) FROM comment_index WHERE page_id = :page")
+        assert (await conn.execute(count, {"page": page})).scalar_one() == 6000
+    await service.project(page, [], {admin.user_id})
+    async with app.state.engine.connect() as conn:
+        assert (await conn.execute(count, {"page": page})).scalar_one() == 0

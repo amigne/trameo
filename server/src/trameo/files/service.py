@@ -352,19 +352,16 @@ class FileService:
             await conn.execute(delete(AttachmentRef).where(AttachmentRef.page_id == page_id))
             if attachment_ids:
                 await conn.execute(
-                    insert(AttachmentRef)
-                    .values(
-                        [
-                            {
-                                "attachment_id": a,
-                                "page_id": page_id,
-                                "workspace_id": workspace_id,
-                                "granted": a in allowed,
-                            }
-                            for a in attachment_ids
-                        ]
-                    )
-                    .on_conflict_do_nothing()
+                    insert(AttachmentRef).on_conflict_do_nothing(),
+                    [
+                        {
+                            "attachment_id": a,
+                            "page_id": page_id,
+                            "workspace_id": workspace_id,
+                            "granted": a in allowed,
+                        }
+                        for a in attachment_ids
+                    ],
                 )
                 # The cleanup may have marked them before their use was recorded.
                 await conn.execute(
@@ -377,9 +374,8 @@ class FileService:
                 )
                 # Kept while the page exists: its past versions show these files (#87).
                 await conn.execute(
-                    insert(AttachmentHistoryRef)
-                    .values([{"attachment_id": a, "page_id": page_id} for a in attachment_ids])
-                    .on_conflict_do_nothing()
+                    insert(AttachmentHistoryRef).on_conflict_do_nothing(),
+                    [{"attachment_id": a, "page_id": page_id} for a in attachment_ids],
                 )
 
     async def drop_page_refs(self, page_ids: Collection[UUID]) -> None:

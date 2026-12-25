@@ -53,6 +53,9 @@ MAX_PENDING = 256
 MAX_PENDING_PER_ACCOUNT = 256
 # All pending subscriptions of the instance (#542): beyond, a new one is refused.
 MAX_PENDING_TOTAL = 4096
+# State vectors kept with the pending subscriptions, in bytes at most each.
+_MAX_KEPT_VECTOR = 16 * 1024
+_EMPTY_VECTOR = b"\x00"
 # Seconds a subscription may stay pending (#542): its tree is projected within seconds.
 PENDING_TTL = 600.0
 
@@ -302,7 +305,8 @@ class SyncHub:
                     peer.send(encode_denied(frame.doc_id, "read"))
                     return
                 self._pending.setdefault(peer, {})[frame.doc_id] = (
-                    frame.payload,
+                    # A large one is not kept: the whole document is sent instead.
+                    frame.payload if len(frame.payload) <= _MAX_KEPT_VECTOR else _EMPTY_VECTOR,
                     time.monotonic() + PENDING_TTL,
                 )
 
@@ -557,16 +561,21 @@ class SyncHub:
             return state
         try:
             value = json.loads(state)
-        except ValueError as exc:
+            if value is None:
+                return "null"
+            if isinstance(value, dict):
+                if "user" in value:
+                    author = self._author_of(peer.principal) if self._author_of else None
+                    if author is None:
+                        del value["user"]
+                    else:
+                        value["user"] = {"id": str(author)}
+                if not _is_cursor(value.get("cursor")):
+                    value["cursor"] = None
+            # Written again: what Python reads and browsers do not (NaN) goes no further.
+            return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        except (ValueError, RecursionError) as exc:
             raise ProtocolError("invalid awareness state") from exc
-        if not isinstance(value, dict) or "user" not in value:
-            return state
-        author = self._author_of(peer.principal) if self._author_of else None
-        if author is None:
-            del value["user"]
-        else:
-            value["user"] = {"id": str(author)}
-        return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
     @staticmethod
     def _broadcast_awareness(room: Room, peer: Peer, entries: list[AwarenessEntry]) -> None:
@@ -594,6 +603,37 @@ class SyncHub:
                         [AwarenessEntry(e.client, e.clock + 1, "null") for e in gone.values()],
                     )
                 self._free_if_unused(room)
+
+
+def _is_count(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and 0 <= value < 2**53
+
+
+def _is_position(value: object) -> bool:
+    """A Yjs relative position, as its JSON form gives it."""
+    if not isinstance(value, dict):
+        return False
+    ids = [value.get(key) for key in ("type", "item") if value.get(key) is not None]
+    name, side = value.get("tname"), value.get("assoc", 0)
+    return (
+        all(
+            isinstance(i, dict) and _is_count(i.get("client")) and _is_count(i.get("clock"))
+            for i in ids
+        )
+        and (name is None or (isinstance(name, str) and len(name) <= 64))
+        and (bool(ids) or name is not None)
+        and isinstance(side, int)
+    )
+
+
+def _is_cursor(value: object) -> bool:
+    """None, or a selection the editors of the others can show: one they cannot read stops
+    them from following the page."""
+    return value is None or (
+        isinstance(value, dict)
+        and _is_position(value.get("anchor"))
+        and _is_position(value.get("head"))
+    )
 
 
 def _check_state_vector(state_vector: bytes) -> None:

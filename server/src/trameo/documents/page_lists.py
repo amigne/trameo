@@ -16,7 +16,14 @@ from pycrdt import Doc, Map, XmlFragment
 from trameo.blocks import Node
 from trameo.blocks.content import fragment_to_json
 from trameo.documents.properties import ValueReader, database_columns, page_values
-from trameo.documents.tree import CONTENT, ai_levels, effective_parents, in_trash, read_tree
+from trameo.documents.tree import (
+    CONTENT,
+    ai_levels,
+    effective_parents,
+    in_trash,
+    pages_under,
+    read_tree,
+)
 
 PAGE_LIST = "pageList"
 LIST_KINDS = ("children", "tagged", "recent", "tasks")
@@ -224,14 +231,7 @@ async def open_tasks(
     trashed = in_trash(nodes, parents)
     readable = _readable(nodes, parents, levels)
 
-    def under(page: UUID) -> bool:
-        current: UUID | None = page
-        while current is not None:
-            if current == scope:
-                return True
-            current = parents.get(current)
-        return False
-
+    under = pages_under(scope, parents) if scope is not None else None
     pages = root.get("pages", type=Map)
     candidates = sorted(
         (
@@ -241,7 +241,7 @@ async def open_tasks(
             and not n.template
             and n.id not in trashed
             and readable(n.id)
-            and (scope is None or under(n.id))
+            and (under is None or n.id in under)
         ),
         key=lambda n: -_edited_at(pages, n.id),
     )[:MAX_TASK_PAGES]

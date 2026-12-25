@@ -8,7 +8,7 @@ pages follow at once."""
 from __future__ import annotations
 
 import time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 from uuid import UUID
 
 from pycrdt import Doc, Map, XmlFragment
@@ -25,6 +25,11 @@ class MergeError(Exception):
     def __init__(self, message: str, code: str) -> None:
         super().__init__(message)
         self.code = code
+
+
+# Size of the two documents together, in bytes: a page merged again and again into another
+# doubles each time.
+MAX_MERGED: Final = 16 * 1024 * 1024
 
 
 async def _copy_of(services: Services, doc_id: str) -> Doc[Any]:
@@ -80,6 +85,8 @@ async def merge_pages(
     other = await _copy_of(services, str(other_id))
     kept = await _copy_of(services, str(kept_id))
     before = kept.get_state()
+    if len(other.get_update()) + len(kept.get_update()) > MAX_MERGED:
+        raise MergeError("The merged page would be too long", "merge_too_long")
     with kept.transaction(origin="merge"):
         append_children(kept.get(CONTENT, type=XmlFragment), other.get(CONTENT, type=XmlFragment))
         # Links of the moved content to the merged page now lead to the kept one.

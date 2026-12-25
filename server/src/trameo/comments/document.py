@@ -103,6 +103,12 @@ def _number(value: object) -> float | None:
     return float(value)
 
 
+def _time(value: object) -> float | None:
+    """An instant, brought back into those a date can hold."""
+    number = _number(value)
+    return None if number is None or number != number else min(max(number, 0.0), MAX_TIME_MS)
+
+
 def _text(value: object) -> str | None:
     return value if isinstance(value, str) and value else None
 
@@ -129,11 +135,13 @@ def _comment(comment_id: str, value: object) -> Comment | None:
     if not isinstance(value, dict):
         return None
     thread, author = _text(value.get("thread")), _text(value.get("author"))
-    created = _number(value.get("createdAt"))
+    created = _time(value.get("createdAt"))
     body = value.get("body")
+    if not _id(comment_id) or not _id(thread) or not _id(author):
+        return None
     if thread is None or author is None or created is None or not isinstance(body, dict):
         return None
-    return Comment(comment_id, thread, author, created, _number(value.get("editedAt")), body)
+    return Comment(comment_id, thread, author, created, _time(value.get("editedAt")), body)
 
 
 def read_threads(doc: Doc[Any]) -> list[Thread]:
@@ -146,14 +154,14 @@ def read_threads(doc: Doc[Any]) -> list[Thread]:
     threads: list[Thread] = []
     for thread_id, value in _entries(doc, THREADS).items():
         comments = by_thread.get(thread_id)
-        if not comments or not isinstance(value, dict):
+        if not comments or not isinstance(value, dict) or not _id(value.get("createdBy")):
             continue
         created_by = _text(value.get("createdBy"))
-        created = _number(value.get("createdAt"))
+        created = _time(value.get("createdAt"))
         if created_by is None or created is None:
             continue
         comments.sort(key=lambda c: (c.created_at_ms, c.id))
-        resolved = _number(value.get("resolvedAt"))
+        resolved = _time(value.get("resolvedAt"))
         threads.append(
             Thread(
                 id=thread_id,
@@ -176,26 +184,33 @@ def _walk(node: object) -> Iterator[dict[str, Any]]:
     if not isinstance(node, dict):
         return
     yield node
-    for child in node.get("content") or []:
+    children = node.get("content")
+    for child in children if isinstance(children, list) else []:
         yield from _walk(child)
+
+
+def _attrs(node: dict[str, Any]) -> dict[str, Any]:
+    attrs = node.get("attrs")
+    return attrs if isinstance(attrs, dict) else {}
+
+
+def _nodes(node: object) -> list[Any]:
+    content = node.get("content") if isinstance(node, dict) else None
+    return content if isinstance(content, list) else []
 
 
 def mentioned(body: object) -> set[str]:
     """Accounts named by the mentions of a body."""
-    return {
-        user_id
-        for node in _walk(body)
-        if node.get("type") == "mention"
-        and (user_id := _text((node.get("attrs") or {}).get("userId"))) is not None
-    }
+    named = (_attrs(n).get("userId") for n in _walk(body) if n.get("type") == "mention")
+    return {user_id for user_id in named if isinstance(user_id, str) and _id(user_id)}
 
 
 def plain_text(body: object) -> str:
     """The text of a body, one line per paragraph; a mention gives `@name`."""
     lines: list[str] = []
-    for block in (body.get("content") or []) if isinstance(body, dict) else []:
+    for block in _nodes(body):
         parts: list[str] = []
-        for node in (block.get("content") or []) if isinstance(block, dict) else []:
+        for node in _nodes(block):
             if not isinstance(node, dict):
                 continue
             kind = node.get("type")
@@ -204,9 +219,9 @@ def plain_text(body: object) -> str:
             elif kind == "hardBreak":
                 parts.append("\n")
             elif kind == "mention":
-                parts.append("@" + (_text((node.get("attrs") or {}).get("label")) or "?"))
+                parts.append("@" + (_text(_attrs(node).get("label")) or "?"))
         lines.append("".join(parts))
-    return "\n".join(lines).strip()
+    return "\n".join(lines).replace("\x00", "").strip()
 
 
 def body_from_text(text: str) -> dict[str, Any]:
@@ -221,7 +236,13 @@ def body_from_text(text: str) -> dict[str, Any]:
 
 
 def _check_inline(node: object) -> None:
-    if not isinstance(node, dict) or node.get("type") not in INLINE_NODES:
+    if (
+        not isinstance(node, dict)
+        or node.get("type") not in INLINE_NODES
+        or "content" in node
+        or not isinstance(node.get("attrs") or {}, dict)
+        or not isinstance(node.get("marks") or [], list)
+    ):
         raise CommentError("Unsupported content in a comment")
     if node["type"] == "text":
         if not isinstance(node.get("text"), str) or not node["text"]:
@@ -231,7 +252,7 @@ def _check_inline(node: object) -> None:
                 raise CommentError("Unsupported content in a comment")
     if node["type"] == "mention":
         attrs = node.get("attrs")
-        if not isinstance(attrs, dict) or _text(attrs.get("userId")) is None:
+        if not isinstance(attrs, dict) or not _id(attrs.get("userId")):
             raise CommentError("A mention must name an account")
 
 
@@ -271,14 +292,14 @@ def _same(before: Mapping[str, Any], after: Mapping[str, Any], *keys: str) -> bo
 
 
 def _id(value: object) -> bool:
-    return isinstance(value, str) and 0 < len(value) <= MAX_ID_CHARS
+    return isinstance(value, str) and 0 < len(value) <= MAX_ID_CHARS and "\x00" not in value
 
 
 def _instant(value: object, *, optional: bool = False) -> bool:
     if value is None:
         return optional
     number = _number(value)
-    return number is not None and abs(number) <= MAX_TIME_MS
+    return number is not None and 0 <= number <= MAX_TIME_MS
 
 
 def _valid_comment(value: object) -> bool:

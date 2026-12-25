@@ -49,10 +49,10 @@ import re
 import time
 import unicodedata
 import uuid
-from collections.abc import Callable, Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
-from typing import Any
+from typing import Any, Final
 from uuid import UUID
 
 from pycrdt import Doc, Map, Text, XmlFragment
@@ -135,12 +135,8 @@ class TagIndex:
 
     def resolve(self, ids: tuple[UUID, ...]) -> list[UUID]:
         """Tags of a page, without duplicates or deleted tags."""
-        found: list[UUID] = []
-        for tag_id in ids:
-            kept = self.canonical.get(tag_id)
-            if kept is not None and kept not in found:
-                found.append(kept)
-        return found
+        kept = (self.canonical.get(tag_id) for tag_id in ids)
+        return list(dict.fromkeys(tag for tag in kept if tag is not None))
 
 
 def _uuid(value: object) -> UUID | None:
@@ -329,6 +325,35 @@ def mark_synced_removed(doc: Doc[Any], sync_ids: Iterable[UUID], now_ms: float) 
                 entry[SYNCED_REMOVED_AT] = float(now_ms)
                 changed = True
     return doc.get_update(before) if changed else b""
+
+
+# Ancestors looked at above a page: no real tree goes that deep, and a longer chain would
+# cost its length again for each of its pages.
+MAX_ANCESTORS: Final = 256
+
+
+def ancestors_of(nodes: Mapping[UUID, PageNode], page_id: UUID) -> list[UUID]:
+    """The pages above a page, the nearest first (`MAX_ANCESTORS` at most)."""
+    out: dict[UUID, None] = {}
+    current = nodes[page_id].parent_id if page_id in nodes else None
+    while current is not None and current not in out and len(out) < MAX_ANCESTORS:
+        out[current] = None
+        current = nodes[current].parent_id if current in nodes else None
+    return list(out)
+
+
+def pages_under(scope: UUID, parents: Mapping[UUID, UUID | None]) -> set[UUID]:
+    """`scope` and the pages below it, with the parents of `effective_parents`."""
+    children: dict[UUID | None, list[UUID]] = {}
+    for page, parent in parents.items():
+        children.setdefault(parent, []).append(page)
+    found = {scope}
+    todo = [scope]
+    while todo:
+        below = children.get(todo.pop(), [])
+        found.update(below)
+        todo.extend(below)
+    return found
 
 
 def in_trash(nodes: list[PageNode], parents: dict[UUID, UUID | None]) -> set[UUID]:

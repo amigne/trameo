@@ -1,7 +1,14 @@
 /** Databases and trees no interface makes: read in a time in line with their size. */
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
-import { bucketOf, normalizeValue, readProperties } from "./index.ts";
+import {
+  bucketOf,
+  collectionPages,
+  normalizeValue,
+  readProperties,
+  readTags,
+  readTree,
+} from "./index.ts";
 import { optionNames } from "./properties.ts";
 
 function database(options: number): Y.Doc {
@@ -59,5 +66,34 @@ describe("large documents", () => {
       start: "2026-02-28",
     });
     expect(bucketOf("2026-02-28", "month")).toBe("2026-02-01");
+  });
+
+  it("lists the pages of a collection however deep they are", () => {
+    const doc = new Y.Doc();
+    doc.transact(() => {
+      let parent: string | null = null;
+      for (let n = 0; n < 12_000; n++) {
+        const id = `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+        const entry = new Y.Map<unknown>();
+        entry.set("kind", "page");
+        entry.set("parent", parent);
+        entry.set("title", new Y.Text("p"));
+        doc.getMap("pages").set(id, entry);
+        parent = id;
+      }
+    });
+    const tree = readTree(doc);
+    const [first] = tree.children(null);
+    if (!first) throw new Error("no page");
+    const collection = {
+      id: "c",
+      name: "C",
+      match: "all",
+      rules: [],
+      pages: new Set([first.id]),
+      sort: null,
+    } as unknown as Parameters<typeof collectionPages>[0];
+    const found = collectionPages(collection, tree, readProperties(doc), readTags(doc));
+    expect(found.map((p) => p.id)).toEqual([first.id]);
   });
 });

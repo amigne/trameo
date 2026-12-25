@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { presenceColor, presenceUser } from "./presence.ts";
+import * as Y from "yjs";
+import { presenceColor, presenceUser, showableCursor } from "./presence.ts";
 
 describe("presence", () => {
   it("gives each account the same colour everywhere", () => {
@@ -13,5 +14,17 @@ describe("presence", () => {
     expect(presenceUser({ user: { name: "Bob" } })).toBeNull();
     expect(presenceUser({})).toBeNull();
     expect(presenceUser(null)).toBeNull();
+  });
+
+  it("leaves out a selection that cannot be placed in the document", () => {
+    const doc = new Y.Doc();
+    const content = doc.getXmlFragment("content");
+    content.insert(0, [new Y.XmlText("abc")]);
+    const at = Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex(content, 0));
+    expect(showableCursor({ user: {} }, doc)).toBe(true);
+    expect(showableCursor({ cursor: null }, doc)).toBe(true);
+    expect(showableCursor({ cursor: { anchor: at, head: at } }, doc)).toBe(true);
+    for (const cursor of [{}, 5, { anchor: at }, { anchor: {}, head: {} }, { anchor: 1, head: 2 }])
+      expect(showableCursor({ cursor }, doc)).toBe(false);
   });
 });

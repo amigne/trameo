@@ -115,12 +115,30 @@ def _plain(node: Node) -> str:
     return "".join(_plain(child) for child in node.get("content", []))
 
 
-def _fill(node: Node, variables: Mapping[str, str]) -> Node:
-    if node.get("type") == "text":
-        return {**node, "text": fill_text(str(node.get("text", "")), variables)}
-    if "content" in node:
-        return {**node, "content": [_fill(c, variables) for c in node["content"]]}
-    return node
+# Characters the variables may add to a template: those after that stay as written. Same
+# bound in TS (`template-content.ts`).
+MAX_FILLED = 1_000_000
+
+
+def _fill_all(blocks: Sequence[Node], variables: Mapping[str, str]) -> list[Node]:
+    filled_in = 0
+
+    def replace(match: re.Match[str]) -> str:
+        nonlocal filled_in
+        value = variables.get(match.group(1).lower(), "")
+        if filled_in + len(value) > MAX_FILLED:
+            return match.group(0)
+        filled_in += len(value)
+        return value
+
+    def fill(node: Node) -> Node:
+        if node.get("type") == "text":
+            return {**node, "text": VARIABLE.sub(replace, str(node.get("text", "")))}
+        if "content" in node:
+            return {**node, "content": [fill(c) for c in node["content"]]}
+        return node
+
+    return [fill(block) for block in blocks]
 
 
 # Blocks an expansion may go through, `{{PARENT}}` lines included (#456): beyond them,
@@ -181,9 +199,7 @@ def render_template(
 ) -> list[Node]:
     """The blocks of a template: `{{PARENT}}` replaced by the parent's blocks, recursively
     (a cycle or a missing parent drops it), variables filled."""
-    return [
-        _fill(block, variables) for block in expand_template(template_id, content_of, parent_of)
-    ]
+    return _fill_all(expand_template(template_id, content_of, parent_of), variables)
 
 
 def content_json(doc: Doc[Any]) -> Node:

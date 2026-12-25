@@ -21,7 +21,7 @@ import json
 import re
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Final
 from uuid import UUID
 
 from pycrdt import Array, Doc, Map, Text, XmlElement, XmlFragment, XmlText
@@ -76,10 +76,17 @@ def _diff(text: Text | XmlText) -> list[list[Any]]:
     return [[chunk, attrs or None] for chunk, attrs in text.diff()]
 
 
+# Trameo's own documents hold no array. Reading one item walks through those before it: a
+# longer array is read at once, the shared types it may hold as plain values.
+_LONG_ARRAY: Final = 2000
+
+
 def _encode(value: Any) -> dict[str, Any]:
     if isinstance(value, Map):
         return {"map": {str(k): _encode(v) for k, v in value.items()}}
     if isinstance(value, Array):
+        if len(value) > _LONG_ARRAY:
+            return {"array": [{"value": v} for v in value.to_py() or []]}
         return {"array": [_encode(v) for v in value]}
     if isinstance(value, Text):
         return {"text": _diff(value)}
@@ -304,6 +311,8 @@ def _remap_map(value: Map[Any], ids: Mapping[str, str]) -> bool:
 
 def _remap_array(value: Array[Any], ids: Mapping[str, str]) -> bool:
     changed = False
+    if len(value) > _LONG_ARRAY:
+        return False
     for index in range(len(value)):
         item = value[index]
         if isinstance(item, _SHARED):

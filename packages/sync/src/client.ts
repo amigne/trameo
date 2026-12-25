@@ -444,11 +444,13 @@ export class SyncClient {
         this.#options.onUnsent?.(docId, false);
       }
     } else if (messageType === MESSAGE_AWARENESS) {
-      awarenessProtocol.applyAwarenessUpdate(
-        entry.awareness,
-        decoding.readVarUint8Array(decoder),
-        this,
-      );
+      const presence = decoding.readVarUint8Array(decoder);
+      try {
+        awarenessProtocol.applyAwarenessUpdate(entry.awareness, presence, this);
+      } catch (error) {
+        // Someone's presence that cannot be read or shown never stops the changes.
+        console.warn("sync: presence ignored", error);
+      }
     }
   }
 

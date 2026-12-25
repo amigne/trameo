@@ -34,6 +34,11 @@ MAX_CONNECTIONS_PER_ACCOUNT = 32
 
 # Frames waiting to be sent beyond which the client is deemed too slow.
 MAX_PENDING_FRAMES: Final = 1024
+# The same in bytes, whatever the size of the last frame.
+MAX_PENDING_BYTES: Final = 64 * 1024 * 1024
+# Bytes waiting to be sent from which nothing more is read from the client: what it asks
+# for must not pile up faster than it takes it.
+PAUSE_READING_BYTES: Final = 4 * 1024 * 1024
 # How often an open connection checks that its session is still valid (#209): expired
 # (idle or absolute lifetime), closed elsewhere, or the account disabled.
 SESSION_CHECK_SECONDS = 300.0
@@ -47,6 +52,9 @@ class WebSocketPeer:
         self.principal = principal
         self._ws = websocket
         self._queue: asyncio.Queue[bytes] = asyncio.Queue(MAX_PENDING_FRAMES)
+        self._waiting = 0
+        self._drained = asyncio.Event()
+        self._drained.set()
         self._closing: asyncio.Task[None] | None = None
         # A frame came from the client since the last session check: activity.
         self.active = False
@@ -54,12 +62,19 @@ class WebSocketPeer:
     def send(self, data: bytes) -> None:
         if self._closing is not None:
             return
-        try:
-            self._queue.put_nowait(data)
-        except asyncio.QueueFull:
+        if self._queue.full() or self._waiting > MAX_PENDING_BYTES:
             # Losing a frame would break convergence: close, the client will sync again.
             logger.warning("sync: client too slow, connection closed")
             self._close(CLOSE_TOO_SLOW)
+            return
+        self._queue.put_nowait(data)
+        self._waiting += len(data)
+        if self._waiting > PAUSE_READING_BYTES:
+            self._drained.clear()
+
+    async def drained(self) -> None:
+        """Returns once little is left to send, or the connection closes."""
+        await self._drained.wait()
 
     def close(self) -> None:
         self._close(CLOSE_RIGHTS_CHANGED)
@@ -70,6 +85,7 @@ class WebSocketPeer:
 
     def _close(self, code: int) -> None:
         if self._closing is None:
+            self._drained.set()
             self._closing = asyncio.create_task(self._safe_close(code))
 
     async def _safe_close(self, code: int) -> None:
@@ -80,6 +96,9 @@ class WebSocketPeer:
         while True:
             data = await self._queue.get()
             await self._ws.send_bytes(data)
+            self._waiting -= len(data)
+            if self._waiting <= PAUSE_READING_BYTES:
+                self._drained.set()
 
 
 async def _generation(websocket: WebSocket) -> str:
@@ -178,6 +197,7 @@ async def sync_endpoint(websocket: WebSocket) -> None:
     close_code: int | None = None
     try:
         while True:
+            await peer.drained()
             message = await websocket.receive()
             if message["type"] == "websocket.disconnect":
                 break
