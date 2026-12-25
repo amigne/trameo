@@ -37,6 +37,8 @@ export interface SyncedHost {
   readonly Embed: ComponentType<SyncedEmbedProps>;
   /** Synced contents of the editors this one is drawn inside (outermost first). */
   readonly ancestors: readonly string[];
+  /** Synced contents drawn inside others in this page, counted by the application. */
+  readonly nested?: { count: number };
   /** A new synced content of the workspace; its id. Null when it cannot be created. */
   create(): string | null;
   /**

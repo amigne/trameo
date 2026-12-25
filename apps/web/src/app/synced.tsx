@@ -74,10 +74,46 @@ function SyncedStamp({ syncId }: { syncId: string }) {
   );
 }
 
+/** Synced contents inside others: how deep, like the server, and how many at once in a page. */
+const MAX_DEPTH = 8;
+const MAX_NESTED = 60;
+
+/** Whether a content inside another is drawn: each is an editor, and a page shows a limited
+ * number of them. */
+function useNestedPlace(host: SyncedHost | null, depth: number): "open" | "waiting" | "full" {
+  const [place, setPlace] = useState<"open" | "waiting" | "full">(depth === 0 ? "open" : "waiting");
+  const nested = host?.nested;
+  useEffect(() => {
+    if (depth === 0) return;
+    if (!nested || depth >= MAX_DEPTH || nested.count >= MAX_NESTED) {
+      setPlace("full");
+      return;
+    }
+    nested.count += 1;
+    setPlace("open");
+    return () => {
+      nested.count -= 1;
+    };
+  }, [nested, depth]);
+  return place;
+}
+
+function SyncedEmbed(props: SyncedEmbedProps) {
+  const place = useNestedPlace(syncedHostOf(props.parent), props.ancestors.length);
+  if (place === "full") {
+    return (
+      <p className="trameo-synced-missing">
+        {t("Not shown here: too many synced blocks are inside each other.")}
+      </p>
+    );
+  }
+  return place === "open" ? <SyncedContent {...props} /> : null;
+}
+
 /** Contents just created here: their editor takes the focus once. */
 const fresh = new Set<string>();
 
-function SyncedEmbed({ parent, syncId, editable, ancestors }: SyncedEmbedProps) {
+function SyncedContent({ parent, syncId, editable, ancestors }: SyncedEmbedProps) {
   const opened = useDocument(syncId);
   const [autofocus] = useState(() => fresh.delete(syncId));
   const host = syncedHostOf(parent);
@@ -127,6 +163,7 @@ export function useSyncedHost(canCreate: boolean): SyncedHost | null {
     return {
       Embed: SyncedEmbed,
       ancestors: [],
+      nested: { count: 0 },
       create() {
         if (!create.current) return null;
         const id = createSynced(root, userId);

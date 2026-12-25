@@ -58,6 +58,12 @@ export interface RenderedRowTemplate {
   readonly unknown: string[];
 }
 
+/**
+ * Characters the values of a row may add to a template; the variables after that stay as
+ * written (same limit in Python).
+ */
+const MAX_FILLED = 1_000_000;
+
 /** Column names are compared trimmed, inner spaces collapsed, in lower case. */
 export function columnKey(name: string): string {
   return name.normalize("NFC").replace(/\s+/g, " ").trim().toLowerCase();
@@ -73,17 +79,21 @@ export function renderRowTemplate(
   template: TemplateNode | null | undefined,
   row: RowVariables,
 ): RenderedRowTemplate {
-  const unknown: string[] = [];
+  const unknown = new Set<string>();
+  let filledIn = 0;
   const fill = (text: string): string =>
     text.replace(VARIABLE, (whole: string, column: string | undefined, system?: string) => {
-      if (system !== undefined) {
-        const key = system.toLowerCase() as "name" | "date" | "author";
-        return row[key];
+      const value =
+        system !== undefined
+          ? row[system.toLowerCase() as "name" | "date" | "author"]
+          : row.values.get(columnKey(column ?? ""));
+      if (value === undefined) {
+        unknown.add(whole);
+        return whole;
       }
-      const value = row.values.get(columnKey(column ?? ""));
-      if (value !== undefined) return value;
-      if (!unknown.includes(whole)) unknown.push(whole);
-      return whole;
+      if (filledIn + value.length > MAX_FILLED) return whole;
+      filledIn += value.length;
+      return value;
     });
   const walk = (node: TemplateNode): TemplateNode | null => {
     if (node.type !== undefined && LEFT_OUT.has(node.type)) return null;
@@ -105,7 +115,7 @@ export function renderRowTemplate(
     const done = walk(block);
     if (done) content.push(done);
   }
-  return { content, unknown };
+  return { content, unknown: [...unknown] };
 }
 
 /** A day in UTC, `YYYY-MM-DD`; "" when unknown. */

@@ -442,13 +442,13 @@ def test_note_over_the_bound_is_skipped_unread(
     monkeypatch.setattr("trameo.transfer.archive.MAX_NOTE", 100)
     data = zip_bytes({"big.md": "x" * 1000, "small.md": "# Small\n\ntext"})
     reads: list[str] = []
-    original = zipfile.ZipFile.read
+    original = zipfile.ZipFile.open
 
-    def read(self: zipfile.ZipFile, name: Any, pwd: bytes | None = None) -> bytes:
+    def read(self: zipfile.ZipFile, name: Any, *args: Any) -> Any:
         reads.append(str(name))
-        return original(self, name, pwd)
+        return original(self, name, *args)
 
-    monkeypatch.setattr(zipfile.ZipFile, "read", read)
+    monkeypatch.setattr(zipfile.ZipFile, "open", read)
     with archive_of(tmp_path, data) as archive:
         plan, _ = build_plan("markdown", archive, None)
     assert [i.title for i in plan.items] == ["small"]

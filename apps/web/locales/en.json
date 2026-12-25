@@ -1166,6 +1166,7 @@
   "Not proven yet.": "Not proven yet.",
   "not run": "not run",
   "Not sent: {{error}}": "Not sent: {{error}}",
+  "Not shown here: too many synced blocks are inside each other.": "Not shown here: too many synced blocks are inside each other.",
   "Not signed": "Not signed",
   "Not started": "Not started",
   "Not used in the last 30 days.": "Not used in the last 30 days.",

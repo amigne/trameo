@@ -276,9 +276,15 @@ class FileService:
     async def get_many(self, ids: Collection[UUID]) -> dict[UUID, AttachmentInfo]:
         if not ids:
             return {}
+        found: dict[UUID, AttachmentInfo] = {}
+        wanted = list(ids)
         async with self._engine.connect() as conn:
-            rows = await conn.execute(select(Attachment).where(Attachment.id.in_(list(ids))))
-            return {row.id: _info(row) for row in rows}
+            for start in range(0, len(wanted), _BATCH):
+                rows = await conn.execute(
+                    select(Attachment).where(Attachment.id.in_(wanted[start : start + _BATCH]))
+                )
+                found.update((row.id, _info(row)) for row in rows)
+        return found
 
     async def images(
         self, workspace_id: UUID, query: str = "", offset: int = 0, limit: int = 40
@@ -352,34 +358,32 @@ class FileService:
             await conn.execute(delete(AttachmentRef).where(AttachmentRef.page_id == page_id))
             if attachment_ids:
                 await conn.execute(
-                    insert(AttachmentRef)
-                    .values(
-                        [
-                            {
-                                "attachment_id": a,
-                                "page_id": page_id,
-                                "workspace_id": workspace_id,
-                                "granted": a in allowed,
-                            }
-                            for a in attachment_ids
-                        ]
-                    )
-                    .on_conflict_do_nothing()
+                    insert(AttachmentRef).on_conflict_do_nothing(),
+                    [
+                        {
+                            "attachment_id": a,
+                            "page_id": page_id,
+                            "workspace_id": workspace_id,
+                            "granted": a in allowed,
+                        }
+                        for a in attachment_ids
+                    ],
                 )
                 # The cleanup may have marked them before their use was recorded.
-                await conn.execute(
-                    update(Attachment)
-                    .where(
-                        Attachment.id.in_(list(attachment_ids)),
-                        Attachment.released_at.is_not(None),
+                cited = list(attachment_ids)
+                for start in range(0, len(cited), _BATCH):
+                    await conn.execute(
+                        update(Attachment)
+                        .where(
+                            Attachment.id.in_(cited[start : start + _BATCH]),
+                            Attachment.released_at.is_not(None),
+                        )
+                        .values(released_at=None)
                     )
-                    .values(released_at=None)
-                )
                 # Kept while the page exists: its past versions show these files (#87).
                 await conn.execute(
-                    insert(AttachmentHistoryRef)
-                    .values([{"attachment_id": a, "page_id": page_id} for a in attachment_ids])
-                    .on_conflict_do_nothing()
+                    insert(AttachmentHistoryRef).on_conflict_do_nothing(),
+                    [{"attachment_id": a, "page_id": page_id} for a in attachment_ids],
                 )
 
     async def drop_page_refs(self, page_ids: Collection[UUID]) -> None:
@@ -450,12 +454,15 @@ class FileService:
                     )
                 ).scalars()
             )
-            if gone:
+            for start in range(0, len(gone), _BATCH):
+                batch = gone[start : start + _BATCH]
                 await conn.execute(
-                    delete(AttachmentRef).where(AttachmentRef.attachment_id.in_(gone))
+                    delete(AttachmentRef).where(AttachmentRef.attachment_id.in_(batch))
                 )
                 await conn.execute(
-                    delete(AttachmentHistoryRef).where(AttachmentHistoryRef.attachment_id.in_(gone))
+                    delete(AttachmentHistoryRef).where(
+                        AttachmentHistoryRef.attachment_id.in_(batch)
+                    )
                 )
         blobs = await self._delete_unused_blobs(now - blob_grace)
         stray = await self._delete_stray_files(blob_grace)

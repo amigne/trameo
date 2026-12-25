@@ -6,7 +6,7 @@ attribute `{mark name: attributes}`.
 """
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 from pycrdt import XmlElement, XmlFragment, XmlText
@@ -90,26 +90,51 @@ def fragment_to_json(fragment: XmlFragment) -> dict[str, Any]:
 
 def write_fragment(fragment: XmlFragment, doc: Node) -> None:
     """Appends the blocks of a JSON document to the fragment (initial content, tests)."""
-    pending: list[tuple[XmlText, list[Node]]] = []
-    for block in doc.get("content", []):
-        fragment.children.append(_build(block, pending))
-    write_runs(pending)
+    insert_nodes(fragment, len(fragment.children), doc.get("content", []))
 
 
-def build_element(node: Node, pending: list[tuple[XmlText, list[Node]]]) -> XmlElement:
-    """An element for a block, to attach to a document; its text goes in `pending`, written
-    by `write_runs` once attached."""
-    return _build(node, pending)
+def insert_nodes(fragment: XmlFragment, index: int, blocks: Sequence[Node]) -> None:
+    """Inserts blocks at `index`, their content included."""
+    with fragment.doc.transaction():
+        _insert(fragment.children, index, blocks)
 
 
-def write_runs(pending: list[tuple[XmlText, list[Node]]]) -> None:
-    # Formatted text can only be written once the element is attached to the document.
-    for text, runs in pending:
-        for run in runs:
-            marks = _compatible(
-                _safe_links({m["type"]: dict(m.get("attrs") or {}) for m in run.get("marks", [])})
-            )
-            text.insert(len(text), run.get("text", ""), marks or None)
+def _insert(children: Any, index: int, nodes: Sequence[Node]) -> None:
+    """Inserts nodes one before the other, from the last one: Yjs walks the list up to the
+    place of each, and appending many of them would walk it again every time."""
+    runs: list[Node] = []
+
+    def flush() -> None:
+        if runs:
+            # Formatted text can only be written once the element is attached.
+            _write_runs(children.insert(index, XmlText()), runs[::-1])
+            runs.clear()
+
+    for node in reversed(nodes):
+        if node.get("type") == "text":
+            runs.append(node)
+            continue
+        flush()
+        attrs = {k: v for k, v in (node.get("attrs") or {}).items() if v is not None}
+        element = children.insert(index, XmlElement(node["type"], attrs))
+        if content := node.get("content"):
+            _insert(element.children, 0, content)
+    flush()
+
+
+def _write_runs(text: XmlText, runs: Sequence[Node]) -> None:
+    joined: list[tuple[list[str], dict[str, dict[str, Any]]]] = []
+    for run in runs:
+        marks = _compatible(
+            _safe_links({m["type"]: dict(m.get("attrs") or {}) for m in run.get("marks", [])})
+        )
+        if joined and joined[-1][1] == marks:
+            joined[-1][0].append(run.get("text", ""))
+        else:
+            joined.append(([run.get("text", "")], marks))
+    for parts, marks in reversed(joined):
+        if value := "".join(parts):
+            text.insert(0, value, marks or None)
 
 
 # Schemes a link may carry, as the editor opens them (`safeLinkHref`): an import or an
@@ -151,25 +176,3 @@ def _compatible(marks: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
     if "link" in marks:
         return {name: attrs for name, attrs in marks.items() if name != "code"}
     return {"code": marks["code"]}
-
-
-def _build(node: Node, pending: list[tuple[XmlText, list[Node]]]) -> XmlElement:
-    attrs = {k: v for k, v in (node.get("attrs") or {}).items() if v is not None}
-    children: list[XmlElement | XmlText] = []
-    runs: list[Node] = []
-
-    def flush() -> None:
-        if runs:
-            text = XmlText()
-            pending.append((text, list(runs)))
-            children.append(text)
-            runs.clear()
-
-    for child in node.get("content", []):
-        if child.get("type") == "text":
-            runs.append(child)
-        else:
-            flush()
-            children.append(_build(child, pending))
-    flush()
-    return XmlElement(node["type"], attrs, children)

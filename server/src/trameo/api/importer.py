@@ -390,7 +390,8 @@ class Importer:
             if item.content is not None and sizes:
                 _set_image_sizes(item.content, sizes)
             doc: Doc[Any] = Doc()
-            write_fragment(doc.get(CONTENT, type=XmlFragment), item.content or _EMPTY)
+            fragment = doc.get(CONTENT, type=XmlFragment)
+            await asyncio.to_thread(write_fragment, fragment, item.content or _EMPTY)
             await services.hub.apply_server_update(
                 str(item.id), doc.get_update(), job.user_id or NOBODY
             )
@@ -404,7 +405,8 @@ class Importer:
             if sizes:
                 _set_image_sizes(synced.content, sizes)
             synced_doc: Doc[Any] = Doc()
-            write_fragment(synced_doc.get(CONTENT, type=XmlFragment), synced.content)
+            fragment = synced_doc.get(CONTENT, type=XmlFragment)
+            await asyncio.to_thread(write_fragment, fragment, synced.content)
             await services.hub.apply_server_update(
                 str(synced.id), synced_doc.get_update(), job.user_id or NOBODY
             )

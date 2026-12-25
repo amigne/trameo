@@ -42,7 +42,13 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import httpx
 
 from trameo.core.i18n import tr
-from trameo.core.network import AddressPolicy, BlockedAddress, GuardedTransport
+from trameo.core.network import (
+    ACCEPT_ENCODING,
+    AddressPolicy,
+    BlockedAddress,
+    GuardedTransport,
+    body_pieces,
+)
 from trameo.core.planned import Cover, PlannedColumn, PlannedPerson, PlannedValue, is_cover_url
 from trameo.core.rollup_types import RollupError, rollup_type, value_type
 from trameo.transfer.archive import MAX_ENTRIES, MAX_TOTAL, ArchiveError
@@ -501,6 +507,7 @@ class NotionClient:
             timeout=timeout,
             follow_redirects=False,
             trust_env=False,
+            headers={"Accept-Encoding": ACCEPT_ENCODING},
         )
 
     async def close(self) -> None:
@@ -597,7 +604,7 @@ class NotionClient:
                         raise _Missing(url)
                     out = await asyncio.to_thread(target.open, "wb")
                     try:
-                        async for chunk in response.aiter_bytes():
+                        async for chunk in body_pieces(response):
                             size += len(chunk)
                             if limit is not None and size > limit:
                                 raise _TooBig
@@ -2092,7 +2099,10 @@ def notion_date(value: object, time_zone: object = None) -> str | None:
             with contextlib.suppress(ZoneInfoNotFoundError, ValueError):
                 zone = ZoneInfo(time_zone)
         moment = moment.replace(tzinfo=zone)
-    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%MZ")
+    try:
+        return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%MZ")
+    except OverflowError:  # the first or the last day of the calendar
+        return None
 
 
 def date_node(value: object) -> Node | None:

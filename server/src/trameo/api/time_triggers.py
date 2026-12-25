@@ -24,9 +24,10 @@ from trameo.automations.schedules import (
     latest_occurrence,
     zone_of,
 )
+from trameo.core.pause import Pause
 from trameo.core.periodic import PeriodicTask
-from trameo.documents.properties import page_values
-from trameo.documents.tree import PageNode, read_tree
+from trameo.documents.properties import ValueReader, database_columns, page_values
+from trameo.documents.tree import PageNode, ancestors_of, read_tree
 from trameo.workspaces.service import root_doc_id
 
 if TYPE_CHECKING:
@@ -36,15 +37,6 @@ logger = logging.getLogger(__name__)
 
 POLL = 30.0
 GRACE = timedelta(days=2)
-
-
-def _ancestors(nodes: dict[UUID, PageNode], page_id: UUID) -> set[str]:
-    out: set[str] = set()
-    current = nodes[page_id].parent_id if page_id in nodes else None
-    while current is not None and str(current) not in out:
-        out.add(str(current))
-        current = nodes[current].parent_id if current in nodes else None
-    return out
 
 
 def _matches(wanted: str, prop_id: str, name: str) -> bool:
@@ -75,7 +67,10 @@ class TimeTriggers:
         dated: dict[UUID, list[AutomationInfo]] = {}
         for automation in automations:
             if automation.trigger.get("type") == SCHEDULE:
-                started += await self._schedule(automation, now)
+                try:
+                    started += await self._schedule(automation, now)
+                except Exception:
+                    logger.exception("automation %s: its schedule failed", automation.id)
             else:
                 dated.setdefault(automation.workspace_id, []).append(automation)
         for workspace_id, group in dated.items():
@@ -127,6 +122,8 @@ class TimeTriggers:
         started = 0
         for doc in docs:
             entries = doc.get("pages", type=Map)
+            reader = ValueReader(database_columns(doc))
+            pause = Pause()
             for key in list(entries.keys()):
                 try:
                     page_id = UUID(key)
@@ -134,8 +131,12 @@ class TimeTriggers:
                     continue
                 if page_id not in live:
                     continue
-                values = page_values(doc, page_id)
+                await pause()
+                values = page_values(doc, page_id, reader=reader)
+                if not values:
+                    continue
                 for automation in automations:
+                    await pause()
                     started += await self._date(automation, nodes, page_id, values, now)
         return started
 
@@ -150,13 +151,15 @@ class TimeTriggers:
         config = dict(automation.trigger.get("config") or {})
         wanted = str(config.get("property") or "")
         folder = str(config.get("folder") or "")
-        if not wanted or (folder and folder not in _ancestors(nodes, page_id)):
+        if not wanted:
             return 0
         found = next(
             ((prop, value) for prop, value in values if _matches(wanted, prop.id, prop.name)),
             None,
         )
         if found is None or found[0].type != "date":
+            return 0
+        if folder and folder not in {str(a) for a in ancestors_of(nodes, page_id)}:
             return 0
         prop, value = found
         try:

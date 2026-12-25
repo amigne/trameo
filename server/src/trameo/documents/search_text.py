@@ -17,7 +17,13 @@ from pycrdt import Doc, Map, XmlFragment
 
 from trameo.blocks import BlockRegistry, Node, fragment_to_json
 from trameo.core.attributes import clean_aliases
-from trameo.documents.properties import COMPUTED_TYPES, page_values, readable_value
+from trameo.documents.properties import (
+    COMPUTED_TYPES,
+    ValueReader,
+    database_columns,
+    page_values,
+    readable_value,
+)
 from trameo.documents.tree import (
     CONTENT,
     PAGES,
@@ -48,7 +54,7 @@ def body_text(doc: Doc[Any] | Node, registry: BlockRegistry) -> str:
     """Plain text of the content of a page (a document, or its content once its synced
     blocks are expanded, ADR 0028)."""
     content = page_content(doc) if isinstance(doc, Doc) else doc
-    return registry.plain_text(content)[:MAX_BODY]
+    return registry.plain_text(content)[:MAX_BODY].replace("\0", "")
 
 
 def _value_text(value: Any) -> str:
@@ -61,15 +67,28 @@ def _value_text(value: Any) -> str:
     return str(value)
 
 
-def values_text(doc: Doc[Any], page_id: UUID, people: Mapping[str, str]) -> str:
+def words_reader(doc: Doc[Any]) -> ValueReader:
+    """Reads the properties of the pages of a document whose values give words: not the
+    checkboxes, nor what is computed."""
+    return ValueReader(
+        [
+            prop
+            for prop in database_columns(doc)
+            if prop.type != "checkbox" and prop.type not in COMPUTED_TYPES
+        ]
+    )
+
+
+def values_text(
+    doc: Doc[Any], page_id: UUID, people: Mapping[str, str], reader: ValueReader
+) -> str:
     """Filled property values a document holds for a page, as words (option and people
-    names instead of ids; a checkbox gives no word)."""
+    names instead of ids). `reader`: the `words_reader` of the document."""
     words = [
         _value_text(readable_value(prop, value, people))
-        for prop, value in page_values(doc, page_id)
-        if prop.type != "checkbox" and prop.type not in COMPUTED_TYPES
+        for prop, value in page_values(doc, page_id, reader=reader)
     ]
-    return " ".join(w for w in words if w)[:MAX_PROPS]
+    return " ".join(w for w in words if w)[:MAX_PROPS].replace("\0", "")
 
 
 def page_levels(doc: Doc[Any]) -> dict[UUID, str]:
@@ -86,6 +105,7 @@ def root_props(doc: Doc[Any], people: Mapping[str, str]) -> dict[UUID, PageProps
     names = {tag.id: tag.name for tag in tags.tags}
     entries = doc.get(PAGES, type=Map)
     found: dict[UUID, PageProps] = {}
+    reader = words_reader(doc)
     for node in read_tree(doc):
         tag_names = [names[t] for t in tags.resolve(node.tag_ids) if t in names]
         entry = entries.get(str(node.id))
@@ -95,10 +115,10 @@ def root_props(doc: Doc[Any], people: Mapping[str, str]) -> dict[UUID, PageProps
         words = [
             *aliases,
             description if isinstance(description, str) else "",
-            values_text(doc, node.id, people),
+            values_text(doc, node.id, people, reader),
             *tag_names,
         ]
-        text = " ".join(w for w in words if w)
+        text = " ".join(w for w in words if w).replace("\0", "")
         template = isinstance(entry, Map) and entry.get("template") is True
         found[node.id] = PageProps(text[:MAX_PROPS], template)
     return found
@@ -107,10 +127,11 @@ def root_props(doc: Doc[Any], people: Mapping[str, str]) -> dict[UUID, PageProps
 def row_props(doc: Doc[Any], people: Mapping[str, str]) -> dict[UUID, str]:
     """Values of the rows of a database document; empty for an ordinary page."""
     found: dict[UUID, str] = {}
+    reader = words_reader(doc)
     for key in doc.get(PAGES, type=Map):
         try:
             row_id = UUID(key)
         except ValueError:
             continue
-        found[row_id] = values_text(doc, row_id, people)
+        found[row_id] = values_text(doc, row_id, people, reader)
     return found

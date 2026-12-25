@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 import httpx
 
 from trameo.automations.registry import Action, Setting, StepError
-from trameo.automations.variables import resolve
+from trameo.automations.variables import TooLong, resolve
 from trameo.core.network import AddressPolicy
 from trameo.core.webhooks import (
     METHODS,
@@ -69,7 +69,10 @@ def webhook_action(
                     payload = json.loads(text)
                 except ValueError as exc:
                     raise StepError(f"The body is not valid JSON: {exc}.") from exc
-                payload = resolve(payload, context.variables, context.now)
+                try:
+                    payload = resolve(payload, context.variables, context.now)
+                except TooLong as exc:
+                    raise StepError("The body is too long once its variables are filled.") from exc
             else:
                 payload = default_body(context)
         secret = config.get("secret")

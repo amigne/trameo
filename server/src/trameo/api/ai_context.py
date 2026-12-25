@@ -34,6 +34,7 @@ from trameo.blocks import Node, expand_synced, fragment_to_json
 from trameo.core.i18n import tr
 from trameo.core.network import local_url
 from trameo.documents import CONTENT
+from trameo.documents.automation_ops import TEMPLATE_PARENT, expand_template
 from trameo.documents.models import Page
 from trameo.documents.properties import root_entry
 from trameo.identity import SessionUser
@@ -210,20 +211,6 @@ async def page_hits(
 
 # --- Templates of a location ----------------------------------------------------------------
 
-_PARENT_MACRO = "{{parent}}"
-
-
-def _plain(node: Node) -> str:
-    if node.get("type") == "text":
-        return str(node.get("text") or "")
-    return "".join(_plain(child) for child in node.get("content") or [])
-
-
-def _is_parent_macro(node: Node) -> bool:
-    return node.get("type") == "paragraph" and "".join(
-        _plain(node).split()
-    ).lower() == _PARENT_MACRO.replace(" ", "")
-
 
 async def location_template(
     services: Services, workspace_id: UUID, location_id: UUID | None, local: bool = False
@@ -258,25 +245,24 @@ async def location_template(
         return None
     loader = services.synced_loader(workspace_id)
 
-    async def expand(item_id: str, seen: frozenset[str]) -> list[Node]:
-        page = await usable(item_id)
-        if page is None or len(seen) > TEMPLATE_DEPTH:
-            return []
-        doc = await services.load_doc(item_id)
+    # Each template of the chain is read once, whatever the number of its `{{PARENT}}` lines.
+    contents: dict[UUID, dict[str, Any]] = {}
+    parents: dict[UUID, UUID | None] = {}
+    current: UUID | None = template.id
+    while current is not None and current not in contents and len(contents) <= TEMPLATE_DEPTH:
+        if current != template.id and await usable(str(current)) is None:
+            break
+        doc = await services.load_doc(str(current))
         content: Node = fragment_to_json(doc.get(CONTENT, type=XmlFragment))
-        content = await expand_synced(content, loader)
-        entry = root_entry(root, UUID(item_id))
-        parent = entry.get("templateParent") if entry is not None else None
-        out: list[Node] = []
-        for node in content.get("content") or []:
-            if _is_parent_macro(node):
-                if isinstance(parent, str) and parent not in seen:
-                    out += await expand(parent, seen | {parent})
-                continue
-            out.append(node)
-        return out
-
-    nodes = await expand(template_id, frozenset({template_id}))
+        contents[current] = dict(await expand_synced(content, loader))
+        entry = root_entry(root, current)
+        parent = entry.get(TEMPLATE_PARENT) if entry is not None else None
+        try:
+            parents[current] = UUID(parent) if isinstance(parent, str) else None
+        except ValueError:
+            parents[current] = None
+        current = parents[current]
+    nodes = expand_template(template.id, contents.get, lambda i: parents.get(i))
     every = await services.documents.list_pages(workspace_id)
     titles: dict[str, Any] = {str(p.id): p.title.strip() or tr("Untitled") for p in every}
     markdown = services.blocks.to_markdown({"type": "doc", "content": nodes}, titles.get)

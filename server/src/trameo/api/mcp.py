@@ -846,6 +846,8 @@ async def _handle(
     if "id" not in message:  # a notification: nothing to answer
         return None
     params = message.get("params") or {}
+    if not isinstance(params, dict):
+        return _error(message_id, -32602, "Parameters must be an object")
     match method:
         case "initialize":
             asked = params.get("protocolVersion")

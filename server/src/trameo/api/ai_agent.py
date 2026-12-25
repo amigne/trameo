@@ -8,6 +8,7 @@ writes show in the history as the automation's, like any other action.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from typing import TYPE_CHECKING, Any
@@ -283,7 +284,7 @@ class AiAgent:
         )
         text, in_tokens, out_tokens = await self._ask(context, settings, key, model, system, prompt)
         every = await self.services.documents.list_pages(context.workspace_id)
-        blocks = [dict(block) for block in answer_blocks(text, every)]
+        blocks = [dict(block) for block in await asyncio.to_thread(answer_blocks, text, every)]
         if mode == "new_page":
             created = await self.pages.create(
                 context,

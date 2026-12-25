@@ -112,7 +112,7 @@ A rollup column computes a value over the rows linked by a relation column: the 
 
 - the **Relation**: a relation column that links to the rows of another database, or a reverse relation column;
 - the **Column** of the linked database to read;
-- the **Function**: **Count all**, **Count filled**, **Count empty**, **Count unique values**, **Percent checked** and **Percent unchecked** (a checkbox column), **Sum** and **Average** (a number column), **Minimum** and **Maximum** (a number or date column), **Earliest to latest** (a date column), or **List of values**.
+- the **Function**: **Count all**, **Count filled**, **Count empty**, **Count unique values**, **Percent checked** and **Percent unchecked** (a checkbox column), **Sum** and **Average** (a number column), **Minimum** and **Maximum** (a number or date column), **Earliest to latest** (a date column), or **List of values** (up to 10,000 characters).
 
 **Edit the rollup…**, in the menu of the column, changes these choices. The result updates when the linked rows change. It sorts and filters as a number, a date or a text, depending on the function, and formulas can read it. When a rollup cannot be computed (its relation or column was deleted, the function does not apply to the column, or it reads another rollup), its cells show **Error**: hover it to see why.
 

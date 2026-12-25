@@ -34,6 +34,7 @@ from trameo.documents.linked import load_linked
 from trameo.documents.markdown_export import (
     ExportedItem,
     ExportLayout,
+    RootFacts,
     database_table,
     export_layout,
     file_name,
@@ -41,7 +42,14 @@ from trameo.documents.markdown_export import (
     is_row,
     rewrite_links,
 )
-from trameo.documents.properties import LinkedColumns, page_properties, root_entry
+from trameo.documents.properties import (
+    LinkedColumns,
+    ValueReader,
+    database_columns,
+    page_properties,
+    read_properties,
+    root_entry,
+)
 from trameo.documents.search_text import page_content
 from trameo.files import FileService
 from trameo.identity import IdentityService
@@ -107,6 +115,7 @@ class WorkspaceExporter:
         """Everything the archive holds. `progress(done, total)` is awaited as it goes."""
         root = (await self.store.load(root_doc_id(workspace_id))).doc
         layout = export_layout(root)
+        facts = RootFacts.of(root)
         # Only the workspace's own items: never another workspace's through a forged entry.
         owned = await owned_ids(self.documents, workspace_id, root)
         people = await self._people(workspace_id)
@@ -132,6 +141,21 @@ class WorkspaceExporter:
         cited: dict[tuple[str, UUID], set[str]] = defaultdict(set)
         databases: dict[UUID, Doc[Any]] = {}
         linked_columns: dict[UUID, LinkedColumns] = {}
+        readers: dict[UUID, tuple[ValueReader, ValueReader]] = {}
+
+        async def readers_of(database_id: UUID) -> tuple[ValueReader, ValueReader]:
+            """Those of the rows of a database: all their values, and their files."""
+            if database_id not in readers:
+                columns = database_columns(
+                    await database_doc(database_id), await linked_of(database_id)
+                )
+                files = [c for c in columns if c.type == "files"]
+                readers[database_id] = (ValueReader(columns), ValueReader(files))
+            return readers[database_id]
+
+        own = read_properties(root)
+        root_reader = ValueReader(own)
+        root_files = ValueReader([p for p in own if p.type == "files"])
 
         async def database_doc(database_id: UUID) -> Doc[Any]:
             if database_id not in databases:
@@ -164,11 +188,20 @@ class WorkspaceExporter:
             directory = path.rpartition("/")[0]
             values: Doc[Any] | None = None
             linked: LinkedColumns | None = None
+            reader, files = root_reader, root_files
             if is_row(item, layout) and item.parent_id is not None:
                 values = await database_doc(item.parent_id)
                 linked = await linked_of(item.parent_id)
+                reader, files = await readers_of(item.parent_id)
             head = front_matter(
-                root, item.node.id, people, identity=True, values=values, linked=linked
+                root,
+                item.node.id,
+                people,
+                identity=True,
+                values=values,
+                linked=linked,
+                facts=facts,
+                reader=reader,
             )
             body = ""
             content: Node | None = None
@@ -190,7 +223,7 @@ class WorkspaceExporter:
                 body = self.blocks.to_markdown(content, titles.get, aliases, href)
             out.texts[path] = head + body if body else head or "\n"
             out.pages += 1
-            for file_id, names in self._cited_files(root, item, content, values).items():
+            for file_id, names in self._cited_files(root, item, content, values, files).items():
                 cited[(directory, file_id)] |= names
             # A cover shipped with Trameo (#29) goes in beside the page.
             cover = page_cover(root, item.node.id)
@@ -206,7 +239,11 @@ class WorkspaceExporter:
 
     @staticmethod
     def _cited_files(
-        root: Doc[Any], item: ExportedItem, content: Node | None, values: Doc[Any] | None
+        root: Doc[Any],
+        item: ExportedItem,
+        content: Node | None,
+        values: Doc[Any] | None,
+        reader: ValueReader,
     ) -> dict[UUID, set[str]]:
         """Files the page cites: its content, its cover, its icon, its file properties."""
         names = file_names(content) if content is not None else {}
@@ -217,9 +254,9 @@ class WorkspaceExporter:
         if icon is not None:
             names.setdefault(icon, set()).add(ICON_EXPORT_NAME)
         carried = (
-            page_properties(values, item.node.id, root_entry(root, item.node.id))
+            page_properties(values, item.node.id, root_entry(root, item.node.id), reader=reader)
             if values is not None
-            else page_properties(root, item.node.id)
+            else page_properties(root, item.node.id, reader=reader)
         )
         for prop, value in carried:
             if prop.type == "files" and value is not None:

@@ -19,6 +19,9 @@ from trameo.comments.document import (
     refusal,
     remove_comment,
     resolve_thread,
+    review,
+    review_stored,
+    whole,
 )
 from trameo.comments.service import (
     CommentProjector,
@@ -46,4 +49,7 @@ __all__ = [
     "refusal",
     "remove_comment",
     "resolve_thread",
+    "review",
+    "review_stored",
+    "whole",
 ]

@@ -85,6 +85,11 @@ def _uuid(value: str) -> UUID | None:
         return None
 
 
+# Pages deleted for good whose title is looked for in the history: each one builds the tree
+# of its workspace again as it was.
+MAX_LOOKED_UP = 20
+
+
 def _entry_changes(found: _Found, fields: Iterable[str]) -> None:
     changed = set(fields) - NOT_AN_EDIT
     if WHOLE in changed:
@@ -159,6 +164,7 @@ async def my_activity(
     pages = await services.documents.get_pages(list(found))
     items: list[ActivityItemOut] = []
     erased: list[tuple[str, datetime]] = []
+    looked_up = 0
     for page_id, what in found.items():
         page = pages.get(page_id)
         workspace_id = page.workspace_id if page is not None else what.workspace_id
@@ -172,7 +178,12 @@ async def my_activity(
             if what.trashed:
                 # Moved to the trash that day, deleted for good since: its deletion stays,
                 # with the entry as it was just before it went.
-                gone = await _entry_before_removal(services, workspace.root_doc_id, page_id)
+                looked_up += 1
+                gone = (
+                    await _entry_before_removal(services, workspace.root_doc_id, page_id)
+                    if looked_up <= MAX_LOOKED_UP
+                    else None
+                )
                 title, icon, kind = gone if gone is not None else ("", None, "page")
                 items.append(
                     ActivityItemOut(

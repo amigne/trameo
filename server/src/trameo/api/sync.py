@@ -3,7 +3,8 @@
 import asyncio
 import contextlib
 import logging
-from typing import Final, Protocol
+from collections.abc import MutableMapping
+from typing import Any, Final, Protocol
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from sqlalchemy import text
@@ -34,6 +35,14 @@ MAX_CONNECTIONS_PER_ACCOUNT = 32
 
 # Frames waiting to be sent beyond which the client is deemed too slow.
 MAX_PENDING_FRAMES: Final = 1024
+# The same in bytes, whatever the size of the last frame.
+MAX_PENDING_BYTES: Final = 64 * 1024 * 1024
+# Bytes waiting to be sent from which the next frames of the client wait: what it asks for
+# must not pile up faster than it takes it.
+PAUSE_READING_BYTES: Final = 4 * 1024 * 1024
+# Frames, and their bytes, read in advance from a client meanwhile.
+MAX_READ_FRAMES: Final = 1024
+MAX_READ_BYTES: Final = 16 * 1024 * 1024
 # How often an open connection checks that its session is still valid (#209): expired
 # (idle or absolute lifetime), closed elsewhere, or the account disabled.
 SESSION_CHECK_SECONDS = 300.0
@@ -47,19 +56,35 @@ class WebSocketPeer:
         self.principal = principal
         self._ws = websocket
         self._queue: asyncio.Queue[bytes] = asyncio.Queue(MAX_PENDING_FRAMES)
+        self._waiting = 0
+        self._drained = asyncio.Event()
+        self._drained.set()
+        self._gone = False
         self._closing: asyncio.Task[None] | None = None
         # A frame came from the client since the last session check: activity.
         self.active = False
 
     def send(self, data: bytes) -> None:
-        if self._closing is not None:
+        if self._closing is not None or self._gone:
             return
-        try:
-            self._queue.put_nowait(data)
-        except asyncio.QueueFull:
+        if self._queue.full() or self._waiting > MAX_PENDING_BYTES:
             # Losing a frame would break convergence: close, the client will sync again.
             logger.warning("sync: client too slow, connection closed")
             self._close(CLOSE_TOO_SLOW)
+            return
+        self._queue.put_nowait(data)
+        self._waiting += len(data)
+        if self._waiting > PAUSE_READING_BYTES:
+            self._drained.clear()
+
+    def gone(self) -> None:
+        """The client left: nothing more is sent, nor waited for."""
+        self._gone = True
+        self._drained.set()
+
+    async def drained(self) -> None:
+        """Returns once little is left to send, or the connection closes."""
+        await self._drained.wait()
 
     def close(self) -> None:
         self._close(CLOSE_RIGHTS_CHANGED)
@@ -70,6 +95,7 @@ class WebSocketPeer:
 
     def _close(self, code: int) -> None:
         if self._closing is None:
+            self._drained.set()
             self._closing = asyncio.create_task(self._safe_close(code))
 
     async def _safe_close(self, code: int) -> None:
@@ -77,9 +103,62 @@ class WebSocketPeer:
             await self._ws.close(code)
 
     async def run_writer(self) -> None:
-        while True:
-            data = await self._queue.get()
-            await self._ws.send_bytes(data)
+        try:
+            while True:
+                data = await self._queue.get()
+                await self._ws.send_bytes(data)
+                self._waiting -= len(data)
+                if self._waiting <= PAUSE_READING_BYTES:
+                    self._drained.set()
+        finally:
+            self.gone()
+
+
+def _size(message: MutableMapping[str, Any]) -> int:
+    """What a message received takes, text frames included: they are refused when their
+    turn comes, and wait in memory until then."""
+    return len(message.get("bytes") or b"") + len(message.get("text") or "")
+
+
+class Inbox:
+    """What the client sent, read while the server still answers what came before: the
+    connection notices the client leaving and stays alive, however long the answers take."""
+
+    def __init__(self, websocket: WebSocket, peer: WebSocketPeer) -> None:
+        self._ws = websocket
+        self._peer = peer
+        self._messages: asyncio.Queue[MutableMapping[str, Any]] = asyncio.Queue(MAX_READ_FRAMES)
+        self._bytes = 0
+        self._room = asyncio.Event()
+        self._room.set()
+
+    async def run(self) -> None:
+        message: MutableMapping[str, Any] = {"type": "websocket.disconnect"}
+        try:
+            while True:
+                await self._room.wait()
+                message = await self._ws.receive()
+                if message["type"] == "websocket.disconnect":
+                    break
+                self._bytes += _size(message)
+                if self._bytes > MAX_READ_BYTES:
+                    self._room.clear()
+                await self._messages.put(message)
+        except RuntimeError, WebSocketDisconnect:  # already closed
+            message = {"type": "websocket.disconnect"}
+        finally:
+            # Whatever ended the reading, the connection is told: it would wait for ever.
+            self._peer.gone()
+            await self._messages.put(message)
+
+    async def next(self) -> MutableMapping[str, Any]:
+        """The next message, once little is left to send to the client."""
+        message = await self._messages.get()
+        await self._peer.drained()
+        self._bytes -= _size(message)
+        if self._bytes <= MAX_READ_BYTES:
+            self._room.set()
+        return message
 
 
 async def _generation(websocket: WebSocket) -> str:
@@ -173,12 +252,14 @@ async def sync_endpoint(websocket: WebSocket) -> None:
         return
     peer = WebSocketPeer(websocket, principal=principal)
     hub.connect(peer)
+    inbox = Inbox(websocket, peer)
+    reader = asyncio.create_task(inbox.run())
     writer = asyncio.create_task(peer.run_writer())
     watcher = asyncio.create_task(watch_session(checker, token, peer))
     close_code: int | None = None
     try:
         while True:
-            message = await websocket.receive()
+            message = await inbox.next()
             if message["type"] == "websocket.disconnect":
                 break
             data = message.get("bytes")
@@ -196,6 +277,7 @@ async def sync_endpoint(websocket: WebSocket) -> None:
         pass
     finally:
         await hub.disconnect(peer)
+        reader.cancel()
         writer.cancel()
         watcher.cancel()
         if close_code is not None:

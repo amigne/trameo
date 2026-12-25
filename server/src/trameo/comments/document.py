@@ -33,8 +33,11 @@ MAX_ID_CHARS: Final = 64
 MAX_ANCHOR_CHARS: Final = 4_000
 MAX_COMMENTS: Final = 10_000
 MAX_THREADS: Final = 10_000
+# Size of all the comments of a page, as their document is stored: each change is checked
+# against the whole of it.
+MAX_DOCUMENT_BYTES: Final = 8 * 2**20
 # Instants, in milliseconds: those a date can hold.
-MAX_TIME_MS: Final = 8.64e15
+MAX_TIME_MS: Final = 253_402_300_799_000.0  # the end of 9999
 
 COMMENT_KEYS: Final = frozenset({"thread", "author", "createdAt", "editedAt", "body"})
 THREAD_KEYS: Final = frozenset({"createdAt", "createdBy", "anchor", "resolvedAt", "resolvedBy"})
@@ -103,6 +106,12 @@ def _number(value: object) -> float | None:
     return float(value)
 
 
+def _time(value: object) -> float | None:
+    """An instant, brought back into those a date can hold."""
+    number = _number(value)
+    return None if number is None or number != number else min(max(number, 0.0), MAX_TIME_MS)
+
+
 def _text(value: object) -> str | None:
     return value if isinstance(value, str) and value else None
 
@@ -129,11 +138,13 @@ def _comment(comment_id: str, value: object) -> Comment | None:
     if not isinstance(value, dict):
         return None
     thread, author = _text(value.get("thread")), _text(value.get("author"))
-    created = _number(value.get("createdAt"))
+    created = _time(value.get("createdAt"))
     body = value.get("body")
+    if not _id(comment_id) or not _id(thread) or not _id(author):
+        return None
     if thread is None or author is None or created is None or not isinstance(body, dict):
         return None
-    return Comment(comment_id, thread, author, created, _number(value.get("editedAt")), body)
+    return Comment(comment_id, thread, author, created, _time(value.get("editedAt")), body)
 
 
 def read_threads(doc: Doc[Any]) -> list[Thread]:
@@ -146,14 +157,14 @@ def read_threads(doc: Doc[Any]) -> list[Thread]:
     threads: list[Thread] = []
     for thread_id, value in _entries(doc, THREADS).items():
         comments = by_thread.get(thread_id)
-        if not comments or not isinstance(value, dict):
+        if not comments or not isinstance(value, dict) or not _id(value.get("createdBy")):
             continue
         created_by = _text(value.get("createdBy"))
-        created = _number(value.get("createdAt"))
+        created = _time(value.get("createdAt"))
         if created_by is None or created is None:
             continue
         comments.sort(key=lambda c: (c.created_at_ms, c.id))
-        resolved = _number(value.get("resolvedAt"))
+        resolved = _time(value.get("resolvedAt"))
         threads.append(
             Thread(
                 id=thread_id,
@@ -176,26 +187,33 @@ def _walk(node: object) -> Iterator[dict[str, Any]]:
     if not isinstance(node, dict):
         return
     yield node
-    for child in node.get("content") or []:
+    children = node.get("content")
+    for child in children if isinstance(children, list) else []:
         yield from _walk(child)
+
+
+def _attrs(node: dict[str, Any]) -> dict[str, Any]:
+    attrs = node.get("attrs")
+    return attrs if isinstance(attrs, dict) else {}
+
+
+def _nodes(node: object) -> list[Any]:
+    content = node.get("content") if isinstance(node, dict) else None
+    return content if isinstance(content, list) else []
 
 
 def mentioned(body: object) -> set[str]:
     """Accounts named by the mentions of a body."""
-    return {
-        user_id
-        for node in _walk(body)
-        if node.get("type") == "mention"
-        and (user_id := _text((node.get("attrs") or {}).get("userId"))) is not None
-    }
+    named = (_attrs(n).get("userId") for n in _walk(body) if n.get("type") == "mention")
+    return {user_id for user_id in named if isinstance(user_id, str) and _id(user_id)}
 
 
 def plain_text(body: object) -> str:
     """The text of a body, one line per paragraph; a mention gives `@name`."""
     lines: list[str] = []
-    for block in (body.get("content") or []) if isinstance(body, dict) else []:
+    for block in _nodes(body):
         parts: list[str] = []
-        for node in (block.get("content") or []) if isinstance(block, dict) else []:
+        for node in _nodes(block):
             if not isinstance(node, dict):
                 continue
             kind = node.get("type")
@@ -204,9 +222,9 @@ def plain_text(body: object) -> str:
             elif kind == "hardBreak":
                 parts.append("\n")
             elif kind == "mention":
-                parts.append("@" + (_text((node.get("attrs") or {}).get("label")) or "?"))
+                parts.append("@" + (_text(_attrs(node).get("label")) or "?"))
         lines.append("".join(parts))
-    return "\n".join(lines).strip()
+    return "\n".join(lines).replace("\x00", "").strip()
 
 
 def body_from_text(text: str) -> dict[str, Any]:
@@ -220,18 +238,38 @@ def body_from_text(text: str) -> dict[str, Any]:
     return {"type": "doc", "content": paragraphs}
 
 
+def _kind(node: dict[str, Any], kinds: frozenset[str]) -> bool:
+    kind = node.get("type")
+    return isinstance(kind, str) and kind in kinds
+
+
+def _is(value: object, kind: type) -> bool:
+    """Absent, or of its kind: an empty value of another kind is not one."""
+    return value is None or isinstance(value, kind)
+
+
 def _check_inline(node: object) -> None:
-    if not isinstance(node, dict) or node.get("type") not in INLINE_NODES:
+    if (
+        not isinstance(node, dict)
+        or not _kind(node, INLINE_NODES)
+        or "content" in node
+        or not _is(node.get("attrs"), dict)
+        or not _is(node.get("marks"), list)
+    ):
         raise CommentError("Unsupported content in a comment")
     if node["type"] == "text":
         if not isinstance(node.get("text"), str) or not node["text"]:
             raise CommentError("Unsupported content in a comment")
         for mark in node.get("marks") or []:
-            if not isinstance(mark, dict) or mark.get("type") not in MARKS:
+            if (
+                not isinstance(mark, dict)
+                or not _kind(mark, MARKS)
+                or not _is(mark.get("attrs"), dict)
+            ):
                 raise CommentError("Unsupported content in a comment")
     if node["type"] == "mention":
         attrs = node.get("attrs")
-        if not isinstance(attrs, dict) or _text(attrs.get("userId")) is None:
+        if not isinstance(attrs, dict) or not _id(attrs.get("userId")):
             raise CommentError("A mention must name an account")
 
 
@@ -243,14 +281,19 @@ def _check_nodes(body: object) -> dict[str, Any]:
     if not isinstance(blocks, list) or not blocks:
         raise CommentError("A comment cannot be empty")
     for block in blocks:
-        if not isinstance(block, dict) or block.get("type") not in BLOCK_NODES:
+        if not isinstance(block, dict) or not _kind(block, BLOCK_NODES):
             raise CommentError("Unsupported content in a comment")
-        content = block.get("content") or []
-        if not isinstance(content, list):
+        if not _is(block.get("content"), list):
             raise CommentError("Unsupported content in a comment")
-        for node in content:
+        for node in block.get("content") or []:
             _check_inline(node)
-    if len(json.dumps(body)) > MAX_BODY_CHARS:
+    try:
+        written = json.dumps(body)
+        # Half a surrogate pair cannot be stored.
+        json.dumps(body, ensure_ascii=False).encode("utf-8")
+    except (TypeError, ValueError, RecursionError) as exc:
+        raise CommentError("Unsupported content in a comment") from exc
+    if len(written) > MAX_BODY_CHARS:
         raise CommentError("This comment is too long", max=MAX_BODY_CHARS)
     return body
 
@@ -271,14 +314,19 @@ def _same(before: Mapping[str, Any], after: Mapping[str, Any], *keys: str) -> bo
 
 
 def _id(value: object) -> bool:
-    return isinstance(value, str) and 0 < len(value) <= MAX_ID_CHARS
+    return (
+        isinstance(value, str)
+        and 0 < len(value) <= MAX_ID_CHARS
+        and "\x00" not in value
+        and value.isprintable()
+    )
 
 
 def _instant(value: object, *, optional: bool = False) -> bool:
     if value is None:
         return optional
     number = _number(value)
-    return number is not None and abs(number) <= MAX_TIME_MS
+    return number is not None and 0 <= number <= MAX_TIME_MS
 
 
 def _valid_comment(value: object) -> bool:
@@ -390,8 +438,44 @@ def _changes(before: Mapping[str, Any], after: Mapping[str, Any]) -> Iterator[tu
 def refusal(doc: Doc[Any], update: bytes, actor: str, may_manage: bool) -> str | None:
     """Why a device's update of a comments document is refused (ADR 0031), None if it is
     accepted. `doc` is left untouched: the update is applied to a copy."""
+    return review(doc, update, actor, may_manage)[0]
+
+
+def review(doc: Doc[Any], update: bytes, actor: str, may_manage: bool) -> tuple[str | None, bytes]:
+    """`review_stored` of a document at hand."""
+    return review_stored(doc.get_update(), update, actor, may_manage)
+
+
+def review_stored(
+    stored: bytes, update: bytes, actor: str, may_manage: bool
+) -> tuple[str | None, bytes]:
+    """`refusal`, and the update to apply when it is accepted: what the check has seen, and
+    nothing else. A part that waits for changes not received yet is left out, since it would
+    take effect later without a check; the device sends it again when it reconnects."""
+    copy: Doc[Any] = Doc()
+    copy.apply_update(stored)
+    before = copy.get_state()
+    reason = _refusal(copy, update, actor, may_manage)
+    if reason is None and _outgrown(copy, len(stored)):
+        reason = "too many comments"
+    return reason, b"" if reason is not None else copy.get_update(before)
+
+
+def _outgrown(doc: Doc[Any], size_before: int) -> bool:
+    """Whether the comments take more than a page may hold, and more than they did: what
+    makes room is always accepted."""
+    size = len(doc.get_update())
+    return size > MAX_DOCUMENT_BYTES and size > size_before
+
+
+def whole(doc: Doc[Any]) -> Doc[Any]:
+    """A copy of a document without the changes that wait for others."""
     copy: Doc[Any] = Doc()
     copy.apply_update(doc.get_update())
+    return copy
+
+
+def _refusal(copy: Doc[Any], update: bytes, actor: str, may_manage: bool) -> str | None:
     threads_before, comments_before = _entries(copy, THREADS), _entries(copy, COMMENTS)
     try:
         copy.apply_update(update)
@@ -425,11 +509,15 @@ def _now() -> float:
     return float(int(time.time() * 1000))
 
 
-def _write(doc: Doc[Any], change: Any) -> bytes:
-    """Applies `change` to `doc` and returns the update it made."""
+def _write(doc: Doc[Any], change: Any, *, adds: bool = False) -> bytes:
+    """Applies `change` to `doc` and returns the update it made. `adds`: the change may be
+    refused for want of room (`CommentError`)."""
     before = doc.get_state()
+    size = len(doc.get_update()) if adds else 0
     with doc.transaction():
         change()
+    if adds and (len(_entries(doc, COMMENTS)) > MAX_COMMENTS or _outgrown(doc, size)):
+        raise CommentError("This page has too many comments", max=MAX_COMMENTS)
     return doc.get_update(before)
 
 
@@ -461,7 +549,7 @@ def add_comment(
             "body": body,
         }
 
-    return thread, _write(doc, change)
+    return thread, _write(doc, change, adds=True)
 
 
 def edit_comment(doc: Doc[Any], comment: Comment, body: dict[str, Any]) -> bytes:
@@ -474,7 +562,7 @@ def edit_comment(doc: Doc[Any], comment: Comment, body: dict[str, Any]) -> bytes
             "body": body,
         }
 
-    return _write(doc, change)
+    return _write(doc, change, adds=True)
 
 
 def remove_comment(doc: Doc[Any], comment: Comment) -> bytes:

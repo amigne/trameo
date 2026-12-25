@@ -111,15 +111,15 @@ function visibleRows(
   personal: boolean,
 ): VisibleRow[] {
   const rows: VisibleRow[] = [];
-  const visit = (page: PageRecord, depth: number) => {
+  const todo = tree.children(null).map((page) => ({ page, depth: 0 }));
+  todo.reverse();
+  for (let next = todo.pop(); next !== undefined; next = todo.pop()) {
+    const { page, depth } = next;
     const children = shownChildren(tree, page, personal);
-    const hasChildren = children.length > 0;
-    rows.push({ page, depth, hasChildren });
-    if (hasChildren && expanded.has(page.id)) {
-      for (const child of children) visit(child, depth + 1);
-    }
-  };
-  for (const page of tree.children(null)) visit(page, 0);
+    rows.push({ page, depth, hasChildren: children.length > 0 });
+    if (!expanded.has(page.id)) continue;
+    for (const child of [...children].reverse()) todo.push({ page: child, depth: depth + 1 });
+  }
   return rows;
 }
 

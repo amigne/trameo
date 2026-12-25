@@ -276,13 +276,14 @@ export function collectionPages(
 ): PageRecord[] {
   const rules = collection.rules.filter((r) => isActiveRule(r, properties, tags));
   const all: PageRecord[] = [];
-  const walk = (parent: string | null) => {
-    for (const record of tree.children(parent)) {
-      all.push(record);
-      walk(record.id);
-    }
-  };
-  walk(null);
+  // Without recursion: a tree may be deeper than the call stack.
+  const todo = [...tree.children(null)].reverse();
+  for (let record = todo.pop(); record !== undefined; record = todo.pop()) {
+    all.push(record);
+    // One by one: a page may have more subpages than a call takes arguments.
+    const children = [...tree.children(record.id)];
+    for (let i = children.length - 1; i >= 0; i--) todo.push(children[i] as PageRecord);
+  }
   const shown = all.filter((page) => {
     if (page.kind !== "page" || page.isTemplate || tree.isInTrash(page.id)) return false;
     if (collection.pages.has(page.id)) return true;

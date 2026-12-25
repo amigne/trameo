@@ -175,6 +175,9 @@ class AwarenessEntry:
     state: str
 
 
+_EXACT = 2**53
+
+
 def decode_awareness(payload: bytes) -> list[AwarenessEntry]:
     reader = Reader(payload)
     count = reader.var_uint()
@@ -186,6 +189,9 @@ def decode_awareness(payload: bytes) -> list[AwarenessEntry]:
     ]
     if reader.rest():
         raise ProtocolError("trailing awareness data")
+    # Past what a browser counts exactly, a client would not read the message at all.
+    if any(entry.client >= _EXACT or entry.clock >= _EXACT for entry in entries):
+        raise ProtocolError("awareness number too large")
     return entries
 
 

@@ -16,7 +16,7 @@ from trameo.automations.catalog import PAGE_CREATED, PROPERTY_CHANGED
 from trameo.core.actor import Acting
 from trameo.core.periodic import PeriodicTask
 from trameo.documents.properties import PROP_PREFIX, read_properties
-from trameo.documents.tree import PageNode, read_tree
+from trameo.documents.tree import ancestors_of, read_tree
 from trameo.sync.store import ChangedUpdate
 from trameo.workspaces.service import root_doc_id
 
@@ -28,15 +28,6 @@ logger = logging.getLogger(__name__)
 CURSOR = "page_triggers"
 POLL = 2.0
 ROOT_PREFIX = root_doc_id(UUID(int=0)).removesuffix(str(UUID(int=0)))
-
-
-def _ancestors(nodes: dict[UUID, PageNode], page_id: UUID) -> list[str]:
-    out: list[str] = []
-    current = nodes[page_id].parent_id if page_id in nodes else None
-    while current is not None and str(current) not in out:
-        out.append(str(current))
-        current = nodes[current].parent_id if current in nodes else None
-    return out
 
 
 def _shown(value: Any, options: dict[str, str]) -> Any:
@@ -126,7 +117,7 @@ class PageTriggers:
                     "title": node.title if node is not None else str(fields.get("title") or ""),
                     "parent_id": fields.get("parent"),
                     "kind": fields.get("kind"),
-                    "ancestors": _ancestors(nodes, page_id),
+                    "ancestors": [str(a) for a in ancestors_of(nodes, page_id)],
                 },
                 update.author_id,
                 source=source,
@@ -152,7 +143,7 @@ class PageTriggers:
                         "property": found.name if found is not None else "",
                         "before": _shown(before, options),
                         "after": _shown(after, options),
-                        "ancestors": _ancestors(nodes, page_id),
+                        "ancestors": [str(a) for a in ancestors_of(nodes, page_id)],
                     },
                     update.author_id,
                     source=source,

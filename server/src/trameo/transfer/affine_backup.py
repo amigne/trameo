@@ -34,6 +34,7 @@ from pycrdt import Array, Doc, Map, Text
 
 from trameo.core.i18n import tr
 from trameo.core.planned import PlannedCollection, PlannedRule, PlannedValue, date_value
+from trameo.core.update_shape import shape_of
 from trameo.transfer import affine
 from trameo.transfer.archive import ArchiveError
 from trameo.transfer.common import FileRegistry, natural_key
@@ -43,6 +44,9 @@ from trameo.transfer.model import Plan, PlannedItem
 SQLITE_MAGIC = b"SQLite format 3\x00"
 REQUIRED_TABLES = {"meta", "snapshots", "blobs"}
 MAX_DOCS = 50_000
+# Shared types inside each other, over the parts of a document that go deep.
+_DEEP_PART = 20
+_MAX_DEEP = 5_000
 # Deepest block nesting followed in a page; deeper blocks are dropped with a warning.
 MAX_DEPTH = 200
 
@@ -168,10 +172,23 @@ class Backup:
         try:
             self._db.execute("PRAGMA trusted_schema = OFF")
             self._db.execute("PRAGMA query_only = ON")
+            # What a value stored in the file cannot exceed.
+            self._size = max(path.stat().st_size, 4096)
+            self._db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, min(self._size, 2**31 - 1))
             tables = {
                 row[0]
-                for row in self._db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+                for row in self._db.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'table' "
+                    "AND sql LIKE 'CREATE TABLE%'"
+                )
             }
+            if any(
+                column[6]
+                for table in (*REQUIRED_TABLES, "updates")
+                for column in self._db.execute(f"PRAGMA table_xinfo({table})")
+            ):
+                # A computed column: AFFiNE has none, and its values are not in the file.
+                raise ArchiveError("Unreadable AFFiNE backup", code="affine_unreadable")
             if not tables >= REQUIRED_TABLES:
                 raise ArchiveError(
                     "This file is not an AFFiNE workspace backup "
@@ -210,11 +227,17 @@ class Backup:
             else []
         )
         parts = [r[0] for r in [*snapshot, *updates] if isinstance(r[0], bytes)]
-        if not parts:
+        if not parts or sum(map(len, parts)) > self._size:
             return None
         doc: Doc[Any] = Doc()
         try:
+            deep = 0
             for part in parts:
+                # Nested without end over many parts, it could not be read (nor freed).
+                depth = shape_of(part).depth
+                deep += depth if depth > _DEEP_PART else 0
+                if deep > _MAX_DEEP:
+                    return None
                 doc.apply_update(part)
         except Exception:
             return None

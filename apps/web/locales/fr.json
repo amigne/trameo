@@ -1218,6 +1218,7 @@
   "Not proven yet.": "Preuve pas encore faite.",
   "not run": "non exécuté",
   "Not sent: {{error}}": "Non envoyée : {{error}}",
+  "Not shown here: too many synced blocks are inside each other.": "Non affiché ici : trop de blocs synchronisés sont les uns dans les autres.",
   "Not signed": "Non signé",
   "Not started": "Non démarrée",
   "Not used in the last 30 days.": "Pas utilisée ces 30 derniers jours.",
