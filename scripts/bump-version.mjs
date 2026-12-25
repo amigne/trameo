@@ -131,7 +131,8 @@ export function check(root) {
     const found = findOnce(read(file), pattern, file)[1];
     if (found !== expected) problems.push(`${file}: ${found} instead of ${expected}`);
   }
-  // The list of releases and `.env.example` only know published versions.
+  // The list of releases, `.env.example` and the entries of the changelog (#824) only know
+  // published versions.
   const example = findOnce(read(".env.example"), ENV_VERSION, ".env.example")[1];
   if (version.includes("-")) {
     if (example.includes("-")) problems.push(`.env.example: ${example} is not a final version`);
@@ -139,6 +140,9 @@ export function check(root) {
     if (example !== version) problems.push(`.env.example: ${example} instead of ${version}`);
     if (!read("server/src/trameo/build_info.py").includes(`("${version}", `)) {
       problems.push(`server/src/trameo/build_info.py: ${version} is not in the list of releases`);
+    }
+    if (!read("CHANGELOG.md").includes(`\n## [${version}] - `)) {
+      problems.push(`CHANGELOG.md: no entry for ${version}`);
     }
   }
   return problems;
@@ -159,6 +163,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   } else {
     bump(root, version, day);
     const final = !version.includes("-");
-    console.log(`Version ${version} written${final ? "; add the notes in docs/releases/" : ""}.`);
+    console.log(
+      `Version ${version} written${final ? "; complete CHANGELOG.md and docs/releases/" : ""}.`,
+    );
   }
 }
