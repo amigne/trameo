@@ -385,7 +385,7 @@ trameo/
   docs/
     architecture.md
     adr/                  numbered architecture decisions
-    users/                user guide (English, French), published on the wiki
+    users/                user guide (English, French), published on the wiki by each release
   pnpm-workspace.yaml
   .github/workflows/      CI: lint, types, tests, import-linter, image builds
 ```

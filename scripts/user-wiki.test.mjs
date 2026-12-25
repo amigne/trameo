@@ -25,11 +25,11 @@ test("convertLinks: pages, anchors, images, repository files, code left alone", 
     "```",
   ].join("\n");
   assert.equal(
-    convertLinks(text, "en/organize/folders.md", names),
+    convertLinks(text, "en/organize/folders.md", names, "v1.2.3"),
     [
       "See [tags](EN-Tags#colors) and [pages](EN-Pages).",
       "![The tree](https://raw.githubusercontent.com/wiki/amigne/trameo/en/images/tree.png)",
-      "[README](https://github.com/amigne/trameo/blob/dev/README.md) · [web](https://example.com) · [here](#top)",
+      "[README](https://github.com/amigne/trameo/blob/v1.2.3/README.md) · [web](https://example.com) · [here](#top)",
       "`[not](a-link.md)`",
       "```",
       "[not](either.md)",
@@ -39,7 +39,10 @@ test("convertLinks: pages, anchors, images, repository files, code left alone", 
 });
 
 test("convertLinks: a link to a missing page fails", () => {
-  assert.throws(() => convertLinks("[x](missing.md)", "en/pages.md", new Map()), /no page/);
+  assert.throws(
+    () => convertLinks("[x](missing.md)", "en/pages.md", new Map(), "v1.2.3"),
+    /no page/,
+  );
 });
 
 test("buildWiki: pages with a language switch, images, home, sidebar, stale pages removed", () => {
@@ -64,10 +67,11 @@ test("buildWiki: pages with a language switch, images, home, sidebar, stale page
   }
   const out = mkdtempSync(join(tmpdir(), "wiki-"));
   writeFileSync(join(out, "Old-page.md"), "stale");
-  buildWiki(out, docs);
+  buildWiki(out, "v1.2.3", docs);
   const read = (name) => readFileSync(join(out, name), "utf8");
   assert.match(read("EN-Pages.md"), /^_\[Français\]\(FR-Pages\)_\n\n# Pages/);
   assert.equal(read("en/images/a.png"), "png");
+  assert.match(read("_Footer.md"), /tree\/v1\.2\.3\/docs\/users/);
   assert.match(read("Home.md"), /\(EN-Guide\)/);
   const sidebar = read("_Sidebar.md");
   assert.match(sidebar, /- \[Lesson 1 – start\]\(EN-Lesson-1-–-start\)/);
