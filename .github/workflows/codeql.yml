@@ -50,14 +50,24 @@ jobs:
   findings:
     name: No finding of medium severity or higher
     needs: analyze
+    # After a failed analysis too: a skipped check could pass for a success (#856).
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     permissions:
       security-events: read
     steps:
+      - name: Every analysis succeeded
+        env:
+          RESULT: ${{ needs.analyze.result }}
+        run: |
+          echo "Analyses: $RESULT"
+          test "$RESULT" = success
       - name: Open alerts of this branch
         env:
           GH_TOKEN: ${{ github.token }}
           REF: ${{ github.ref }}
+        # With `pipefail`: a request to GitHub that fails is not a count of zero (#856).
+        shell: bash
         run: |
           # Alerts without a security severity are about quality: errors and warnings count.
           count=$(gh api --paginate --method GET "repos/$GITHUB_REPOSITORY/code-scanning/alerts" \
