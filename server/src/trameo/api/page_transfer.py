@@ -21,6 +21,7 @@ documents, then the root document (the tree), so that no link is ever left dangl
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
@@ -59,6 +60,7 @@ from trameo.transfer.workspace_archive import (
     mentioned_ids,
     remap,
     remap_in_place,
+    remapped_update,
     set_encoded,
 )
 from trameo.workspaces.service import root_doc_id
@@ -671,13 +673,7 @@ async def _clear(
     ]
     staying += [s for s in await _own_synced(services, source_ws, source_root) if s not in carried]
     for doc_id in sorted(await services.store.mentioning(staying, list(item_ids))):
-        doc = await _copy_of(services, doc_id)
-        before = doc.get_state()
-        present = set(doc.keys())
-        with doc.transaction(origin="transfer"):
-            changed = False
-            for name, kind in ROOT_TYPES.items():
-                if name in present:
-                    changed = remap_in_place(doc.get(name, type=kind), item_ids) or changed
-        if changed:
-            await _apply(services, doc_id, doc.get_update(before), user)
+        stored = (await services.load_doc(doc_id)).get_update()
+        update = await asyncio.to_thread(remapped_update, stored, item_ids)
+        if update is not None:
+            await _apply(services, doc_id, update, user)

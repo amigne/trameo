@@ -36,7 +36,7 @@ from trameo.comments import (
     CommentProjector,
     CommentService,
     parse_comments_doc_id,
-    review,
+    review_stored,
     whole,
 )
 from trameo.core.actor import Acting
@@ -231,10 +231,13 @@ class DocumentAuthorizer:
         if not workspace_id:
             return None
         role = await self.role(principal, workspace_id)
-        # Away from the loop: the check reads all the comments of the page. The room stays
-        # locked meanwhile, so the document does not change under it.
+        # Away from the loop: the check reads all the comments of the page. It is given their
+        # bytes, not the document, which others read meanwhile. The room stays locked, so
+        # nothing is added to it before the answer.
         actor, may_manage = str(principal.user.id), allows(role, "manage")
-        reason, checked = await asyncio.to_thread(review, doc, update, actor, may_manage)
+        reason, checked = await asyncio.to_thread(
+            review_stored, doc.get_update(), update, actor, may_manage
+        )
         if reason is not None:
             logger.warning("comments of page %s: update refused (%s)", page_id, reason)
             return None

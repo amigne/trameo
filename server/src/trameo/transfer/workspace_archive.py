@@ -81,6 +81,8 @@ def _diff(text: Text | XmlText) -> list[list[Any]]:
 # Trameo's own documents hold no array. Reading one item walks through those before it: a
 # longer array is read at once, the shared types it may hold as plain values.
 _LONG_ARRAY: Final = 2000
+# Runs of a text past which it is written again rather than changed run by run.
+_MANY_RUNS: Final = 200
 
 
 def _encode(value: Any) -> dict[str, Any]:
@@ -360,7 +362,17 @@ def _remap_children(value: XmlElement | XmlFragment, ids: Mapping[str, str]) -> 
 def _remap_text(value: Text | XmlText, ids: Mapping[str, str]) -> bool:
     changed = False
     offset = 0
-    for chunk, attrs in list(value.diff()):
+    runs = list(value.diff())
+    if len(runs) > _MANY_RUNS and not any(isinstance(chunk, _SHARED) for chunk, _ in runs):
+        new_runs = [[chunk, remap(attrs, ids) if attrs else attrs] for chunk, attrs in runs]
+        if all(new[1] == old[1] for new, old in zip(new_runs, runs, strict=True)):
+            return False
+        # Written again whole: changing a run goes past all those before it.
+        end = sum(_text_length(chunk) for chunk, _ in runs)
+        del value[0:end]
+        _insert_runs(value, new_runs)
+        return True
+    for chunk, attrs in runs:
         length = _text_length(chunk)
         if isinstance(chunk, XmlElement):
             changed = remap_in_place(chunk, ids) or changed
@@ -373,6 +385,21 @@ def _remap_text(value: Text | XmlText, ids: Mapping[str, str]) -> bool:
                 changed = True
         offset += length
     return changed
+
+
+def remapped_update(stored: bytes, ids: Mapping[str, str]) -> bytes | None:
+    """What `remap_in_place` changes in all of a document, given and returned as updates, so
+    that it can run in a thread; None when nothing does."""
+    doc: Doc[Any] = Doc()
+    doc.apply_update(stored)
+    before = doc.get_state()
+    present = set(doc.keys())
+    changed = False
+    with doc.transaction():
+        for name, kind in ROOT_TYPES.items():
+            if name in present:
+                changed = remap_in_place(doc.get(name, type=kind), ids) or changed
+    return doc.get_update(before) if changed else None
 
 
 def mentioned_ids(value: Any) -> set[UUID]:

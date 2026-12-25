@@ -7,16 +7,27 @@ import time
 import zipfile
 from collections.abc import AsyncIterator
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
-from pycrdt import Map
+from pycrdt import Doc, Map
 
 from trameo.ai.providers.base import ProviderError, read_body, read_lines
+from trameo.api import page_merge
+from trameo.api.page_merge import MergeError, merged_update
 from trameo.core.network import ACCEPT_ENCODING, AddressPolicy, body_pieces, client_for
 from trameo.transfer import archive as archive_module
 from trameo.transfer.archive import Archive, ArchiveError
-from trameo.transfer.workspace_archive import MAX_ARRAY, decode_doc
+from trameo.transfer.workspace_archive import (
+    MAX_ARRAY,
+    decode_doc,
+    encode_doc,
+    remapped_update,
+)
+
+MERGED = "11111111-1111-4111-8111-111111111111"
+KEPT = "22222222-2222-4222-8222-222222222222"
 
 
 def _tar(files: dict[str, bytes]) -> bytes:
@@ -164,3 +175,36 @@ async def test_a_reply_compressed_otherwise_is_not_read(encoding: str) -> None:
         with pytest.raises(httpx.DecodingError):
             async for _ in body_pieces(response):
                 pass
+
+
+def _linked(links: int, page: str) -> Doc[Any]:
+    runs = [["é" if i % 2 else "b", {"link": {"href": f"/p/{page}?{i}"}}] for i in range(links)]
+    paragraph = {"element": "paragraph", "attrs": {}, "children": [{"xmltext": runs}]}
+    return decode_doc({"content": {"xml": [paragraph]}})
+
+
+@pytest.mark.parametrize("links", [3, 8000])
+def test_links_to_a_merged_page_are_rewritten_in_a_time_in_line_with_their_number(
+    links: int,
+) -> None:
+    doc = _linked(links, MERGED)
+    start = time.perf_counter()
+    update = remapped_update(doc.get_update(), {MERGED: KEPT})
+    assert time.perf_counter() - start < 3
+    assert update is not None
+    doc.apply_update(update)
+    assert encode_doc(doc) == encode_doc(_linked(links, KEPT))
+    assert remapped_update(doc.get_update(), {MERGED: KEPT}) is None
+
+
+def test_a_merge_too_long_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    page = _linked(3, MERGED).get_update()
+    target = Doc[Any]()
+    target.apply_update(page)
+    target.apply_update(merged_update(page, page, {MERGED: KEPT}))
+    assert (
+        encode_doc(target)["content"]["xml"] == 2 * (encode_doc(_linked(3, KEPT))["content"]["xml"])
+    )
+    monkeypatch.setattr(page_merge, "MAX_MERGED_BLOCKS", 0)
+    with pytest.raises(MergeError):
+        merged_update(page, page, {})

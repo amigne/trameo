@@ -442,10 +442,16 @@ def refusal(doc: Doc[Any], update: bytes, actor: str, may_manage: bool) -> str |
 
 
 def review(doc: Doc[Any], update: bytes, actor: str, may_manage: bool) -> tuple[str | None, bytes]:
+    """`review_stored` of a document at hand."""
+    return review_stored(doc.get_update(), update, actor, may_manage)
+
+
+def review_stored(
+    stored: bytes, update: bytes, actor: str, may_manage: bool
+) -> tuple[str | None, bytes]:
     """`refusal`, and the update to apply when it is accepted: what the check has seen, and
     nothing else. A part that waits for changes not received yet is left out, since it would
     take effect later without a check; the device sends it again when it reconnects."""
-    stored = doc.get_update()
     copy: Doc[Any] = Doc()
     copy.apply_update(stored)
     before = copy.get_state()

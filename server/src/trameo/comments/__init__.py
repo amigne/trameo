@@ -20,6 +20,7 @@ from trameo.comments.document import (
     remove_comment,
     resolve_thread,
     review,
+    review_stored,
     whole,
 )
 from trameo.comments.service import (
@@ -49,5 +50,6 @@ __all__ = [
     "remove_comment",
     "resolve_thread",
     "review",
+    "review_stored",
     "whole",
 ]
