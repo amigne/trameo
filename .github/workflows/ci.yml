@@ -117,6 +117,8 @@ jobs:
         run: pnpm test
       - name: Reports of the nightly dependency audit (#512)
         run: node --test scripts/security-audit/findings.test.mjs
+      - name: Every file carries the version of VERSION (#821)
+        run: node scripts/bump-version.mjs --check
       - name: Version bump script (#572)
         run: node --test scripts/bump-version.test.mjs
       - name: Build
