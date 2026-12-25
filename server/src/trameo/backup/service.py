@@ -20,6 +20,7 @@ from trameo.backup.run import (
     remove_backup,
     remove_clear_leftovers,
     restore_backup,
+    seal_interrupted,
     verify_backup,
 )
 from trameo.core.config import get_settings
@@ -113,10 +114,14 @@ class BackupService:
             try:
                 await asyncio.to_thread(remove_clear_leftovers, self.settings.backup, alone=True)
                 for interrupted in await asyncio.to_thread(never_sealed, self.settings.backup):
-                    await verify_backup(self.settings.backup, interrupted)
+                    try:
+                        await asyncio.to_thread(seal_interrupted, self.settings.backup, interrupted)
+                    except Exception:
+                        logger.exception("sealing of backup %s", interrupted)
                 name = await create_backup(self.settings.backup, kind)
                 self.layout.relabel(name)
-                await verify_backup(self.settings.backup, name)
+                # Its dump is in clear until it is proved.
+                await verify_backup(self.settings.backup, name, allow_clear=True)
             except Exception:
                 logger.exception("backup")
             self.prune()
@@ -126,15 +131,15 @@ class BackupService:
         info = self.layout.info(name) if name else self.backups()[0]
         return info
 
-    async def verify(self, name: str) -> BackupInfo:
+    async def verify(self, name: str, *, allow_clear: bool = False) -> BackupInfo:
         await asyncio.to_thread(remove_clear_leftovers, self.settings.backup)
-        await verify_backup(self.settings.backup, name)
+        await verify_backup(self.settings.backup, name, allow_clear=allow_clear)
         await self.check()
         return self.layout.info(name)
 
-    async def restore(self, name: str) -> dict[str, int]:
+    async def restore(self, name: str, *, allow_clear: bool = False) -> dict[str, int]:
         await asyncio.to_thread(remove_clear_leftovers, self.settings.backup)
-        return await restore_backup(self.settings.backup, name)
+        return await restore_backup(self.settings.backup, name, allow_clear=allow_clear)
 
     def prune(self) -> list[str]:
         """Keeps the last `keep` proven backups; removes failures older than the latest

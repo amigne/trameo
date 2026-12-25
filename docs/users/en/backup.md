@@ -150,7 +150,14 @@ What changes:
 - while it is made and proven, the database is written in clear in the folder of the backup; it is encrypted (`db.dump.age`), then the clear copy is removed, as soon as the proof ends. Attached files are encrypted as they are copied;
 - the proof of a new backup always restores the database into a throwaway database, with or without the identity. The "sealing" check says the database was encrypted;
 - `trameo backup verify` on an older backup decrypts and restores it with the identity. Without it, it checks the digest of the encrypted file and the presence of the attached files, but does not restore: give the identity for a full proof;
-- backups made before the recipients stay in clear until they are removed. Changing the recipients: new backups copy the attached files again for the new recipients; older ones need their own identity to be read back.
+- backups made before the recipients stay in clear until they are removed. `verify` and `restore` refuse them: check that the backup is yours, then add `--allow-clear`. Changing the recipients: new backups copy the attached files again for the new recipients; older ones need their own identity to be read back.
+
+### Who can write the backups
+
+Encryption hides the content of a backup; it does not prove who made it. Someone who can write where the backups are kept can replace one, and a restore or a proof runs what it contains:
+
+- let only the server write in the `backups` volume and in its copy; prefer a destination that refuses to change or delete what is already there;
+- restore only a copy that nobody else could change.
 
 ### Opening a backup without Trameo
 
@@ -208,6 +215,8 @@ A restore _replaces the whole database_ of the instance with the backup's, and c
    ```bash
    docker compose up -d
    ```
+
+When the instance encrypts its backups, a backup in clear is refused unless you add `--allow-clear`.
 
 Before restoring, the command checks the digest of the dump and the presence of every expected attached file. If one is missing, it stops without touching anything.
 

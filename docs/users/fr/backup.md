@@ -150,7 +150,14 @@ Ce qui change :
 - pendant qu'elle est faite et prouvée, la base est écrite en clair dans le dossier de la sauvegarde ; elle est chiffrée (`db.dump.age`), puis la copie en clair est supprimée, dès la fin de la preuve. Les fichiers joints sont chiffrés au moment de leur copie ;
 - la preuve d'une nouvelle sauvegarde restaure toujours la base dans une base jetable, avec ou sans l'identité. Le contrôle « sealing » indique que la base a été chiffrée ;
 - `trameo backup verify` sur une sauvegarde plus ancienne la déchiffre et la restaure avec l'identité. Sans elle, il contrôle l'empreinte du fichier chiffré et la présence des fichiers joints, mais ne restaure pas : donnez l'identité pour une preuve complète ;
-- les sauvegardes faites avant les destinataires restent en clair jusqu'à leur suppression. Changer de destinataires : les nouvelles sauvegardes copient à nouveau les fichiers joints pour les nouveaux destinataires ; les plus anciennes demandent leur propre identité pour être relues.
+- les sauvegardes faites avant les destinataires restent en clair jusqu'à leur suppression. `verify` et `restore` les refusent : vérifiez que la sauvegarde est bien la vôtre, puis ajoutez `--allow-clear`. Changer de destinataires : les nouvelles sauvegardes copient à nouveau les fichiers joints pour les nouveaux destinataires ; les plus anciennes demandent leur propre identité pour être relues.
+
+### Qui peut écrire les sauvegardes
+
+Le chiffrement cache le contenu d'une sauvegarde ; il ne prouve pas qui l'a faite. Une personne qui peut écrire là où sont gardées les sauvegardes peut en remplacer une, et une restauration ou une preuve exécute ce qu'elle contient :
+
+- ne laissez que le serveur écrire dans le volume `backups` et dans sa copie ; préférez une destination qui refuse de modifier ou de supprimer ce qui s'y trouve déjà ;
+- ne restaurez qu'une copie que personne d'autre n'a pu modifier.
 
 ### Ouvrir une sauvegarde sans Trameo
 
@@ -208,6 +215,8 @@ La restauration _remplace toute la base_ de l'instance par celle de la sauvegard
    ```bash
    docker compose up -d
    ```
+
+Quand l'instance chiffre ses sauvegardes, une sauvegarde en clair est refusée, sauf avec `--allow-clear`.
 
 Avant de restaurer, la commande vérifie l'empreinte du dump et la présence de tous les fichiers joints attendus. Si l'un manque, elle s'arrête sans rien toucher.
 

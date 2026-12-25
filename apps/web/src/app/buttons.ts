@@ -68,6 +68,7 @@ function createButtonHost(
           canClick: data.can_click,
           reason: data.reason ?? null,
           canSeeLog: data.can_see_log,
+          confirm: data.confirm,
         };
         states.set(blockId, state);
         definitions.set(blockId, data.definition ?? null);
@@ -174,7 +175,11 @@ function createButtonHost(
     state(blockId) {
       if (!states.has(blockId)) {
         const known = remembered(pageId, blockId);
-        states.set(blockId, known?.state ?? null);
+        // Remembered by an earlier version: whether it is a copy is not known.
+        states.set(
+          blockId,
+          known ? { ...known.state, confirm: known.state.confirm ?? true } : null,
+        );
         definitions.set(blockId, known?.definition ?? null);
         void load(blockId);
       }
@@ -197,11 +202,11 @@ function createButtonHost(
         return false;
       }
     },
-    async click(blockId) {
+    async click(blockId, confirmed) {
       if (!navigator.onLine) return clickOffline(blockId);
       try {
         const { data, error } = await api.POST("/api/v1/pages/{page_id}/buttons/{block_id}/run", {
-          params: { path: { page_id: pageId, block_id: blockId } },
+          params: { path: { page_id: pageId, block_id: blockId }, query: { confirmed } },
         });
         if (error || !data) {
           void load(blockId);

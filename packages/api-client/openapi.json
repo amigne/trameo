@@ -8086,7 +8086,7 @@
           "automations"
         ],
         "summary": "Run Button",
-        "description": "A click: the automation runs with the rights of the person who clicks, with the\npage as its trigger data.",
+        "description": "A click: the automation runs with the rights of the person who clicks, with the\npage as its trigger data. `confirmed`: they were asked first (`confirm`).",
         "operationId": "runButton",
         "parameters": [
           {
@@ -8106,6 +8106,16 @@
             "schema": {
               "type": "string",
               "title": "Block Id"
+            }
+          },
+          {
+            "name": "confirmed",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Confirmed"
             }
           }
         ],
@@ -8139,7 +8149,7 @@
           "automations"
         ],
         "summary": "Send Device Run",
-        "description": "A click made without a network (#246): the run as the device made it, recorded in\nthe log, and continued here when the device stopped at a step that needs the server.\nThe person must still be allowed to click.",
+        "description": "A click made without a network (#246): the run as the device made it, recorded in\nthe log, and continued here when the device stopped at a step that needs the server.\nThe person must still be allowed to click; the device asked them first when needed.",
         "operationId": "sendButtonDeviceRun",
         "parameters": [
           {
@@ -9595,6 +9605,10 @@
             ],
             "title": "Reason"
           },
+          "confirm": {
+            "type": "boolean",
+            "title": "Confirm"
+          },
           "can_see_log": {
             "type": "boolean",
             "title": "Can See Log"
@@ -9618,6 +9632,7 @@
           "offline",
           "can_click",
           "reason",
+          "confirm",
           "can_see_log"
         ],
         "title": "ButtonOut"

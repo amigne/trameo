@@ -1,4 +1,7 @@
 {
+  "Cancel": "Cancel",
+  "Run": "Run",
+  "This button comes from another page. Run the automation “{{name}}”?": "This button comes from another page. Run the automation “{{name}}”?",
   "“{{label}}” is no longer part of this workspace.": "“{{label}}” is no longer part of this workspace.",
   "“{{label}}” is not linked to any Trameo member.": "“{{label}}” is not linked to any Trameo member.",
   "{{count}} lines_one": "{{count}} lines",

@@ -695,35 +695,44 @@ class AutomationService:
 
     # Buttons
 
-    async def link_button(self, automation_id: UUID, block_id: str, by: UUID) -> None:
-        """Records who chose the automation a button runs (checked by the caller)."""
+    async def link_button(
+        self, automation_id: UUID, block_id: str, by: UUID, page_id: UUID
+    ) -> None:
+        """Records who chose the automation a button runs, and where (checked by the
+        caller)."""
         async with self._engine.begin() as conn:
             await conn.execute(
                 insert(AutomationButton)
-                .values(automation_id=automation_id, block_id=block_id, linked_by=by)
+                .values(
+                    automation_id=automation_id, block_id=block_id, linked_by=by, page_id=page_id
+                )
                 .on_conflict_do_update(
-                    index_elements=["automation_id", "block_id"], set_={"linked_by": by}
+                    index_elements=["automation_id", "block_id"],
+                    set_={"linked_by": by, "page_id": page_id},
                 )
             )
 
-    async def button_linked(self, automation: AutomationInfo, block_id: str) -> bool:
+    async def button_link(
+        self, automation: AutomationInfo, block_id: str
+    ) -> tuple[bool, UUID | None]:
         """Whether a button may run the automation: chosen by its author, or by someone who
-        manages all the automations, and who still does."""
+        manages all the automations, and who still does. Then the page it was chosen in."""
         async with self._engine.connect() as conn:
             found = (
                 await conn.execute(
-                    select(AutomationButton.linked_by).where(
+                    select(AutomationButton.linked_by, AutomationButton.page_id).where(
                         AutomationButton.automation_id == automation.id,
                         AutomationButton.block_id == block_id,
                     )
                 )
             ).first()
         if found is None:
-            return False
+            return False, None
         if found.linked_by is None:
-            return True
+            return True, found.page_id
         scope = await self.scope(found.linked_by, automation.workspace_id)
-        return scope == "all" or (scope == "own" and found.linked_by == automation.author_id)
+        linked = scope == "all" or (scope == "own" and found.linked_by == automation.author_id)
+        return linked, found.page_id
 
     async def buttons_listed(self) -> bool:
         async with self._engine.connect() as conn:
@@ -732,8 +741,8 @@ class AutomationService:
             )
         return found is not None
 
-    async def list_buttons(self, buttons: Collection[tuple[UUID, str]]) -> None:
-        """Records the buttons placed before 0.4.3, once."""
+    async def list_buttons(self, buttons: Mapping[tuple[UUID, str], UUID | None]) -> None:
+        """Records the buttons placed before 0.4.3, once, with their page."""
         async with self._engine.begin() as conn:
             first = await conn.execute(
                 insert(AutomationCursor)
@@ -742,10 +751,10 @@ class AutomationService:
             )
             if not first.rowcount:
                 return
-            for automation_id, block_id in buttons:
+            for (automation_id, block_id), page_id in buttons.items():
                 await conn.execute(
                     insert(AutomationButton)
-                    .values(automation_id=automation_id, block_id=block_id)
+                    .values(automation_id=automation_id, block_id=block_id, page_id=page_id)
                     .on_conflict_do_nothing()
                 )
 

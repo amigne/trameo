@@ -144,7 +144,7 @@ L'exécution agit avec les droits de la personne qui clique, et la page est sa d
 
 Un bouton est désactivé, avec la raison au survol, quand vous ne pouvez pas l'utiliser, quand son automatisation est en pause, suspendue ou supprimée, quand son automatisation est une planification, une date ou un webhook entrant, quand son automatisation doit être choisie de nouveau, ou, sans réseau, quand cet appareil ne l'a jamais affiché en ligne.
 
-Une automatisation doit être choisie de nouveau dans les réglages de son bouton quand la personne qui l'a choisie ne la gère plus. Les boutons placés avant la version 0.4.3 fonctionnent jusqu'à la modification de leur automatisation : choisissez-la alors de nouveau, avec **Choisir de nouveau cette automatisation**. La copie d'un bouton, par exemple dans une page créée depuis un modèle, fonctionne comme l'original.
+Une automatisation doit être choisie de nouveau dans les réglages de son bouton quand la personne qui l'a choisie ne la gère plus. Les boutons placés avant la version 0.4.3 fonctionnent jusqu'à la modification de leur automatisation : choisissez-la alors de nouveau, avec **Choisir de nouveau cette automatisation**. La copie d'un bouton dans une autre page, par exemple une page créée depuis un modèle, demande confirmation avant l'exécution et affiche le nom de l'automatisation. Avec **Choisir de nouveau cette automatisation** dans ses réglages, la copie ne demande plus.
 
 Dans un export Markdown, un bouton devient son libellé.
 
