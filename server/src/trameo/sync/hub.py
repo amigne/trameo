@@ -141,6 +141,10 @@ class Room:
     pairs: Pairs | None = None
 
 
+async def _pause(seconds: float) -> None:
+    await asyncio.sleep(seconds)
+
+
 def _known_part(state: bytes, update: bytes) -> bytes | None:
     """What an update changes in a document at once, None when all of it waits for changes
     the document does not have. Given and returned as updates, to run in a thread."""
@@ -381,7 +385,7 @@ class SyncHub:
             self._incomplete.discard(peer)
             if not self._incomplete_bucket(peer).take():
                 # Nothing is lost: what the connection sends next is read later.
-                await asyncio.sleep(1 / INCOMPLETE_PER_SECOND)
+                await _pause(1 / INCOMPLETE_PER_SECOND)
 
     def _incomplete_bucket(self, peer: Peer) -> TokenBucket:
         """Shared by the connections of an account: a new one does not start afresh."""

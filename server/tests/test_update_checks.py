@@ -212,13 +212,13 @@ async def test_an_update_that_only_waits_is_not_stored(monkeypatch: pytest.Monke
 
     slept: list[float] = []
 
-    async def sleep(seconds: float) -> None:
+    async def pause(seconds: float) -> None:
         slept.append(seconds)
 
     monkeypatch.setattr(hub, "_store", SimpleNamespace(append=append))
     monkeypatch.setattr(hub, "_authorize", allow)
     monkeypatch.setattr(sync_hub, "INCOMPLETE_BURST", 2)
-    monkeypatch.setattr(sync_hub.asyncio, "sleep", sleep)
+    monkeypatch.setattr(sync_hub, "_pause", pause)
     # A text after one the document does not have.
     waiting = _uint(1) + _uint(1) + _uint(9) + _uint(1) + _item(9, 1, 0) + _uint(0)
     for _ in range(3):
