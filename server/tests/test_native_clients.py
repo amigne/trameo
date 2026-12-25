@@ -214,3 +214,62 @@ async def test_the_command_line_reset_revokes_the_tokens(
     services = client._transport.app.state.services  # type: ignore[attr-defined]
     assert await services.identity.reset_password(alice.email, "remis par la machine")
     assert not await _works(client, device)
+
+
+@pytest.mark.parametrize("path", ["/api/v1/auth/login", "/api/v1/auth/device"])
+@pytest.mark.parametrize("change", ["password", "disabled"])
+async def test_a_sign_in_ends_with_the_password_it_used(
+    client: httpx.AsyncClient,
+    admin: Account,
+    alice: Account,
+    monkeypatch: pytest.MonkeyPatch,
+    path: str,
+    change: str,
+) -> None:
+    """Changed, or the account disabled, right after the password was checked: nothing is
+    opened, not even for later."""
+    identity = client._transport.app.state.services.identity  # type: ignore[attr-defined]
+    authenticate = identity.authenticate
+
+    async def then_changed(email: str, password: str) -> object:
+        checked = await authenticate(email, password)
+        assert checked is not None
+        if change == "password":
+            assert await identity.reset_password(email, "remis par la machine")
+        else:
+            assert await identity.set_disabled(checked.user.id, True)
+        return checked
+
+    monkeypatch.setattr(identity, "authenticate", then_changed)
+    body = {"email": alice.email, "password": PASSWORD, "device": "PC"}
+    if path.endswith("login"):
+        del body["device"]
+    refused = await client.post(path, json=body)
+    assert refused.status_code == 401, refused.text
+    assert refused.json()["code"] == "bad_credentials"
+    assert "set-cookie" not in refused.headers
+    account = await identity.find_by_email(alice.email)
+    assert await identity.sessions(account.id) == []
+
+
+async def test_a_new_digest_does_not_bring_an_old_password_back(
+    client: httpx.AsyncClient, alice: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from trameo.identity import service
+
+    identity = client._transport.app.state.services.identity  # type: ignore[attr-defined]
+    hashed = service.hash_password
+
+    async def meanwhile(password: str) -> str:
+        monkeypatch.setattr(service, "hash_password", hashed)
+        assert await identity.reset_password(alice.email, "remis par la machine")
+        return await hashed(password)
+
+    monkeypatch.setattr(service, "needs_rehash", lambda digest: True)
+    monkeypatch.setattr(service, "hash_password", meanwhile)
+    checked = await identity.authenticate(alice.email, PASSWORD)
+    monkeypatch.setattr(service, "needs_rehash", lambda digest: False)
+    with pytest.raises(service.WrongPassword):
+        await identity.open_session(checked.user.id, None, password_hash=checked.password_hash)
+    assert await identity.authenticate(alice.email, PASSWORD) is None
+    assert await identity.authenticate(alice.email, "remis par la machine") is not None

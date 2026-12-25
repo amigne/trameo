@@ -36,6 +36,7 @@ from trameo.identity import (
     NumberFormat,
     Preferences,
     SessionUser,
+    SignIn,
     TemporaryPasswordExpired,
     UserInfo,
     WeakPassword,
@@ -245,7 +246,13 @@ def _too_many() -> ApiError:
     )
 
 
-async def checked_account(body: LoginIn, request: Request, services: Services) -> UserInfo:
+def _bad_credentials() -> ApiError:
+    return ApiError(
+        status.HTTP_401_UNAUTHORIZED, "bad_credentials", "Incorrect address or password"
+    )
+
+
+async def checked_account(body: LoginIn, request: Request, services: Services) -> SignIn:
     """The account behind an address and a password, within the sign-in limits."""
     ip = f"ip:{client_ip(request)}"
     account = f"email:{body.email.strip().lower()}"
@@ -267,9 +274,9 @@ async def checked_account(body: LoginIn, request: Request, services: Services) -
             async with _slowed_down(account) as waited:
                 if not waited:
                     raise _too_many()
-                user = await services.identity.authenticate(body.email, body.password)
+                checked = await services.identity.authenticate(body.email, body.password)
         else:
-            user = await services.identity.authenticate(body.email, body.password)
+            checked = await services.identity.authenticate(body.email, body.password)
     except TemporaryPasswordExpired as exc:
         # Said only to whoever knows the password.
         tried.cancel()
@@ -280,15 +287,13 @@ async def checked_account(body: LoginIn, request: Request, services: Services) -
     except BaseException:
         tried.cancel()
         raise
-    if user is None:
-        raise ApiError(
-            status.HTTP_401_UNAUTHORIZED, "bad_credentials", "Incorrect address or password"
-        )
+    if checked is None:
+        raise _bad_credentials()
     tried.cancel()
     account_limiter.reset(account)
     account_ceiling.reset(account)
     account_network_limiter.reset(near)
-    if user.disabled:
+    if checked.user.disabled:
         # Said only to whoever knows the password.
         raise ApiError(
             status.HTTP_403_FORBIDDEN,
@@ -296,15 +301,21 @@ async def checked_account(body: LoginIn, request: Request, services: Services) -
             "This account is disabled: contact the administrator",
         )
     _remember(account, network)
-    return user
+    return checked
 
 
 @router.post("/auth/login", operation_id="login")
 async def login(
     body: LoginIn, request: Request, response: Response, services: ServicesDep
 ) -> UserOut:
-    user = await checked_account(body, request, services)
-    token = await services.identity.open_session(user.id, request.headers.get("user-agent"))
+    checked = await checked_account(body, request, services)
+    user = checked.user
+    try:
+        token = await services.identity.open_session(
+            user.id, request.headers.get("user-agent"), password_hash=checked.password_hash
+        )
+    except WrongPassword as exc:
+        raise _bad_credentials() from exc
     set_session_cookie(request, response, token)
     return UserOut.of(user)
 
@@ -324,7 +335,8 @@ class DeviceOut(BaseModel):
 async def sign_in_device(body: DeviceIn, request: Request, services: ServicesDep) -> DeviceOut:
     """Signs a native client in (#91, ADR 0041): a read-write personal access token for
     every workspace, without expiry, named after the device and revoked at sign-out."""
-    user = await checked_account(body, request, services)
+    checked = await checked_account(body, request, services)
+    user = checked.user
     if user.must_change_password:
         raise ApiError(
             status.HTTP_403_FORBIDDEN,
@@ -334,8 +346,15 @@ async def sign_in_device(body: DeviceIn, request: Request, services: ServicesDep
     name = " ".join(body.device.split())[:MAX_TOKEN_NAME] or "Trameo"
     try:
         secret, _ = await services.tokens.create(
-            user.id, name=name, access="write", workspace_ids=None, expires_at=None
+            user.id,
+            name=name,
+            access="write",
+            workspace_ids=None,
+            expires_at=None,
+            password_hash=checked.password_hash,
         )
+    except WrongPassword as exc:
+        raise _bad_credentials() from exc
     except IdentityError as exc:
         raise ApiError.of(status.HTTP_409_CONFLICT, exc) from exc
     return DeviceOut(token=secret, user=UserOut.of(user))

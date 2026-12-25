@@ -3,7 +3,7 @@
 import hashlib
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -124,6 +124,15 @@ class UserInfo:
 
 
 @dataclass(frozen=True, slots=True)
+class SignIn:
+    """An account whose password was just checked, with the digest it was checked against:
+    what is opened for it is refused once that password is no longer the account's."""
+
+    user: UserInfo
+    password_hash: str = field(repr=False)
+
+
+@dataclass(frozen=True, slots=True)
 class SessionUser:
     """User of a request, with the digest of their session (to close it), or of the
     personal access token it runs with (ADR 0037): `token` is then set."""
@@ -159,6 +168,23 @@ class InvitationInfo:
     created_at: datetime
     expires_at: datetime
     accepted_at: datetime | None
+
+
+async def lock_account(
+    conn: AsyncConnection, user_id: UUID, password_hash: str | None = None
+) -> None:
+    """Holds the account until the end of the transaction. `password_hash`: the digest its
+    password was checked against. A change of password, or an account disabled, then comes
+    either before, and is seen here, or after, and removes what this transaction adds."""
+    row = (
+        await conn.execute(
+            select(User.password_hash, User.disabled_at).where(User.id == user_id).with_for_update()
+        )
+    ).first()
+    if password_hash is not None and (
+        row is None or row.password_hash != password_hash or row.disabled_at is not None
+    ):
+        raise WrongPassword("Incorrect address or password")
 
 
 def _user(row: object) -> UserInfo:
@@ -284,7 +310,7 @@ class IdentityService:
             ).first()
             return None if row is None else _user(row)
 
-    async def authenticate(self, email: str, password: str) -> UserInfo | None:
+    async def authenticate(self, email: str, password: str) -> SignIn | None:
         try:
             value = normalize_email(email)
         except InvalidEmail:
@@ -306,22 +332,34 @@ class IdentityService:
             raise TemporaryPasswordExpired(
                 "This temporary password has expired: ask the administrator for a new one"
             )
-        if needs_rehash(row.password_hash):
-            await self._store_password(row.id, password, temporary_until=until)
-        return _user(row)
+        checked = row.password_hash
+        if needs_rehash(checked):
+            stored = await self._store_password(
+                row.id, password, temporary_until=until, replaces=checked
+            )
+            checked = stored or checked
+        return SignIn(_user(row), checked)
 
     async def _store_password(
-        self, user_id: UUID, password: str, *, temporary_until: datetime | None = None
-    ) -> None:
-        """Stores a password; `temporary_until` marks it as temporary (#127), otherwise it
-        is the person's own."""
+        self,
+        user_id: UUID,
+        password: str,
+        *,
+        temporary_until: datetime | None = None,
+        replaces: str | None = None,
+    ) -> str | None:
+        """Stores a password, and returns its digest; `temporary_until` marks it as temporary
+        (#127), otherwise it is the person's own. `replaces`: the digest it takes the place
+        of; nothing is stored, and None returned, when another one came meanwhile."""
         password_hash = await hash_password(password)
+        change = update(User).where(User.id == user_id)
+        if replaces is not None:
+            change = change.where(User.password_hash == replaces)
         async with self._engine.begin() as conn:
-            await conn.execute(
-                update(User)
-                .where(User.id == user_id)
-                .values(password_hash=password_hash, temporary_password_until=temporary_until)
+            stored = await conn.execute(
+                change.values(password_hash=password_hash, temporary_password_until=temporary_until)
             )
+        return password_hash if stored.rowcount else None
 
     async def change_password(
         self, user_id: UUID, current: str, new: str, *, keep_session: bytes | None
@@ -335,7 +373,8 @@ class IdentityService:
             ).scalar_one_or_none()
         if stored is None or not await verify_password(stored, current[:1024]):
             raise WrongPassword("Current password is incorrect")
-        await self._store_password(user_id, new)
+        if await self._store_password(user_id, new, replaces=stored) is None:
+            raise WrongPassword("Current password is incorrect")
         await self.close_sessions(user_id, keep=keep_session)
         await self.revoke_tokens(user_id)
 
@@ -474,10 +513,14 @@ class IdentityService:
 
     # --- sessions -------------------------------------------------------------------
 
-    async def open_session(self, user_id: UUID, user_agent: str | None) -> str:
+    async def open_session(
+        self, user_id: UUID, user_agent: str | None, *, password_hash: str | None = None
+    ) -> str:
+        """`password_hash`: the digest the password was checked against (`SignIn`)."""
         token = new_token()
         now = datetime.now(UTC)
         async with self._engine.begin() as conn:
+            await lock_account(conn, user_id, password_hash)
             await conn.execute(
                 insert(Session).values(
                     token_hash=token_hash(token),
