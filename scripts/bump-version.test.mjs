@@ -17,6 +17,7 @@ function copy() {
     { file: "server/src/trameo/build_info.py" },
     { file: ".env.example" },
     { file: "VERSION" },
+    { file: "CHANGELOG.md" },
   ]) {
     execFileSync("mkdir", ["-p", join(root, dirname(file))]);
     cpSync(join(ROOT, file), join(root, file));
@@ -79,6 +80,9 @@ describe("bump-version", () => {
       // The release removes the suffix.
       bump(root, "9.8.7", "2030-01-02");
       assert.equal(read("VERSION"), "9.8.7\n");
+      // It also needs an entry in the changelog (#824).
+      assert.deepEqual(check(root), ["CHANGELOG.md: no entry for 9.8.7"]);
+      writeFileSync(join(root, "CHANGELOG.md"), "# Changelog\n\n## [9.8.7] - 2030-01-02\n");
       assert.deepEqual(check(root), []);
     } finally {
       rmSync(root, { recursive: true });
@@ -91,7 +95,7 @@ describe("bump-version", () => {
       bump(root, "9.8.7", "2030-01-02");
       writeFileSync(join(root, "VERSION"), "9.8.8\n");
       const problems = check(root);
-      assert.equal(problems.length, FILES.length + 2);
+      assert.equal(problems.length, FILES.length + 3);
       assert.ok(problems.includes("apps/web/package.json: 9.8.7 instead of 9.8.8"));
       writeFileSync(join(root, "VERSION"), "next\n");
       assert.deepEqual(check(root), ['VERSION: "next" is not a version']);

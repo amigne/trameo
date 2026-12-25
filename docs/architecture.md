@@ -61,7 +61,7 @@ flowchart LR
 Three processes run from the same Docker image:
 
 - `api`: the REST API (accounts, workspaces, page tree, files, search, AI, administration) and the sync WebSocket gateway, served by Uvicorn. It also computes the projections (section 3.5), writes the Yjs snapshots and runs the imports.
-- `worker`: the procrastinate jobs (section 4.2): semantic indexing, workspace exports, backups, cleanup of files, deleted workspaces, sessions and export archives, retention of AI conversations.
+- `worker`: the procrastinate jobs (section 4.2): semantic indexing, workspace exports, backups, cleanup of files, deleted workspaces, sessions, export archives and finished jobs (kept 7 days), retention of AI conversations.
 - `caddy`: it serves the frontend's static files, handles TLS and forwards `/api`, `/sync` and the OAuth discovery documents (`/.well-known/oauth-*`, #498) to the `api` process.
 
 The optional `gotenberg` service (Compose profile `pdf`) renders PDFs on the server (ADR 0038).
@@ -403,7 +403,7 @@ The `docker-compose.yml` file at the root describes everything needed to run Tra
 
 | Service     | Image                                                                    | Role                                                           | Volumes                                         |
 | ----------- | ------------------------------------------------------------------------ | -------------------------------------------------------------- | ----------------------------------------------- |
-| `postgres`  | `pgvector/pgvector:0.8.7-pg19-trixie` (PostgreSQL 19 + pgvector)         | Database, search, job queue                                    | `pgdata`                                        |
+| `postgres`  | `pgvector/pgvector:1.0.0-pg19-trixie` (PostgreSQL 19 + pgvector)         | Database, search, job queue                                    | `pgdata`                                        |
 | `api`       | `trameo-server` (built from `server/Dockerfile`)                         | REST API and WebSocket sync; runs the migrations at startup    | `files`                                         |
 | `worker`    | `trameo-server` (same image, other command)                              | Background jobs: semantic indexing, exports, backups, cleanups | `files`, `mirror` (reserved, unused), `backups` |
 | `caddy`     | `trameo-web` (built from `deploy/web.Dockerfile`, on the `caddy:2` base) | Static frontend, TLS, proxy to `api`                           | `caddy_data`, `caddy_config`                    |

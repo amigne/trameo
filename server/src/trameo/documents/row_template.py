@@ -32,7 +32,7 @@ TEMPLATE_PARENT: Final = "templateParent"
 TEMPLATE_DEPTH: Final = 64
 TEMPLATE_CONTENT: Final = "templateContent"
 _LEFT_OUT: Final = frozenset({"syncedBlock", TEMPLATE_CONTENT, "databaseView"})
-_VARIABLE: Final = re.compile(r"\{\{\s*(?:prop:([^{}]*?)|(name|date|author))\s*\}\}", re.IGNORECASE)
+_VARIABLE: Final = re.compile(r"\{\{\s*(?:prop:([^{}]*)|(name|date|author)\s*)\}\}", re.IGNORECASE)
 _PARENT_MACRO: Final = re.compile(r"^\s*\{\{\s*parent\s*\}\}\s*$", re.IGNORECASE)
 _TIME: Final = re.compile(r"^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})")
 

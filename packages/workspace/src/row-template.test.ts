@@ -86,4 +86,10 @@ describe("renaming a column in a template", () => {
     ).toBe("{{prop:IP}} {{prop:Gateway}} {{Name}}");
     expect(renameColumnText("{{prop:Gateway}}", "IP Address", "IP")).toBeNull();
   });
+
+  it("reads a long text at once", () => {
+    const started = performance.now();
+    expect(renameColumnText(`{{prop:${" ".repeat(200_000)}x`, "IP Address", "IP")).toBeNull();
+    expect(performance.now() - started).toBeLessThan(5_000);
+  });
 });

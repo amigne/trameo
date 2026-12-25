@@ -53,6 +53,15 @@ def test_render(case: dict[str, Any]) -> None:
     assert rendered.unknown == case["unknown"]
 
 
+def test_render_long_text() -> None:
+    text = "{{prop:" + " " * 80_000 + "x"
+    template = {"type": "paragraph", "content": [{"type": "text", "text": text}]}
+    started = time.perf_counter()
+    rendered = render_row_template(template, RowVariables("", "", "", {}))
+    assert time.perf_counter() - started < 5
+    assert text in json.dumps(rendered.content)
+
+
 @pytest.mark.parametrize("case", CASES["values"], ids=lambda c: f"{c['type']}:{c['value']}")
 def test_value_text(case: dict[str, Any]) -> None:
     options = tuple((o["id"], o["name"]) for o in case["options"])

@@ -1,8 +1,9 @@
 # Nightly dependency audit (#512): the latest release and every development branch, with
-# pip-audit (server/uv.lock), pnpm audit (pnpm-lock.yaml, production dependencies) and
+# pip-audit (server/uv.lock), pnpm audit (pnpm-lock.yaml) and
 # cargo audit (the native clients' Cargo.lock). A known vulnerability opens one `security`
 # issue per advisory, updated by later runs; accepted advisories are listed in
-# .github/security-audit-ignore.json. How it works: docs/security-audit.md.
+# .github/security-audit-ignore.json. The CI runs the same audit on each change (#817). How it
+# works: docs/security-audit.md.
 #
 # GitHub runs scheduled workflows from the default branch only: this one is active once it
 # reaches master. On a pull request that changes it, it runs in dry-run mode: the report
@@ -54,14 +55,19 @@ jobs:
       matrix:
         ref: ${{ fromJSON(needs.targets.outputs.refs) }}
     env:
-      # Outside the checkout of the audited ref; upload-artifact refuses a path with "..".
+      # Outside the checkouts; upload-artifact refuses a path with "..".
       REPORTS: ${{ github.workspace }}-reports
       # Read from the environment, never written into a script (#525).
       REF: ${{ matrix.ref }}
     steps:
+      # The audit comes from this workflow's commit, whatever the audited ref holds.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ matrix.ref }}
+          path: audited
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -70,30 +76,10 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.14.0"
-      - name: Where the reports go
+      - name: Python, JavaScript and Rust dependencies
         run: |
-          mkdir -p "$REPORTS"
+          scripts/security-audit/collect.sh audited "$REPORTS"
           printf '%s\n' "$REF" > "$REPORTS/ref.txt"
-      # Each tool exits non-zero when it finds something: the report written is what
-      # counts, and a missing or invalid report fails the job.
-      - name: Python (pip-audit)
-        working-directory: server
-        run: |
-          uv export --frozen --all-groups --all-extras --no-emit-project -q \
-            | grep -v '^-e ' > "$RUNNER_TEMP/requirements.txt"
-          uvx --from pip-audit==2.10.1 pip-audit -r "$RUNNER_TEMP/requirements.txt" \
-            --require-hashes --disable-pip --progress-spinner off \
-            --format json -o "$REPORTS/pip.json" || true
-          python3 -c 'import json, sys; json.load(open(sys.argv[1]))' "$REPORTS/pip.json"
-      - name: JavaScript (pnpm audit, production dependencies)
-        run: |
-          pnpm audit --prod --json > "$REPORTS/pnpm.json" || true
-          python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); assert "advisories" in d, d' "$REPORTS/pnpm.json"
-      - name: Rust (cargo audit)
-        run: |
-          cargo install cargo-audit --version 0.23.0 --locked --quiet
-          cargo audit --json --file apps/desktop/src-tauri/Cargo.lock > "$REPORTS/cargo.json" || true
-          python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); assert "vulnerabilities" in d, d' "$REPORTS/cargo.json"
       - name: Name of the reports
         id: name
         # Readable, and distinct for refs that differ only by "/" and "_" (#525).

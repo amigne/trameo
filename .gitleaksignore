@@ -1,0 +1,12 @@
+# False positives of the secret scan (scripts/scan-secrets.sh), one by one: the fingerprint
+# that it prints, <commit>:<file>:<rule>:<line>, after the reason. Never a whole directory.
+
+# The name of a setting in the layout of the repository.
+11e30cb16d31e6baa345c25170ef6bb8e3893418:docs/architecture.md:generic-api-key:378
+15c112f78f64bc50910f0f802ed559b159c76578:docs/architecture.md:generic-api-key:375
+# Public ids of advisories (GHSA).
+d578af6725fbd5bffea5f8b7a79ece49389d5f68:scripts/security-audit/findings.test.mjs:generic-api-key:76
+d578af6725fbd5bffea5f8b7a79ece49389d5f68:scripts/security-audit/findings.test.mjs:generic-api-key:86
+# A made-up key of the tests, accepted by no service.
+837e0190c94e2526af0c4eb8fd3a73bfad7825a8:server/tests/test_semantic.py:generic-api-key:27
+f7d7690395052d6ab7be57e2f187eafa3678d187:server/tests/test_ai.py:generic-api-key:42

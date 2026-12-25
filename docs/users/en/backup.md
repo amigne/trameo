@@ -248,7 +248,7 @@ The automatic proof restores each backup, but not on a new machine. At least onc
 
 | Message                                        | Cause and solution                                                                                                                                       |
 | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pg_dump failed: … server version mismatch`    | PostgreSQL client and server of different major versions; keep `pgvector/pgvector:0.8.7-pg19-trixie` (PostgreSQL 19) with this image                     |
+| `pg_dump failed: … server version mismatch`    | PostgreSQL client and server of different major versions; keep `pgvector/pgvector:1.0.0-pg19-trixie` (PostgreSQL 19) with this image                     |
 | `permission denied to create database`         | the PostgreSQL account cannot create the throwaway database: give it `CREATEDB`                                                                          |
 | `… attached file(s) missing from the instance` | the `files` volume lost files: restore them from an earlier backup                                                                                       |
 | `attached files: … damaged` (proof)            | the backups disk damaged a file: it is removed, and the next backup copies it again from the instance (run **Back up now**); check the state of the disk |

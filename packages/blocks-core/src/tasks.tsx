@@ -87,6 +87,11 @@ function isOverdue(due: string): boolean {
   return due < todayValue();
 }
 
+/** Whether a due date is in another century than ours. */
+export function isFarOff(due: string): boolean {
+  return Number.parseInt(due, 10) >= 2100;
+}
+
 function TaskMenu({
   checked,
   status,
@@ -153,6 +158,7 @@ function TaskMenu({
           onClear={() => update({ due: null })}
         />
       </div>
+      {due !== null && isFarOff(due) && <p className="trameo-task-remark">Optimiste.</p>}
       <label className="trameo-task-field">
         <User size={14} strokeWidth={2} aria-hidden />
         <span>{t("Person")}</span>
