@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import fcntl
 import hashlib
 import logging
 import os
@@ -62,6 +63,11 @@ MAX_DOCS = 1000
 ROOT_PREFIX = "space-"
 BLOB_SAMPLE = 50
 _CHUNK = 1024 * 1024
+# Folder that holds the clear dump of a sealed backup while it is read, and its lock.
+_OPEN = ".open-"
+_OPEN_LOCK = "lock"
+# Clear files without a lock are left alone for this long: they may still be in use.
+_LEFT_OVER_SECONDS = 3600.0
 
 
 class BackupError(RuntimeError):
@@ -384,8 +390,14 @@ def _clear_dump(
     if sealer is None:
         yield None
         return
-    tmp = folder / f".{DUMP}.{secrets.token_hex(4)}.open"
+    place = folder / f"{_OPEN}{secrets.token_hex(4)}"
+    place.mkdir(mode=0o700)
+    tmp = place / DUMP
+    # Locked while it is in use: the lock goes with the process, even killed.
+    lock = (place / _OPEN_LOCK).open("wb")
     try:
+        with contextlib.suppress(OSError):
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         try:
             digest = sealer.open_file(folder / sealed_dump(manifest), tmp)
         except CryptoError as exc:
@@ -394,7 +406,77 @@ def _clear_dump(
             raise BackupError("sealed dump: digest differs")
         yield tmp
     finally:
-        tmp.unlink(missing_ok=True)
+        shutil.rmtree(place, ignore_errors=True)
+        lock.close()
+
+
+def never_sealed(config: BackupConfig) -> list[str]:
+    """Backups to seal whose dump is still in clear, interrupted before their proof: the
+    proof seals it."""
+    layout = Layout(config.root)
+    found = []
+    for name in layout.names():
+        folder = layout.dir(name)
+        manifest = read_json(folder / MANIFEST)
+        with contextlib.suppress(OSError):
+            if (
+                manifest is not None
+                and sealed_key(manifest) is not None
+                and (folder / DUMP).is_file()
+                and not (folder / sealed_dump(manifest)).is_file()
+                and _old(folder / DUMP)
+            ):
+                found.append(name)
+    return found
+
+
+def _old(path: Path) -> bool:
+    return time.time() - path.stat().st_mtime > _LEFT_OVER_SECONDS
+
+
+def _abandoned(place: Path) -> bool:
+    """Whether the process that opened a dump there is gone."""
+    try:
+        with (place / _OPEN_LOCK).open("rb") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except FileNotFoundError:
+        return _old(place)
+    except OSError:
+        return False
+
+
+def remove_clear_leftovers(config: BackupConfig) -> int:
+    """Removes the clear dumps that a process killed in the middle of its work left next to
+    sealed backups. Returns how many."""
+    layout = Layout(config.root)
+    removed = 0
+    for name in layout.names():
+        folder = layout.dir(name)
+        try:
+            for place in folder.glob(f"{_OPEN}*"):
+                if _abandoned(place):
+                    shutil.rmtree(place, ignore_errors=True)
+                    removed += 1
+            # As versions before 0.4.3 named them.
+            for path in folder.glob(f".{DUMP}.*.open*"):
+                if _old(path):
+                    path.unlink(missing_ok=True)
+                    removed += 1
+            clear = folder / DUMP
+            manifest = read_json(folder / MANIFEST)
+            sealed = config.sealer is not None if manifest is None else sealed_key(manifest)
+            # Stopped before its dump was sealed. When it only misses its proof, see
+            # `never_sealed`.
+            finished = manifest is None or (folder / sealed_dump(manifest)).is_file()
+            if sealed and finished and clear.is_file() and _old(clear):
+                clear.unlink(missing_ok=True)
+                removed += 1
+        except OSError, RuntimeError:
+            logger.exception("clear files of backup %s", name)
+    if removed:
+        logger.warning("backups: %d clear dumps left by an interrupted run removed", removed)
+    return removed
 
 
 async def _verify(

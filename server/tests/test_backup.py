@@ -548,3 +548,48 @@ async def test_email_alert(monkeypatch: pytest.MonkeyPatch) -> None:
     assert message["To"] == "admin@exemple.fr"
     assert message["From"] == "trameo@exemple.fr"
     assert message.get_content().strip() == "Détail"
+
+
+def test_clear_leftovers_are_removed(tmp_path: Path) -> None:
+    """What a killed process leaves in clear next to a sealed backup goes at the next run;
+    what is in use, or only misses its proof, stays."""
+    import fcntl
+    import os
+
+    from trameo.backup.run import BackupConfig, never_sealed, remove_clear_leftovers
+
+    sealer = sealer_from(new_secret_key(), None)
+    assert sealer is not None
+    config = BackupConfig(dsn="", root=tmp_path, files_dir=tmp_path, sealer=sealer)
+    sealed = {"sealed": {"mode": sealer.mode_name, "key_id": sealer.key_id}}
+
+    def backup(name: str, manifest: dict[str, Any] | None, *files: str) -> Path:
+        folder = tmp_path / name
+        folder.mkdir()
+        if manifest is not None:
+            (folder / MANIFEST).write_text(json.dumps(manifest))
+        for file in files:
+            (folder / file).parent.mkdir(exist_ok=True)
+            (folder / file).write_bytes(b"clear")
+            os.utime(folder / file, (0, 0))
+        return folder
+
+    done = backup("2026-01-01T000000Z", sealed, "db.dump.sealed", ".db.dump.ab.open", "db.dump")
+    killed = done / ".open-1"
+    used = done / ".open-2"
+    for place in (killed, used):
+        place.mkdir()
+        (place / "db.dump").write_bytes(b"clear")
+        (place / "lock").touch()
+    unproved = backup("2026-01-02T000000Z", sealed, "db.dump")
+    partial = backup("2026-01-03T000000Z", None, "db.dump")
+    clear = backup("2026-01-04T000000Z", {}, "db.dump")
+    with (used / "lock").open("rb") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        assert remove_clear_leftovers(config) == 4
+    assert sorted(p.name for p in done.iterdir()) == [".open-2", "db.dump.sealed", MANIFEST]
+    assert (used / "db.dump").exists()
+    assert not (partial / "db.dump").exists()
+    assert (unproved / "db.dump").exists()
+    assert (clear / "db.dump").exists()
+    assert never_sealed(config) == [unproved.name]

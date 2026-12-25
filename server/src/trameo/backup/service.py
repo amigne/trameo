@@ -1,5 +1,6 @@
 """Orchestration of the backup: make, prove, keep, alert (ADR 0012)."""
 
+import asyncio
 import logging
 import time
 from dataclasses import dataclass, field
@@ -15,7 +16,9 @@ from trameo.backup.run import (
     BackupConfig,
     collect_blobs,
     create_backup,
+    never_sealed,
     remove_backup,
+    remove_clear_leftovers,
     restore_backup,
     verify_backup,
 )
@@ -108,6 +111,9 @@ class BackupService:
         name: str | None = None
         try:
             try:
+                await asyncio.to_thread(remove_clear_leftovers, self.settings.backup)
+                for interrupted in await asyncio.to_thread(never_sealed, self.settings.backup):
+                    await verify_backup(self.settings.backup, interrupted)
                 name = await create_backup(self.settings.backup, kind)
                 self.layout.relabel(name)
                 await verify_backup(self.settings.backup, name)
@@ -121,11 +127,13 @@ class BackupService:
         return info
 
     async def verify(self, name: str) -> BackupInfo:
+        await asyncio.to_thread(remove_clear_leftovers, self.settings.backup)
         await verify_backup(self.settings.backup, name)
         await self.check()
         return self.layout.info(name)
 
     async def restore(self, name: str) -> dict[str, int]:
+        await asyncio.to_thread(remove_clear_leftovers, self.settings.backup)
         return await restore_backup(self.settings.backup, name)
 
     def prune(self) -> list[str]:
