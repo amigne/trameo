@@ -171,6 +171,24 @@ async def automations_purge(timestamp: int) -> None:
         logger.info("automation runs past their retention removed: %d", removed)
 
 
+# Days a finished job stays in the queue's tables, to look into a recent failure.
+FINISHED_JOBS_DAYS = 7
+
+
+@app.periodic(cron="37 4 * * *")
+@app.task(name="trameo.jobs_purge", queue="maintenance", pass_context=True)
+async def jobs_purge(context: procrastinate.JobContext, timestamp: int) -> None:
+    """Removes the jobs finished for a week, with their events (#805): two are added every
+    minute, and nothing else ever deletes them."""
+    del timestamp
+    await context.app.job_manager.delete_old_jobs(
+        nb_hours=FINISHED_JOBS_DAYS * 24,
+        include_failed=True,
+        include_cancelled=True,
+        include_aborted=True,
+    )
+
+
 async def deliver_notifications() -> None:
     from trameo.jobs.notifications import build_notifications
     from trameo.notifications.service import BATCH
