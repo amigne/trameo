@@ -22,6 +22,7 @@ from trameo.transfer import Archive, ArchiveError, build_plan
 from trameo.transfer.archive import MAX_TAR_HEADER
 from trameo.transfer.markdown_in import (
     MAX_FRONT_MATTER,
+    MAX_NESTING,
     FileTarget,
     Options,
     PageTarget,
@@ -128,6 +129,36 @@ def test_round_trip_of_core_blocks() -> None:
         "<details>\n<summary>Plus</summary>\n\nDedans\n\n</details>\n\n[^1]: La note\n"
     )
     assert md(source, obsidian=False) == source
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "<details>\n" + "<summary>" * 20_000 + "\n</details>\n",
+        "<details>\n" + "<summary" * 20_000 + "\n</details>\n",
+        "<details>\n\nx\n\n" * 10_000,
+        "<aside>\n\nx\n\n" * 10_000,
+        "<details>\n\n" * 5_000 + "</details>\n\n" * 5_000,
+        "<details>\n" * 5_000 + "</details>\n" * 5_000,
+    ],
+    ids=["summaries", "open summaries", "details", "asides", "nested details", "nested in a block"],
+)
+def test_long_html_elements(source: str) -> None:
+    started = time.perf_counter()
+    convert(source, Links(), Options("api"))
+    assert time.perf_counter() - started < 10
+
+
+def test_html_elements_inside_one_another() -> None:
+    """Up to `MAX_NESTING` levels are converted; the source of the others is kept."""
+
+    def nested(levels: int) -> str:
+        return "<details>\n\n" * levels + "Au fond\n\n" + "</details>\n\n" * levels
+
+    assert convert(nested(MAX_NESTING), Links(), Options("api")).imported_blocks == 0
+    deeper = convert(nested(MAX_NESTING + 1), Links(), Options("api"))
+    assert deeper.imported_blocks == 2
+    assert "Au fond" in json.dumps(deeper.doc)
 
 
 INSTANCE = "https://notes.example.org"
