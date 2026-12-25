@@ -403,7 +403,7 @@ The `docker-compose.yml` file at the root describes everything needed to run Tra
 
 | Service     | Image                                                                    | Role                                                           | Volumes                                         |
 | ----------- | ------------------------------------------------------------------------ | -------------------------------------------------------------- | ----------------------------------------------- |
-| `postgres`  | `pgvector/pgvector:0.8.7-pg19-trixie` (PostgreSQL 19 + pgvector)         | Database, search, job queue                                    | `pgdata`                                        |
+| `postgres`  | `pgvector/pgvector:1.0.0-pg19-trixie` (PostgreSQL 19 + pgvector)         | Database, search, job queue                                    | `pgdata`                                        |
 | `api`       | `trameo-server` (built from `server/Dockerfile`)                         | REST API and WebSocket sync; runs the migrations at startup    | `files`                                         |
 | `worker`    | `trameo-server` (same image, other command)                              | Background jobs: semantic indexing, exports, backups, cleanups | `files`, `mirror` (reserved, unused), `backups` |
 | `caddy`     | `trameo-web` (built from `deploy/web.Dockerfile`, on the `caddy:2` base) | Static frontend, TLS, proxy to `api`                           | `caddy_data`, `caddy_config`                    |
