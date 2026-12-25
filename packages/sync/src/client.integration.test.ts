@@ -6,6 +6,7 @@
  * Without TRAMEO_SYNC_URL, these tests are skipped. The pages created are deleted at the end.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import * as Y from "yjs";
 import { SyncClient } from "./client.ts";
 import {
   AuthWebSocket,
@@ -39,6 +40,18 @@ function newDocId(): string {
   const id = declarePage(root.doc);
   created.push(id);
   return id;
+}
+
+/** The text of the page's content, where the server lets a device write. */
+function text(of: OpenTestDocument): Y.XmlText {
+  const content = of.doc.getXmlFragment("content");
+  if (content.length === 0) content.insert(0, [new Y.XmlText()]);
+  return content.get(0) as Y.XmlText;
+}
+
+/** The same, without writing anything while it is empty. */
+function read(of: OpenTestDocument): string {
+  return of.doc.getXmlFragment("content").toString();
 }
 
 async function until(predicate: () => boolean, ms = 5000): Promise<void> {
@@ -88,10 +101,10 @@ describe.skipIf(!url)("sync with the server", () => {
     const b = client().open(id);
     await until(() => a.synced && b.synced);
 
-    a.doc.getText("t").insert(0, "Déjà écrit");
-    await until(() => b.doc.getText("t").toString() === "Déjà écrit");
-    b.doc.getText("t").insert(0, "« ");
-    await until(() => a.doc.getText("t").toString() === "« Déjà écrit");
+    text(a).insert(0, "Déjà écrit");
+    await until(() => read(b) === "Déjà écrit");
+    text(b).insert(0, "« ");
+    await until(() => read(a) === "« Déjà écrit");
   });
 
   it("the content survives the closing of all clients", async () => {
@@ -99,12 +112,12 @@ describe.skipIf(!url)("sync with the server", () => {
     const first = client();
     const a = first.open(id);
     await until(() => a.synced);
-    a.doc.getText("t").insert(0, "persistant");
+    text(a).insert(0, "persistant");
     await new Promise((resolve) => setTimeout(resolve, 300));
     first.destroy();
 
     const b = client().open(id);
-    await until(() => b.doc.getText("t").toString() === "persistant");
+    await until(() => read(b) === "persistant");
   });
 
   it("merges changes made offline on both sides", async () => {
@@ -113,20 +126,16 @@ describe.skipIf(!url)("sync with the server", () => {
     const a = ca.open(id);
     const b = client().open(id);
     await until(() => a.synced && b.synced);
-    a.doc.getText("t").insert(0, "milieu");
-    await until(() => b.doc.getText("t").toString() === "milieu");
+    text(a).insert(0, "milieu");
+    await until(() => read(b) === "milieu");
 
     ca.disconnect();
-    a.doc.getText("t").insert(0, "début ");
-    b.doc.getText("t").insert(b.doc.getText("t").length, " fin");
+    text(a).insert(0, "début ");
+    text(b).insert(text(b).length, " fin");
     await new Promise((resolve) => setTimeout(resolve, 200));
-    expect(b.doc.getText("t").toString()).toBe("milieu fin"); // a is offline
+    expect(read(b)).toBe("milieu fin"); // a is offline
 
     ca.connect();
-    await until(
-      () =>
-        a.doc.getText("t").toString() === "début milieu fin" &&
-        b.doc.getText("t").toString() === "début milieu fin",
-    );
+    await until(() => read(a) === "début milieu fin" && read(b) === "début milieu fin");
   });
 });

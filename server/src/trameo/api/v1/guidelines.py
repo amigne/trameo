@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, ServicesDep
 from trameo.api.v1.workspaces import require
-from trameo.documents.tree import PAGES, read_tree
+from trameo.documents.tree import PAGES, effective_parents, in_trash, read_tree
 from trameo.workspaces.service import root_doc_id
 
 router = APIRouter(tags=["workspaces"])
@@ -131,18 +131,12 @@ async def list_templates(
             else:
                 into.setdefault(target, []).append(node.id)
 
-    def trashed(node_id: UUID | None) -> bool:
-        seen: set[UUID] = set()
-        while node_id is not None and node_id in nodes and node_id not in seen:
-            seen.add(node_id)
-            if nodes[node_id].trashed_at_ms is not None:
-                return True
-            node_id = nodes[node_id].parent_id
-        return False
+    listed = list(nodes.values())
+    trashed = in_trash(listed, effective_parents(listed))
 
     out: list[TemplateOut] = []
     for node in sorted(nodes.values(), key=lambda n: (n.title.casefold(), str(n.id))):
-        if not node.template or trashed(node.id):
+        if not node.template or node.id in trashed:
             continue
         parent = nodes.get(node.parent_id) if node.parent_id else None
         in_database = parent is not None and parent.kind == "database"
@@ -154,7 +148,7 @@ async def list_templates(
                 kind="row" if in_database else "page",
                 database_id=parent.id if in_database and parent is not None else None,
                 default_for=sorted(
-                    (d for d in defaults.get(node.id, []) if not trashed(d)), key=str
+                    (d for d in defaults.get(node.id, []) if d not in trashed), key=str
                 ),
                 parent_template_id=parent_template if parent_template in nodes else None,
             )

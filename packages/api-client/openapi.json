@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Trameo",
-    "version": "0.4.1"
+    "version": "0.4.2"
   },
   "paths": {
     "/healthz": {
@@ -14281,6 +14281,10 @@
             "type": "array",
             "title": "Hosts"
           },
+          "public_url_set": {
+            "type": "boolean",
+            "title": "Public Url Set"
+          },
           "clients": {
             "items": {
               "$ref": "#/components/schemas/OAuthClientOut"
@@ -14293,6 +14297,7 @@
         "required": [
           "policy",
           "hosts",
+          "public_url_set",
           "clients"
         ],
         "title": "OAuthSettingsOut"

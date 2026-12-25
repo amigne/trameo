@@ -1,11 +1,17 @@
 """A sync client that does not read is closed, not left to fill memory (#562)."""
 
 import asyncio
+import contextlib
+import socket
 from typing import Any, cast
 
-from fastapi import WebSocket
+import pytest
+import uvicorn
+import websockets
+from fastapi import FastAPI, WebSocket
 
-from trameo.api.sync import CLOSE_TOO_SLOW, MAX_PENDING_FRAMES, WebSocketPeer
+from trameo.api import sync
+from trameo.api.sync import CLOSE_TOO_SLOW, MAX_PENDING_FRAMES, Inbox, WebSocketPeer
 
 
 class StalledSocket:
@@ -48,3 +54,86 @@ async def test_a_close_on_a_socket_already_gone_is_ignored() -> None:
     peer.close_unauthorized()
     await asyncio.sleep(0)
     await asyncio.sleep(0)
+
+
+class Failing(StalledSocket):
+    async def send_bytes(self, data: bytes) -> None:
+        raise RuntimeError("connection lost")
+
+
+async def test_nothing_waits_for_a_client_whose_connection_is_lost(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(sync, "PAUSE_READING_BYTES", 10)
+    peer = WebSocketPeer(cast(Any, Failing()), object())
+    peer.send(b"x" * 100)
+    with pytest.raises(RuntimeError):
+        await peer.run_writer()
+    await asyncio.wait_for(peer.drained(), 1)
+    peer.send(b"x" * 100)
+    await asyncio.wait_for(peer.drained(), 1)
+
+
+@contextlib.asynccontextmanager
+async def _serving(answers: int, size: int, done: asyncio.Event) -> Any:
+    """A real server: each frame received is answered by `answers` frames of `size` bytes."""
+    app = FastAPI()
+
+    @app.websocket("/")
+    async def endpoint(websocket: WebSocket) -> None:
+        await websocket.accept()
+        peer = WebSocketPeer(websocket, object())
+        inbox = Inbox(websocket, peer)
+        tasks = [asyncio.create_task(inbox.run()), asyncio.create_task(peer.run_writer())]
+        try:
+            while (await inbox.next())["type"] != "websocket.disconnect":
+                for _ in range(answers):
+                    peer.send(b"x" * size)
+        finally:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            done.set()
+
+    with socket.socket() as listening:
+        listening.bind(("127.0.0.1", 0))
+        config = uvicorn.Config(
+            app, log_level="error", ws_ping_interval=0.3, ws_ping_timeout=0.6, lifespan="off"
+        )
+        server = uvicorn.Server(config)
+        serving = asyncio.create_task(server.serve([listening]))
+        while not server.started:  # noqa: ASYNC110
+            await asyncio.sleep(0.01)
+        try:
+            yield f"ws://127.0.0.1:{listening.getsockname()[1]}/"
+        finally:
+            server.should_exit = True
+            await serving
+
+
+async def test_a_slow_client_gets_everything(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sync, "PAUSE_READING_BYTES", 100_000)
+    done = asyncio.Event()
+    async with (
+        _serving(1, 50_000, done) as url,
+        websockets.connect(url, max_queue=2, ping_interval=None) as client,
+    ):
+        for _ in range(200):
+            await client.send(b"next")
+        for _ in range(200):
+            assert len(await client.recv()) == 50_000
+            await asyncio.sleep(0.015)
+
+
+async def test_a_client_that_leaves_with_much_left_to_send_is_forgotten(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(sync, "PAUSE_READING_BYTES", 1000)
+    done = asyncio.Event()
+    async with _serving(20, 500_000, done) as url:
+        client = await websockets.connect(url, max_queue=1, ping_interval=None)
+        for _ in range(3):
+            await client.send(b"next")
+        await client.recv()
+        client.transport.abort()
+        await asyncio.wait_for(done.wait(), 5)

@@ -176,9 +176,9 @@ async def register(request: Request) -> Response:
     responses = body.get("response_types", ["code"])
     if (
         not isinstance(grants, list)
-        or not set(grants) <= {"authorization_code", "refresh_token"}
+        or any(g not in ("authorization_code", "refresh_token") for g in grants)
         or not isinstance(responses, list)
-        or not set(responses) <= {"code"}
+        or any(r != "code" for r in responses)
     ):
         return _oauth_error(
             "invalid_client_metadata", "Only the authorization code and refresh token grants"

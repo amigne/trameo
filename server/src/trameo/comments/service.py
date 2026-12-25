@@ -15,7 +15,6 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from trameo.comments.document import (
     MAX_TEXT_CHARS,
-    Comment,
     Thread,
     mentioned,
     plain_text,
@@ -24,6 +23,7 @@ from trameo.comments.document import (
 from trameo.comments.models import CommentIndex
 from trameo.core.debounce import Debouncer
 from trameo.core.notify import Event, Notifier
+from trameo.core.pause import Pause
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +33,8 @@ EXCERPT: Final = 500
 # A comment older than this when first projected notifies nobody: an index rebuilt from
 # old documents (a restore, a new server) does not flood the accounts.
 FRESH: Final = timedelta(days=7)
+# Comments removed in one statement.
+_BATCH: Final = 5000
 
 
 def _time(ms: float) -> datetime:
@@ -44,15 +46,6 @@ def _account(value: str) -> UUID | None:
         return UUID(value)
     except ValueError:
         return None
-
-
-def _before(other: Comment, comment: Comment) -> bool:
-    return (other.created_at_ms, other.id) < (comment.created_at_ms, comment.id)
-
-
-def _participants(thread: Thread, comment: Comment) -> set[str]:
-    """Who is in a thread when `comment` is written: its creator and earlier authors."""
-    return {thread.created_by} | {c.author for c in thread.comments if _before(c, comment)}
 
 
 class CommentService:
@@ -83,8 +76,14 @@ class CommentService:
             # Written at once after the loop, whatever the number of comments (#570).
             added: list[dict[str, Any]] = []
             changed: list[dict[str, Any]] = []
+            pause = Pause()
             for thread in threads:
+                # Who is in the thread so far: its creator, then the authors, oldest first.
+                present = {thread.created_by}
                 for comment in thread.comments:
+                    await pause()
+                    before = present - {comment.author}
+                    present.add(comment.author)
                     current.add(comment.id)
                     mentions = sorted(mentioned(comment.body))
                     text = plain_text(comment.body)[:MAX_TEXT_CHARS]
@@ -103,7 +102,7 @@ class CommentService:
                                 "created_at": _time(comment.created_at_ms),
                             }
                         )
-                        replied = _participants(thread, comment) - named
+                        replied = before - named
                     else:
                         if list(old.mentions) != mentions or old.text != text:
                             changed.append({"id": comment.id, "m": mentions, "t": text})
@@ -133,7 +132,7 @@ class CommentService:
                                 )
                             )
             if added:
-                await conn.execute(insert(CommentIndex).values(added).on_conflict_do_nothing())
+                await conn.execute(insert(CommentIndex).on_conflict_do_nothing(), added)
             if changed:
                 await conn.execute(
                     update(CommentIndex)
@@ -143,7 +142,11 @@ class CommentService:
                 )
             gone = [cid for cid in existing if cid not in current]
             if gone:
-                await conn.execute(delete(CommentIndex).where(CommentIndex.comment_id.in_(gone)))
+                for start in range(0, len(gone), _BATCH):
+                    batch = gone[start : start + _BATCH]
+                    await conn.execute(
+                        delete(CommentIndex).where(CommentIndex.comment_id.in_(batch))
+                    )
                 if self._notifier is not None:
                     await self._notifier.withdraw(conn, (MENTION, REPLY), gone)
             made = 0

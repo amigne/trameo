@@ -43,6 +43,10 @@ export interface KnownSchema {
   readonly marks: ReadonlySet<string>;
   /** Nodes whose content is text (paragraph, heading…). */
   readonly textblocks: ReadonlySet<string>;
+  /** Nodes that appear in the middle of the text. */
+  readonly inlines: ReadonlySet<string>;
+  /** Groups the content expressions of the schema name. */
+  readonly groups: ReadonlySet<string>;
 }
 
 export const EMPTY_UNKNOWN: UnknownContent = { nodes: [], marks: [], signature: "" };
@@ -50,11 +54,15 @@ export const EMPTY_UNKNOWN: UnknownContent = { nodes: [], marks: [], signature: 
 export function knownSchema(schema: Schema): KnownSchema {
   const nodes = new Set<string>();
   const textblocks = new Set<string>();
+  const inlines = new Set<string>();
+  const groups = new Set(["block", "inline"]);
   for (const [name, type] of Object.entries(schema.nodes)) {
     nodes.add(name);
     if (type.inlineContent) textblocks.add(name);
+    if (type.isInline) inlines.add(name);
+    for (const group of type.spec.group?.split(/\s+/) ?? []) if (group) groups.add(group);
   }
-  return { nodes, marks: new Set(Object.keys(schema.marks)), textblocks };
+  return { nodes, marks: new Set(Object.keys(schema.marks)), textblocks, inlines, groups };
 }
 
 /** y-prosemirror sometimes suffixes a mark's name (`comment--a1b2`) for overlaps. */
@@ -124,28 +132,41 @@ class Scanner {
 
 const VALID_NAME = /^[A-Za-z][\w-]*$/;
 
+/**
+ * What the schema must be completed with. A name that would make it invalid is left out: a
+ * node named like a mark or a group, a mark named like a node. What bears it is then not
+ * shown, but it stays in the document (`enableContentCheck`), and the rest of the page opens.
+ */
 export function scanUnknown(fragment: Y.XmlFragment, known: KnownSchema): UnknownContent {
   const scanner = new Scanner(known);
   scanner.walk(fragment, false);
-  const nodes: UnknownNode[] = [...scanner.nodes.entries()]
-    .filter(([name]) => VALID_NAME.test(name))
+  const declared = new Map(
+    [...scanner.nodes.entries()].filter(
+      ([name]) => VALID_NAME.test(name) && !known.marks.has(name) && !known.groups.has(name),
+    ),
+  );
+  const isInline = (name: string) => declared.get(name)?.inline ?? known.inlines.has(name);
+  const nodes: UnknownNode[] = [...declared.entries()]
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([name, c]) => {
       // Text and inline nodes: "inline*". Otherwise, exactly the children met. A name with
       // a dash cannot appear in a content expression: go through its group (opaque nodes
-      // are in "block" or "inline").
+      // are in "block" or "inline"). An expression cannot hold both kinds: with a block among
+      // them, only the blocks.
+      const met = [...c.children].filter((n) => declared.has(n) || known.nodes.has(n));
+      const inline = met.length > 0 && met.every(isInline);
       const children = [
         ...new Set(
-          [...c.children]
-            .filter((n) => VALID_NAME.test(n))
-            .map((n) => (/^\w+$/.test(n) ? n : "block")),
+          met
+            .filter((n) => isInline(n) === inline)
+            .map((n) => (/^\w+$/.test(n) ? n : inline ? "inline" : "block")),
         ),
       ].sort();
       const content = c.text ? "inline*" : children.length ? `(${children.join(" | ")})*` : "";
       return { name, inline: c.inline, content, attrs: [...c.attrs].sort() };
     });
   const marks: UnknownMark[] = [...scanner.marks.entries()]
-    .filter(([name]) => VALID_NAME.test(name))
+    .filter(([name]) => VALID_NAME.test(name) && !known.nodes.has(name) && !declared.has(name))
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([name, attrs]) => ({ name, attrs: [...attrs].sort() }));
   const signature = nodes.length || marks.length ? JSON.stringify({ nodes, marks }) : "";
@@ -164,9 +185,9 @@ export function watchUnknown(
 ): () => void {
   const handler = (events: Array<Y.YEvent<Y.AbstractType<unknown>>>) => {
     const scanner = new Scanner({
+      ...known,
       nodes: new Set([...known.nodes, ...current().nodes.map((n) => n.name)]),
       marks: new Set([...known.marks, ...current().marks.map((m) => m.name)]),
-      textblocks: known.textblocks,
     });
     for (const event of events) {
       const target = event.target;

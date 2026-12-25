@@ -114,7 +114,7 @@ Une colonne agrégation calcule une valeur sur les lignes liées par une colonne
 
 - la **Relation** : une colonne relation qui lie aux lignes d'une autre base, ou une colonne relation inverse ;
 - la **Colonne** de la base liée à lire ;
-- la **Fonction** : **Tout compter**, **Compter les remplies**, **Compter les vides**, **Compter les valeurs uniques**, **Pourcentage coché** et **Pourcentage non coché** (une colonne case à cocher), **Somme** et **Moyenne** (une colonne nombre), **Minimum** et **Maximum** (une colonne nombre ou date), **De la plus ancienne à la plus récente** (une colonne date), ou **Liste des valeurs**.
+- la **Fonction** : **Tout compter**, **Compter les remplies**, **Compter les vides**, **Compter les valeurs uniques**, **Pourcentage coché** et **Pourcentage non coché** (une colonne case à cocher), **Somme** et **Moyenne** (une colonne nombre), **Minimum** et **Maximum** (une colonne nombre ou date), **De la plus ancienne à la plus récente** (une colonne date), ou **Liste des valeurs** (10 000 caractères au plus).
 
 **Modifier l'agrégation…**, dans le menu de la colonne, change ces choix. Le résultat se met à jour quand les lignes liées changent. Il se trie et se filtre comme un nombre, une date ou un texte, selon la fonction, et les formules peuvent le lire. Quand une agrégation ne peut pas être calculée (sa relation ou sa colonne a été supprimée, la fonction ne s'applique pas à la colonne, ou elle lit une autre agrégation), ses cellules affichent **Erreur** : survolez-la pour en voir la raison.
 

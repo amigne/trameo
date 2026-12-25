@@ -90,14 +90,13 @@ export function listedPages(
     const { property, value } = spec;
     if (!property || !value) return [];
     const out: PageRecord[] = [];
-    const walk = (parent: string | null) => {
-      for (const page of tree.children(parent)) {
-        if (out.length >= MAX_LIST_LIMIT) return;
-        if (shown(page) && matches(page, property, value, properties, tags)) out.push(page);
-        walk(page.id);
-      }
-    };
-    walk(null);
+    // In the order of the tree, however deep it goes.
+    const waiting = [...tree.children(null)].reverse();
+    while (waiting.length > 0 && out.length < MAX_LIST_LIMIT) {
+      const page = waiting.pop() as PageRecord;
+      if (shown(page) && matches(page, property, value, properties, tags)) out.push(page);
+      for (const child of [...tree.children(page.id)].reverse()) waiting.push(child);
+    }
     return out;
   }
   if (spec.kind === "recent") {

@@ -30,9 +30,11 @@ L'interface et ce guide existent en anglais et en français. Pour changer la lan
 - [Application de bureau (Windows)](desktop-app.md) : installation, connexion à votre serveur, travail hors ligne.
 - [Application Android](android-app.md) : installation, connexion, Trameo sur un écran de téléphone.
 - [Administration](administration.md) : invitations, comptes, sauvegardes et IA, pour l'administrateur du serveur.
+- [Installer et mettre à jour un serveur](installation.md) : Docker, le premier compte, HTTPS, les mises à jour, un mot de passe oublié.
+- [Sauvegarder et restaurer](backup.md) : réglages et alertes, copies, chiffrement, restauration.
 - [Raccourcis clavier](shortcuts.md).
 - [Tutoriel](tutorial/README.md) : un tour progressif de Trameo, leçon par leçon.
 
 ## Pour qui gère le serveur
 
-L'installation, la mise à jour et la sauvegarde d'un serveur Trameo sont expliquées à part : voir le [README du projet](../../../README.md), [l'import côté serveur](../../import.md) et [la sauvegarde](../../sauvegarde.md).
+Commencez par [Installer et mettre à jour un serveur](installation.md), puis configurez les [sauvegardes](backup.md). [Administration](administration.md) explique les réglages qui se trouvent dans Trameo même, et [l'import côté serveur](../../import.md) les imports faits par des scripts.

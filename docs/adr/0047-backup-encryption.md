@@ -18,7 +18,7 @@ The daily backups hold the database dump and the attached files in clear. Copied
 
 ## Consequences
 
-- Losing the key loses the backups sealed with it: the guides (`docs/backup.md`, `docs/sauvegarde.md`) say where to keep it.
+- Losing the key loses the backups sealed with it: the guide (`docs/users/en/backup.md`, and its translation) says where to keep it.
 - During a backup and its proof (minutes), the dump is in clear on the backups volume.
 - Backups made before the key stay in clear until the retention removes them.
 - The API reads the backup status without the keys.

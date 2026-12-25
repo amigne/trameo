@@ -103,7 +103,20 @@ def _one_service(url: str) -> Any:
         return None
     if not all(_schemes_of(service) & SCHEMES for service in target):
         return None
+    if any(_names_a_file(service) for service in target):
+        return None
     return target
+
+
+def _names_a_file(service: Any) -> bool:
+    """Whether the URL gives the service a file of its own (`template=`): it would be one of
+    the server."""
+    import apprise
+
+    return any(
+        isinstance(value, apprise.AppriseAttachment) and len(value) > 0
+        for value in vars(service).values()
+    )
 
 
 def _schemes_of(service: Any) -> set[str]:

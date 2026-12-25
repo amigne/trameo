@@ -13,10 +13,10 @@ import logging
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from trameo.api.page_triggers import ROOT_PREFIX, _ancestors
+from trameo.api.page_triggers import ROOT_PREFIX
 from trameo.core.notify import Event
 from trameo.core.periodic import PeriodicTask
-from trameo.documents.tree import read_tree
+from trameo.documents.tree import PageNode, ancestors_of, read_tree
 from trameo.notifications import PAGE_CHANGED
 from trameo.sync.store import EditedUpdate
 from trameo.workspaces.service import root_doc_id
@@ -100,7 +100,7 @@ class PageWatchers:
 
     async def _dispatch(self, changed: set[tuple[UUID, UUID, UUID]]) -> None:
         notifications = self.services.notifications
-        trees: dict[UUID, dict[UUID, object]] = {}
+        trees: dict[UUID, dict[UUID, PageNode]] = {}
         events: list[Event] = []
         for workspace_id, page_id, author_id in sorted(changed, key=str):
             if workspace_id not in trees:
@@ -108,9 +108,9 @@ class PageWatchers:
                 trees[workspace_id] = {n.id: n for n in read_tree(root)}
             nodes = trees[workspace_id]
             node = nodes.get(page_id)
-            if node is None or getattr(node, "template", False):
+            if node is None or node.template:
                 continue
-            ancestors = [UUID(a) for a in _ancestors(nodes, page_id)]  # type: ignore[arg-type]
+            ancestors = ancestors_of(nodes, page_id)
             users = await notifications.watchers(workspace_id, page_id, ancestors)
             users.discard(author_id)
             if users:

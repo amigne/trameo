@@ -26,7 +26,9 @@ from trameo.core.planned import DEFAULT_COVER_POSITION
 from trameo.documents.cover_gallery import gallery_export_path
 from trameo.documents.covers import ICON_EXPORT_NAME, icon_file_id, page_cover
 from trameo.documents.properties import (
+    MAX_TIME_MS,
     LinkedColumns,
+    ValueReader,
     database_columns,
     page_properties,
     page_titles,
@@ -35,12 +37,21 @@ from trameo.documents.properties import (
     root_entry,
 )
 from trameo.documents.rows import database_rows
-from trameo.documents.tree import PageNode, effective_parents, read_tags, read_tree
+from trameo.documents.tree import (
+    PageNode,
+    TagIndex,
+    effective_parents,
+    in_trash,
+    read_tags,
+    read_tree,
+)
 
 # Kinds written as a Markdown file; a folder is a directory only.
 FILE_KINDS = frozenset({"page", "database"})
 # Longest file or directory name, in characters (file systems allow 255 bytes).
 MAX_NAME = 120
+# Longest path of a directory of the archive, in characters.
+MAX_DIRECTORY = 3000
 # Characters refused by Windows, macOS or Linux file systems, and control characters.
 _UNSAFE_NAME = re.compile(r'[\x00-\x1f\x7f/\\:*?"<>|]')
 # Names Windows refuses whatever the extension.
@@ -129,25 +140,7 @@ def export_layout(root: Doc[Any]) -> ExportLayout:
     """
     nodes = read_tree(root)
     parents = effective_parents(nodes)
-    by_id = {node.id: node for node in nodes}
-    trashed: set[UUID] = set()
-
-    def in_trash(node_id: UUID) -> bool:
-        seen: set[UUID] = set()
-        current: UUID | None = node_id
-        while current is not None and current not in seen:
-            seen.add(current)
-            node = by_id.get(current)
-            if node is None:
-                return False
-            if node.trashed_at_ms is not None or current in trashed:
-                return True
-            current = parents.get(current)
-        return False
-
-    for node in nodes:
-        if in_trash(node.id):
-            trashed.add(node.id)
+    trashed = in_trash(nodes, parents)
     children: dict[UUID | None, list[PageNode]] = defaultdict(list)
     for node in nodes:
         if node.id not in trashed:
@@ -157,39 +150,57 @@ def export_layout(root: Doc[Any]) -> ExportLayout:
 
     layout = ExportLayout()
 
-    def place(parent: UUID | None, directory: str) -> None:
-        # Lowercase names taken in this directory, by files and directories alike.
-        taken = {EXPORT_DIR}
-        for node in children.get(parent, []):
-            has_children = bool(children.get(node.id))
-            if node.kind not in FILE_KINDS and node.kind != "folder" and not has_children:
-                continue
-            base = file_name(node.title.strip() or tr("Untitled"))
-            name, n = base, 1
-            while name.lower() in taken or f"{name}.md".lower() in taken:
-                n += 1
-                name = f"{base} ({n})"
-            taken.add(name.lower())
-            prefix = f"{directory}/" if directory else ""
-            path = f"{prefix}{name}.md" if node.kind in FILE_KINDS else None
-            if path is not None:
-                taken.add(f"{name}.md".lower())
-            sub = f"{prefix}{name}" if has_children or path is None else ""
-            item = ExportedItem(node, path, sub, parent)
-            layout.items.append(item)
-            layout.by_id[node.id] = item
-            if has_children:
-                place(node.id, sub)
-
-    place(None, "")
+    # By directory: lowercase names taken, by files and directories alike, and the last
+    # number given to each name.
+    names: dict[str, tuple[set[str], dict[str, int]]] = {}
+    waiting = [(node, "") for node in reversed(children.get(None, []))]
+    while waiting:
+        node, directory = waiting.pop()
+        below = children.get(node.id, [])
+        if node.kind not in FILE_KINDS and node.kind != "folder" and not below:
+            continue
+        taken, last = names.setdefault(directory, ({EXPORT_DIR}, {}))
+        base = file_name(node.title.strip() or tr("Untitled"))
+        n = last.get(base.lower(), 1)
+        name = base if n == 1 else f"{base} ({n})"
+        while name.lower() in taken or f"{name}.md".lower() in taken:
+            n += 1
+            name = f"{base} ({n})"
+        last[base.lower()] = n
+        taken.add(name.lower())
+        prefix = f"{directory}/" if directory else ""
+        path = f"{prefix}{name}.md" if node.kind in FILE_KINDS else None
+        if path is not None:
+            taken.add(f"{name}.md".lower())
+        sub = f"{prefix}{name}" if below or path is None else ""
+        if len(sub) > MAX_DIRECTORY:
+            # Nested too deep for a file system: what is below stays beside it.
+            sub = directory
+        item = ExportedItem(node, path, sub, parents.get(node.id))
+        layout.items.append(item)
+        layout.by_id[node.id] = item
+        waiting += [(child, sub) for child in reversed(below)]
     return layout
 
 
 def _iso(ms: object) -> str | None:
-    if not isinstance(ms, int | float) or isinstance(ms, bool) or ms <= 0:
+    if not isinstance(ms, int | float) or isinstance(ms, bool) or not 0 < ms <= MAX_TIME_MS:
         return None
     moment = datetime.fromtimestamp(float(ms) / 1000, tz=UTC).replace(microsecond=0)
     return moment.isoformat().replace("+00:00", "Z")
+
+
+@dataclass(frozen=True, slots=True)
+class RootFacts:
+    """What the front matter of every page reads in the root document, read once."""
+
+    nodes: Mapping[UUID, PageNode]
+    tags: TagIndex
+    titles: Mapping[str, str]
+
+    @staticmethod
+    def of(root: Doc[Any]) -> RootFacts:
+        return RootFacts({n.id: n for n in read_tree(root)}, read_tags(root), page_titles(root))
 
 
 def front_matter(
@@ -200,6 +211,8 @@ def front_matter(
     identity: bool = False,
     values: Doc[Any] | None = None,
     linked: LinkedColumns | None = None,
+    facts: RootFacts | None = None,
+    reader: ValueReader | None = None,
 ) -> str:
     """YAML front matter with the page tags and properties (ADR 0014), or "" if none.
     Read back by the Markdown import.
@@ -207,10 +220,14 @@ def front_matter(
     `identity` adds the title, the icon and the dates (workspace export, #12), which a
     single-page export gives in its file name and first heading. `values` is the
     document of the database a row belongs to, which holds the values of its columns;
-    `linked`, the reverse relations (#416) and rollups (#417) of that database.
+    `linked`, the reverse relations (#416) and rollups (#417) of that database. `facts`:
+    those of `doc`, and `reader`, that of `values` (or of `doc`), to give when several pages
+    are written.
     """
+    if facts is None:
+        facts = RootFacts.of(doc)
     data: dict[str, Any] = {}
-    node = next((n for n in read_tree(doc) if n.id == page_id), None)
+    node = facts.nodes.get(page_id)
     entry = root_entry(doc, page_id)
     if identity and node is not None:
         data["title"] = node.title.strip() or tr("Untitled")
@@ -227,9 +244,9 @@ def front_matter(
                 data["created"] = created
             if edited is not None:
                 data["updated"] = edited
-    tags = read_tags(doc)
+    tags = facts.tags
     names = {t.id: t.name for t in tags.tags}
-    titles = page_titles(doc)
+    titles = facts.titles
     if node is not None:
         found = [names[t] for t in tags.resolve(node.tag_ids) if t in names]
         if found:
@@ -259,9 +276,9 @@ def front_matter(
         if cover.position != DEFAULT_COVER_POSITION:
             data["cover_position"] = cover.position
     carried = (
-        page_properties(values, page_id, entry, linked=linked)
+        page_properties(values, page_id, entry, linked=linked, reader=reader)
         if values is not None
-        else page_properties(doc, page_id)
+        else page_properties(doc, page_id, reader=reader)
     )
     for prop, value in carried:
         if prop.name in data:
@@ -324,11 +341,12 @@ def database_table(
         "|" + " --- |" * (len(columns) + 1),
     ]
     titles = page_titles(root)
+    reader = ValueReader(columns)
     for row in rows:
         values = {
             prop.id: readable_value(prop, value, people, titles)
             for prop, value in page_values(
-                db, row.id, root_entry(root, row.id), titles=titles, linked=linked
+                db, row.id, root_entry(root, row.id), titles=titles, linked=linked, reader=reader
             )
         }
         name = _cell(row.title.strip() or tr("Untitled"))

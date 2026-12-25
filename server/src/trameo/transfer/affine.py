@@ -151,6 +151,15 @@ class Context:
         return imported(fmt, source, ORIGIN, label)
 
 
+# Cells of a table at most; a larger one is kept as JSON (`Snapshot._readable`).
+MAX_TABLE_CELLS = 50_000
+
+
+def _check_size(rows: list[Any], columns: list[Any]) -> None:
+    if len(rows) * len(columns) > MAX_TABLE_CELLS:
+        raise ValueError("table too large")
+
+
 class Snapshot:
     """An AFFiNE document converted into Trameo blocks."""
 
@@ -407,6 +416,7 @@ class Snapshot:
         rows = sorted(_dict_values(props.get("rows")), key=lambda r: str(r.get("order", "")))
         columns = sorted(_dict_values(props.get("columns")), key=lambda c: str(c.get("order", "")))
         cells = _dict(props.get("cells"))
+        _check_size(rows, columns)
         table_rows = []
         for row in rows:
             row_cells = []
@@ -444,6 +454,7 @@ class Snapshot:
             database = self._planned_database(title, columns, cells, props, rows)
             database_id = self.c.database(database)
             return [{"type": "databaseView", "attrs": {"databaseId": str(database_id)}}]
+        _check_size(rows, columns)
         header = [table_cell([text_node(tr("Title"), [])], header=True)]
         header += [
             table_cell([text_node(str(c.get("name", "")), [])], header=True) for c in columns

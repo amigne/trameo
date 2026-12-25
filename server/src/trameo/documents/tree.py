@@ -49,10 +49,10 @@ import re
 import time
 import unicodedata
 import uuid
-from collections.abc import Callable, Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
-from typing import Any
+from typing import Any, Final
 from uuid import UUID
 
 from pycrdt import Doc, Map, Text, XmlFragment
@@ -62,7 +62,7 @@ from trameo.core.attributes import clean_aliases, is_day
 from trameo.core.i18n import tr
 from trameo.core.planned import Cover, PlannedCollection, PlannedValue
 from trameo.documents.covers import COVER
-from trameo.documents.properties import PropertyWriter
+from trameo.documents.properties import MAX_TITLE, PropertyWriter
 
 SCHEMA_VERSION = 2
 PAGES = "pages"
@@ -87,6 +87,7 @@ FIRST_ORDER = "a0"
 # Bounds of the projection (the values come from clients).
 MAX_ORDER = 128
 MAX_ICON = 64
+MAX_INSTANT = 253_402_300_799_000.0  # the end of 9999
 MAX_KIND = 32
 MAX_TAG_NAME = 60
 MAX_DESCRIPTION = 2000
@@ -134,12 +135,8 @@ class TagIndex:
 
     def resolve(self, ids: tuple[UUID, ...]) -> list[UUID]:
         """Tags of a page, without duplicates or deleted tags."""
-        found: list[UUID] = []
-        for tag_id in ids:
-            kept = self.canonical.get(tag_id)
-            if kept is not None and kept not in found:
-                found.append(kept)
-        return found
+        kept = (self.canonical.get(tag_id) for tag_id in ids)
+        return list(dict.fromkeys(tag for tag in kept if tag is not None))
 
 
 def _uuid(value: object) -> UUID | None:
@@ -151,8 +148,28 @@ def _uuid(value: object) -> UUID | None:
         return None
 
 
+def _key(key: str) -> UUID | None:
+    """The id an entry is stored under, in the one form the clients write: two forms of an
+    id would give two items with the same one."""
+    found = _uuid(key)
+    return found if found is not None and str(found) == key else None
+
+
+def _text(value: str) -> str:
+    """Without the character PostgreSQL does not store."""
+    return value.replace("\x00", "")
+
+
+def _instant(value: object) -> float | None:
+    """An instant in milliseconds, brought back into those a date can hold."""
+    if not isinstance(value, int | float):
+        return None
+    return min(max(float(value), 0.0), MAX_INSTANT) if value == value else 0.0
+
+
 def clean_tag_name(name: str) -> str:
-    return re.sub(r"\s+", " ", unicodedata.normalize("NFC", name)).strip()[:MAX_TAG_NAME]
+    plain = unicodedata.normalize("NFC", _text(name))
+    return re.sub(r"\s+", " ", plain).strip()[:MAX_TAG_NAME]
 
 
 def tag_key(name: str) -> str:
@@ -173,7 +190,7 @@ def read_tags(doc: Doc[Any]) -> TagIndex:
     """Reads the tags, ignoring malformed entries and merging namesakes."""
     raw: list[TagNode] = []
     for key, entry in doc.get(TAGS, type=Map).items():
-        tag_id = _uuid(key)
+        tag_id = _key(key)
         if tag_id is None or not isinstance(entry, Map):
             continue
         name = entry.get("name")
@@ -195,7 +212,7 @@ def read_tree(doc: Doc[Any]) -> list[PageNode]:
     pages = doc.get(PAGES, type=Map)
     nodes: list[PageNode] = []
     for key, entry in pages.items():
-        page_id = _uuid(key)
+        page_id = _key(key)
         if page_id is None or not isinstance(entry, Map):
             continue
         title = entry.get("title")
@@ -207,11 +224,11 @@ def read_tree(doc: Doc[Any]) -> list[PageNode]:
             PageNode(
                 id=page_id,
                 parent_id=_uuid(entry.get("parent")),
-                order=order[:MAX_ORDER] if isinstance(order, str) else "",
-                title=str(title) if isinstance(title, Text) else "",
-                icon=icon[:MAX_ICON] if isinstance(icon, str) else None,
-                trashed_at_ms=float(trashed) if isinstance(trashed, int | float) else None,
-                kind=kind[:MAX_KIND] if isinstance(kind, str) and kind else "page",
+                order=_text(order)[:MAX_ORDER] if isinstance(order, str) else "",
+                title=_text(str(title)[:MAX_TITLE]) if isinstance(title, Text) else "",
+                icon=_text(icon)[:MAX_ICON] if isinstance(icon, str) else None,
+                trashed_at_ms=_instant(trashed),
+                kind=(_text(kind)[:MAX_KIND] if isinstance(kind, str) else "") or "page",
                 tag_ids=_tag_ids(entry),
                 template=entry.get("template") is True,
                 review_at=_day(entry.get("reviewAt")),
@@ -271,7 +288,7 @@ def read_synced(doc: Doc[Any]) -> list[PageNode]:
     removed by the clean-up (#35) is not."""
     nodes: list[PageNode] = []
     for key, entry in doc.get(SYNCED, type=Map).items():
-        sync_id = _uuid(key)
+        sync_id = _key(key)
         if sync_id is None or not _live_synced(entry):
             continue
         nodes.append(PageNode(sync_id, None, "", "", None, None, kind=SYNCED_KIND))
@@ -308,6 +325,35 @@ def mark_synced_removed(doc: Doc[Any], sync_ids: Iterable[UUID], now_ms: float) 
                 entry[SYNCED_REMOVED_AT] = float(now_ms)
                 changed = True
     return doc.get_update(before) if changed else b""
+
+
+# Ancestors looked at above a page: no real tree goes that deep, and a longer chain would
+# cost its length again for each of its pages.
+MAX_ANCESTORS: Final = 256
+
+
+def ancestors_of(nodes: Mapping[UUID, PageNode], page_id: UUID) -> list[UUID]:
+    """The pages above a page, the nearest first (`MAX_ANCESTORS` at most)."""
+    out: dict[UUID, None] = {}
+    current = nodes[page_id].parent_id if page_id in nodes else None
+    while current is not None and current not in out and len(out) < MAX_ANCESTORS:
+        out[current] = None
+        current = nodes[current].parent_id if current in nodes else None
+    return list(out)
+
+
+def pages_under(scope: UUID, parents: Mapping[UUID, UUID | None]) -> set[UUID]:
+    """`scope` and the pages below it, with the parents of `effective_parents`."""
+    children: dict[UUID | None, list[UUID]] = {}
+    for page, parent in parents.items():
+        children.setdefault(parent, []).append(page)
+    found = {scope}
+    todo = [scope]
+    while todo:
+        below = children.get(todo.pop(), [])
+        found.update(below)
+        todo.extend(below)
+    return found
 
 
 def in_trash(nodes: list[PageNode], parents: dict[UUID, UUID | None]) -> set[UUID]:

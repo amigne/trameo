@@ -10,11 +10,16 @@ nothing at all (a device sending again what the server already has, as when it r
 is recorded as `{}` (`NOTHING`): it stays stored, but belongs to nobody's history.
 """
 
-from collections.abc import Iterable, Iterator
+import logging
+import math
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from contextlib import contextmanager
+from functools import partial
 from typing import Any
 
-from pycrdt import Doc, Map, Text
+from pycrdt import Array, Doc, Map, Text, XmlElement, XmlFragment
+
+logger = logging.getLogger(__name__)
 
 WHOLE = "*"
 PROP_PREFIX = "prop:"
@@ -22,6 +27,10 @@ PROP_PREFIX = "prop:"
 CREATED_FIELDS = ("kind", "parent", "title", "template")
 
 Touched = dict[str, list[str]]
+
+MAX_DEPTH = 100
+# Shared types inside each other in a document: past it, what is deeper is removed.
+MAX_NESTED = 300
 
 # Recorded for an update that changed nothing in the document.
 NOTHING: Touched = {}
@@ -45,6 +54,22 @@ def collect(events: Iterable[Any], into: dict[str, set[str]]) -> None:
         else:
             # Inside a field (the text of a title, a nested value).
             into.setdefault(entry, set()).add(str(path[1]))
+
+
+def storable(value: Any, depth: int = 0) -> Any:
+    """`value` as PostgreSQL stores JSON: without the null character, nor numbers without a
+    value, nor what is nested past `MAX_DEPTH`. An update is recorded whatever it holds."""
+    if depth > MAX_DEPTH:
+        return None
+    if isinstance(value, str):
+        return value.replace("\x00", "")
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, Mapping):
+        return {str(storable(str(k))): storable(v, depth + 1) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [storable(v, depth + 1) for v in value]
+    return value if value is None or isinstance(value, int) else str(value)
 
 
 def as_record(found: dict[str, set[str]], changed: bool = True) -> Touched | None:
@@ -100,14 +125,27 @@ class Tracked:
         self.found: dict[str, set[str]] = {}
         self.values: dict[str, Any] = {}
         self.changed = False
+        # Where a change was made deeper than `MAX_NESTED`: top-level type, then its path.
+        self.too_deep: set[tuple[Any, ...]] = set()
+
+    def look(self, name: str, events: Iterable[Any]) -> None:
+        for event in events:
+            path = list(getattr(event, "path", ()))
+            if len(path) > MAX_NESTED:
+                self.too_deep.add((name, *path[:MAX_NESTED]))
 
     def observe(self, events: Iterable[Any]) -> None:
+        # The document is changing: an error here would leave it changed and not stored.
         events = list(events)
-        collect(events, self.found)
-        collect_values(events, self.values)
+        try:
+            collect(events, self.found)
+            collect_values(events, self.values)
+        except Exception:
+            logger.warning("sync: an update could not be described", exc_info=True)
 
     def record(self) -> Touched | None:
-        return as_record(self.found, self.changed)
+        found: Touched | None = storable(as_record(self.found, self.changed))
+        return found
 
     def changes(self) -> dict[str, Any] | None:
         """Properties changed (before, after) and entries created; None if neither."""
@@ -119,13 +157,19 @@ class Tracked:
         created = self.values.get("created", {})
         if not props and not created:
             return None
-        return {"props": props, "created": created}
+        found: dict[str, Any] = storable({"props": props, "created": created})
+        return found
 
 
 @contextmanager
-def tracking(doc: Doc[Any], map_name: str | None) -> Iterator[Tracked]:
+def tracking(
+    doc: Doc[Any],
+    map_name: str | None,
+    roots: Mapping[str, Any] | None = None,
+) -> Iterator[Tracked]:
     """Collects what the transactions applied inside the block change: in the item map
-    (none for a document without one), and whether they changed the document at all."""
+    (none for a document without one), and whether they changed the document at all; in
+    `roots` (top-level types by name), what goes too deep."""
     tracked = Tracked()
 
     def changed(_event: Any) -> None:
@@ -135,9 +179,40 @@ def tracking(doc: Doc[Any], map_name: str | None) -> Iterator[Tracked]:
     doc_subscription = doc.observe(changed)
     items = doc.get(map_name, type=Map) if map_name is not None else None
     subscription = items.observe_deep(tracked.observe) if items is not None else None
+    watched = []
+    for name, kind in (roots or {}).items():
+        root = doc.get(name, type=kind)
+        watched.append((root, root.observe_deep(partial(tracked.look, name))))
     try:
         yield tracked
+    except SystemError:
+        # pycrdt could not describe the change to its observers (a value nested too deep for
+        # Python): it is applied all the same, so it must be stored.
+        logger.warning("sync: an update could not be described", exc_info=True)
+        tracked.changed = True
     finally:
         doc.unobserve(doc_subscription)
         if items is not None and subscription is not None:
             items.unobserve(subscription)
+        for root, found in watched:
+            root.unobserve(found)
+
+
+def prune(doc: Doc[Any], roots: Mapping[str, Any], paths: Collection[tuple[Any, ...]]) -> None:
+    """Removes what is at `paths` (`Tracked.too_deep`), each the way to a shared type."""
+    with doc.transaction():
+        # The last ones first: a removal moves the ones after it.
+        for name, *steps in sorted(paths, key=lambda path: [str(p).zfill(12) for p in path])[::-1]:
+            holder: Any = None
+            node: Any = doc.get(name, type=roots[name])
+            for step in steps:
+                inner = node.children if isinstance(node, XmlFragment | XmlElement) else node
+                if not isinstance(inner, Map | Array) and inner is node:
+                    break
+                try:
+                    found = inner[step]
+                except KeyError, IndexError:
+                    break
+                holder, node = (inner, step), found
+            if holder is not None:
+                del holder[0][holder[1]]

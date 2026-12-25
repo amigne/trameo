@@ -18,6 +18,7 @@ from uuid import UUID
 
 from pycrdt import Doc, Map
 
+from trameo.core.pause import Pause
 from trameo.core.rollup_types import (  # noqa: F401  (re-exported)
     ROLLUP_FUNCTIONS,
     RollupError,
@@ -33,17 +34,23 @@ from trameo.documents.properties import (
     LinkedColumns,
     PropertyDef,
     RollupState,
+    ValueReader,
     clean_property_name,
     column_value_type,
+    first_by_name,
     former_member,
     formula_types,
     normalize_value,
     read_properties,
     root_entry,
-    row_values,
 )
 from trameo.documents.rows import database_rows
 from trameo.documents.tree import PAGES
+
+# Characters of a list, and of all those of a database: a few linked pages with long titles
+# would otherwise be written again in every row.
+MAX_LIST = 10_000
+MAX_LISTED = 50_000_000
 
 
 def _is_empty(value: Any, value_type: str) -> bool:
@@ -73,6 +80,11 @@ def _item_key(item: Any) -> str:
     if _is_number(item):
         return f"number:{formula.number_text(float(item))}"
     return f"string:{item}"
+
+
+def _units(text: str) -> int:
+    """Length of a text as JavaScript counts it."""
+    return len(text) + sum(1 for c in text if c > "\uffff") if not text.isascii() else len(text)
 
 
 def _number(value: float) -> int | float:
@@ -135,7 +147,16 @@ def run_rollup(
         end = sorted(d.get("end") or d["start"] for d in ranges)[-1]
         return {"start": start} if end == start else {"start": start, "end": end}
     if fn == "list":
-        out = [t for value in filled for t in text(value) if t != ""]
+        out: list[str] = []
+        left = MAX_LIST
+        for item in (t for value in filled for t in text(value) if t != ""):
+            if _units(item) > left:
+                # The start of the item, never half of a character.
+                cut = item.encode("utf-16-le")[: 2 * left].decode("utf-16-le", "ignore")
+                out.append(cut + "…")
+                break
+            left = max(left - _units(item) - 2, 0)
+            out.append(item)
         return ", ".join(out) if out else None
     return None
 
@@ -196,25 +217,26 @@ def rollup_targets(db: Doc[Any], reverse_names: Mapping[str, str]) -> list[UUID]
     return out
 
 
-def reads_rollup(
-    column: PropertyDef, by_name: Mapping[str, PropertyDef], seen: set[str] | None = None
-) -> bool:
+def reads_rollup(column: PropertyDef, by_name: Mapping[str, PropertyDef]) -> bool:
     """Whether a column reads a rollup: is one, or is a formula that reads one, directly
     or through other formulas (`by_name`: the columns of its database by lowercase name)."""
-    if column.type == ROLLUP:
-        return True
-    seen = seen if seen is not None else set()
-    if column.type != "formula" or column.id in seen:
-        return False
-    seen.add(column.id)
-    try:
-        names = formula.formula_properties(formula.parse_formula(column.formula))
-    except formula.FormulaError:
-        return False
-    for name in names:
-        target = by_name.get(clean_property_name(name).lower())
-        if target is not None and reads_rollup(target, by_name, seen):
+    seen = {column.id}
+    waiting = [column]
+    while waiting:
+        current = waiting.pop()
+        if current.type == ROLLUP:
             return True
+        if current.type != "formula":
+            continue
+        try:
+            names = formula.formula_properties(formula.parse_formula(current.formula))
+        except formula.FormulaError:
+            continue
+        for name in names:
+            target = by_name.get(clean_property_name(name).lower())
+            if target is not None and target.id not in seen:
+                seen.add(target.id)
+                waiting.append(target)
     return False
 
 
@@ -229,7 +251,7 @@ class _Linked:
     values: dict[str, dict[str, Any]]
 
 
-def rollup_columns(
+async def rollup_columns(
     root: Doc[Any],
     database_id: UUID,
     db: Doc[Any],
@@ -252,25 +274,30 @@ def rollup_columns(
     states: dict[str, RollupState] = {}
     values: dict[str, dict[str, Any]] = {r: dict(v) for r, v in reverse.values.items()}
     linked_cache: dict[UUID, _Linked] = {}
+    # Linked rows of each row by relation, read once however many rollups read it.
+    ids_of: dict[str, dict[str, list[str]]] = {}
+    listed = 0
+    pause = Pause()
 
-    def linked_rows(target: UUID) -> _Linked:
+    async def linked_rows(target: UUID) -> _Linked:
         """Columns and values of the rows of a linked database, computed once."""
         if target not in linked_cache:
             doc = docs[target]
             columns = read_properties(doc)
             entries = doc.get(PAGES, type=Map)
             found: dict[str, dict[str, Any]] = {}
+            reader = ValueReader(columns)
             for row in database_rows(root, target):
+                await pause()
                 entry = entries.get(str(row.id))
-                found[str(row.id)] = row_values(
-                    columns,
+                found[str(row.id)] = reader.values(
                     entry if isinstance(entry, Map) else None,
                     root_entry(root, row.id),
                     names,
                     page_titles,
                 )
             linked_cache[target] = _Linked(
-                columns, {c.name.lower(): c for c in columns}, formula_types(columns), found
+                columns, first_by_name(columns), formula_types(columns), found
             )
         return linked_cache[target]
 
@@ -289,7 +316,7 @@ def rollup_columns(
         target = UUID(target_id)
         if target not in docs:
             continue
-        target_rows = linked_rows(target)
+        target_rows = await linked_rows(target)
         read = next((c for c in target_rows.columns if c.id == prop.rollup_column), None)
         if read is None:
             states[prop.id] = RollupState(error="column")
@@ -313,18 +340,28 @@ def rollup_columns(
                 lambda page: page_titles.get(page, ""),
             )
 
-        for row in rows:
-            row_id = str(row.id)
-            if relation.type == REVERSE_RELATION:
-                ids = reverse.values.get(row_id, {}).get(relation.id) or []
-            else:
-                entry = db.get(PAGES, type=Map).get(row_id)
-                raw = entry.get(PROP_PREFIX + relation.id) if isinstance(entry, Map) else None
-                ids = normalize_value(relation, raw) or []
-            linked = target_rows.values
-            result = run_rollup(
-                fn, kind, [linked[i].get(read.id) for i in ids if i in linked], text
+        linked = target_rows.values
+        if relation.id not in ids_of:
+            ids_of[relation.id] = {}
+            for row in rows:
+                await pause()
+                row_id = str(row.id)
+                if relation.type == REVERSE_RELATION:
+                    ids = reverse.values.get(row_id, {}).get(relation.id) or []
+                else:
+                    entry = db.get(PAGES, type=Map).get(row_id)
+                    raw = entry.get(PROP_PREFIX + relation.id) if isinstance(entry, Map) else None
+                    ids = normalize_value(relation, raw) or []
+                ids_of[relation.id][row_id] = [i for i in ids if i in linked]
+        for row_id, ids in ids_of[relation.id].items():
+            await pause()
+            result = (
+                run_rollup(fn, kind, [linked[i].get(read.id) for i in ids], text)
+                if listed <= MAX_LISTED
+                else None
             )
+            if fn == "list" and isinstance(result, str):
+                listed += len(result)
             if result is not None:
                 values.setdefault(row_id, {})[prop.id] = result
     return LinkedColumns(reverse.names, values, states)

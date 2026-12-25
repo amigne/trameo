@@ -3,6 +3,7 @@ events (ADR 0032)."""
 
 import base64
 import binascii
+import codecs
 import json
 import re
 from collections.abc import AsyncIterator
@@ -10,6 +11,8 @@ from dataclasses import dataclass, field
 from typing import Any, Final, Literal, get_args
 
 import httpx
+
+from trameo.core.network import body_pieces
 
 Provider = Literal["anthropic", "openai", "gemini", "mistral", "deepseek", "voyage", "custom"]
 PROVIDERS: Final[tuple[Provider, ...]] = get_args(Provider)
@@ -271,7 +274,7 @@ async def read_body(response: httpx.Response, limit: int) -> bytes:
     if length.isdigit() and int(length) > limit:
         raise ProviderError("provider_response_too_large")
     body = bytearray()
-    async for chunk in response.aiter_bytes():
+    async for chunk in body_pieces(response):
         body += chunk
         if len(body) > limit:
             raise ProviderError("provider_response_too_large")
@@ -291,9 +294,15 @@ async def request_json(
 
 
 async def read_lines(response: httpx.Response) -> AsyncIterator[str]:
-    """The lines of a streamed response, none longer than `MAX_EVENT`."""
+    """The lines of a streamed response, none longer than `MAX_EVENT`, `MAX_ANSWER` in all."""
     pending = ""
-    async for text in response.aiter_text():
+    total = 0
+    decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+    async for chunk in body_pieces(response):
+        text = decoder.decode(chunk)
+        total += len(text)
+        if total > MAX_ANSWER:
+            raise ProviderError("provider_response_too_large")
         pending += text
         # A "\r" at the end may be the first half of a "\r\n" split between two chunks.
         cut = len(pending) - 1 if pending.endswith("\r") else len(pending)

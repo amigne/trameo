@@ -30,9 +30,11 @@ The interface and this guide exist in English and in French. To change the langu
 - [Desktop application (Windows)](desktop-app.md): installing, connecting to your server, working offline.
 - [Android application](android-app.md): installing, connecting, Trameo on a phone screen.
 - [Administration](administration.md): invitations, accounts, backups and AI, for the administrator of the server.
+- [Installing and updating a server](installation.md): Docker, the first account, HTTPS, updates, a forgotten password.
+- [Backing up and restoring](backup.md): settings and alerts, copies, encryption, restoring.
 - [Keyboard shortcuts](shortcuts.md).
 - [Tutorial](tutorial/README.md): a progressive tour of Trameo, lesson by lesson.
 
 ## For whoever runs the server
 
-Installing, updating and backing up a Trameo server are explained apart from this guide: see the [README of the project](../../../README.md), [importing on the server side](../../import.md) and [backups](../../sauvegarde.md).
+Start with [Installing and updating a server](installation.md), then set up [backups](backup.md). [Administration](administration.md) explains the settings found in Trameo itself, and [importing on the server side](../../import.md) the imports made by scripts.

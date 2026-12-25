@@ -62,6 +62,12 @@ function span(node: BlockNode): number {
     : 1;
 }
 
+/**
+ * Cells a table is written with at most, those added for merged cells and short rows
+ * included (same limit in Python). A larger one is written without them.
+ */
+const MAX_TABLE_CELLS = 100_000;
+
 /** Content of a cell on a single line: blocks and line breaks become `<br>`. */
 function cellMarkdown(cell: BlockNode, ctx: MarkdownContext): string {
   return ctx
@@ -71,13 +77,14 @@ function cellMarkdown(cell: BlockNode, ctx: MarkdownContext): string {
     .replace(/\n/g, "<br>");
 }
 
-function rowCells(row: BlockNode, ctx: MarkdownContext, width: number): string[] {
+function rowCells(row: BlockNode, ctx: MarkdownContext, width: number, fill: boolean): string[] {
   const cells: string[] = [];
   for (const cell of row.content ?? []) {
     cells.push(cellMarkdown(cell, ctx));
+    if (!fill) continue;
     for (let i = 1; i < span(cell); i++) cells.push("");
   }
-  while (cells.length < width) cells.push("");
+  while (fill && cells.length < width) cells.push("");
   return cells;
 }
 
@@ -89,20 +96,22 @@ function line(cells: readonly string[]): string {
 function tableMarkdown(node: BlockNode, ctx: MarkdownContext): string {
   const rows = (node.content ?? []).filter((row) => row.type === "tableRow");
   if (rows.length === 0) return "";
-  const width = Math.max(
-    1,
-    ...rows.map((row) => (row.content ?? []).reduce((sum, cell) => sum + span(cell), 0)),
-  );
+  const widest = (size: (row: BlockNode) => number) =>
+    rows.reduce((most, row) => Math.max(most, size(row)), 1);
+  let width = widest((row) => (row.content ?? []).reduce((sum, cell) => sum + span(cell), 0));
+  const fill = width * rows.length <= MAX_TABLE_CELLS;
+  if (!fill) width = widest((row) => row.content?.length ?? 0);
   const first = rows[0] as BlockNode;
   const hasHeader =
     (first.content ?? []).length > 0 &&
     (first.content ?? []).every((cell) => cell.type === "tableHeader");
   const body = hasHeader ? rows.slice(1) : rows;
-  const head = hasHeader ? rowCells(first, ctx, width) : Array<string>(width).fill("");
+  const head = hasHeader ? rowCells(first, ctx, width, fill) : [];
+  while (head.length < width) head.push("");
   return [
     line(head),
     line(Array<string>(width).fill("---")),
-    ...body.map((row) => line(rowCells(row, ctx, width))),
+    ...body.map((row) => line(rowCells(row, ctx, width, fill))),
   ].join("\n");
 }
 

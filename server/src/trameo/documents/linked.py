@@ -40,4 +40,4 @@ async def load_linked(
     for target in rollup_targets(db, reverse.names):
         if target in live:
             await doc_of(target)
-    return rollup_columns(root, database_id, db, reverse, docs, people, page_titles(root))
+    return await rollup_columns(root, database_id, db, reverse, docs, people, page_titles(root))

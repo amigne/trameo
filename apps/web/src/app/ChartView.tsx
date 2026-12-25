@@ -102,7 +102,13 @@ function useWidth() {
  * number of rows.
  */
 export function ticks(low: number, high: number, whole = false): number[] {
-  if (low === high) high = low + 1;
+  low = Math.max(low, -1e300);
+  high = Math.min(high, 1e300);
+  // Steps too small, or too close to one another, for numbers to tell them apart.
+  if (!(high - low > Math.max(Math.abs(low), Math.abs(high)) * 1e-9 && high - low > 1e-300)) {
+    const middle = low;
+    high = middle + Math.max(1, Math.abs(middle) * 1e-6);
+  }
   const raw = (high - low) / 4;
   const power = 10 ** Math.floor(Math.log10(raw));
   let step = ([1, 2, 2.5, 5, 10].find((m) => m * power >= raw) ?? 10) * power;

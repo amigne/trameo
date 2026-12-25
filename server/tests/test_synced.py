@@ -4,11 +4,13 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import httpx
+import pytest
 from fastapi import FastAPI
 from pycrdt import Doc, Map, XmlFragment
 
 from tests.conftest import Account
 from trameo.blocks import Node, collect_synced_ids, expand_synced, write_fragment
+from trameo.blocks.synced import MAX_CHARS, MAX_NODES
 from trameo.documents import projected_nodes
 from trameo.documents.tree import (
     CONTENT,
@@ -325,3 +327,31 @@ async def test_a_page_showing_a_template_is_reindexed_when_its_access_changes(
     await services.hub.apply_server_update(admin.root_doc_id, root.get_update(before))
     await _settle(app)
     assert "Ligne" not in await _search(client, admin, "abracadabrantesque")
+
+
+@pytest.mark.parametrize("text", ["x", "x" * 300_000])
+async def test_contents_shown_many_times_are_limited(text: str) -> None:
+    """Each content shows the next one several times: the page does not grow without limit."""
+    ids = [uuid4() for _ in range(8)]
+
+    def shown(index: int) -> list[Node]:
+        if index == len(ids):
+            return []
+        return [{"type": "syncedBlock", "attrs": {"syncId": str(ids[index])}}] * 12
+
+    async def load(sync_id: UUID) -> Node | None:
+        paragraph = {"type": "paragraph", "content": [{"type": "text", "text": text}]}
+        return {"type": "doc", "content": [paragraph, *shown(ids.index(sync_id) + 1)]}
+
+    expanded = await expand_synced({"type": "doc", "content": shown(0)}, load)
+    nodes = chars = 0
+    stack = [expanded]
+    while stack:
+        node = stack.pop()
+        nodes += 1
+        chars += len(node.get("text", ""))
+        stack.extend(node.get("content", []))
+    assert nodes < 2 * MAX_NODES
+    assert chars < MAX_CHARS + 300_000
+    # What fits is shown.
+    assert expanded["content"][0]["content"][0]["type"] == "paragraph"

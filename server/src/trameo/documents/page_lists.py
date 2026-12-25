@@ -15,8 +15,15 @@ from pycrdt import Doc, Map, XmlFragment
 
 from trameo.blocks import Node
 from trameo.blocks.content import fragment_to_json
-from trameo.documents.properties import database_columns, page_values
-from trameo.documents.tree import CONTENT, ai_levels, effective_parents, in_trash, read_tree
+from trameo.documents.properties import ValueReader, database_columns, page_values
+from trameo.documents.tree import (
+    CONTENT,
+    ai_levels,
+    effective_parents,
+    in_trash,
+    pages_under,
+    read_tree,
+)
 
 PAGE_LIST = "pageList"
 LIST_KINDS = ("children", "tagged", "recent", "tasks")
@@ -62,10 +69,17 @@ def _edited_at(pages: Map[Any], page_id: UUID) -> float:
     return float(value) if isinstance(value, int | float) else 0.0
 
 
-def _matches(root: Doc[Any], page_id: UUID, tags: tuple[UUID, ...], prop: str, value: str) -> bool:
+def _matches(
+    root: Doc[Any],
+    page_id: UUID,
+    tags: tuple[UUID, ...],
+    prop: str,
+    value: str,
+    reader: ValueReader,
+) -> bool:
     if prop == TAGS_PROPERTY:
         return any(str(tag) == value for tag in tags)
-    for definition, found in page_values(root, page_id):
+    for definition, found in page_values(root, page_id, reader=reader):
         if definition.id != prop:
             continue
         if isinstance(found, bool):
@@ -74,11 +88,11 @@ def _matches(root: Doc[Any], page_id: UUID, tags: tuple[UUID, ...], prop: str, v
             return value in [str(v) for v in found]
         return str(found) == value
     # An unchecked box has no value.
-    return value == "false" and _is_checkbox(root, prop)
+    return value == "false" and _is_checkbox(reader, prop)
 
 
-def _is_checkbox(root: Doc[Any], prop: str) -> bool:
-    return any(p.id == prop and p.type == "checkbox" for p in database_columns(root))
+def _is_checkbox(reader: ValueReader, prop: str) -> bool:
+    return any(p.id == prop and p.type == "checkbox" for p in reader.props)
 
 
 def listed_pages(
@@ -119,10 +133,14 @@ def listed_pages(
         if not prop or not value:
             return []
         kept = {n.id for n in shown}
+        columns = database_columns(root)
+        if not any(p.id == prop and p.type == "formula" for p in columns):
+            columns = [p for p in columns if p.id == prop]
+        reader = ValueReader(columns)
         found = [
             n
             for n in _tree_order(nodes, parents)
-            if n.id in kept and _matches(root, n.id, n.tag_ids, prop, value)
+            if n.id in kept and _matches(root, n.id, n.tag_ids, prop, value, reader)
         ]
         return [ListedPage(n.id, n.title, n.icon) for n in found[:MAX_LIMIT]]
     if kind == "recent":
@@ -152,12 +170,11 @@ def _tree_order(nodes: list[Any], parents: dict[UUID, UUID | None]) -> list[Any]
         siblings.sort(key=lambda n: (n.order, str(n.id)))
     out: list[Any] = []
 
-    def walk(parent: UUID | None) -> None:
-        for node in children.get(parent, []):
-            out.append(node)
-            walk(node.id)
-
-    walk(None)
+    waiting = list(reversed(children.get(None, [])))
+    while waiting:
+        node = waiting.pop()
+        out.append(node)
+        waiting += reversed(children.get(node.id, []))
     return out
 
 
@@ -214,14 +231,7 @@ async def open_tasks(
     trashed = in_trash(nodes, parents)
     readable = _readable(nodes, parents, levels)
 
-    def under(page: UUID) -> bool:
-        current: UUID | None = page
-        while current is not None:
-            if current == scope:
-                return True
-            current = parents.get(current)
-        return False
-
+    under = pages_under(scope, parents) if scope is not None else None
     pages = root.get("pages", type=Map)
     candidates = sorted(
         (
@@ -231,7 +241,7 @@ async def open_tasks(
             and not n.template
             and n.id not in trashed
             and readable(n.id)
-            and (scope is None or under(n.id))
+            and (under is None or n.id in under)
         ),
         key=lambda n: -_edited_at(pages, n.id),
     )[:MAX_TASK_PAGES]

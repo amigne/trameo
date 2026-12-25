@@ -7,14 +7,15 @@ pages follow at once."""
 
 from __future__ import annotations
 
+import asyncio
 import time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 from uuid import UUID
 
 from pycrdt import Doc, Map, XmlFragment
 
 from trameo.documents.tree import AI_ACCESS, CONTENT, PAGES, ai_levels, effective_parents, read_tree
-from trameo.transfer.workspace_archive import ROOT_TYPES, append_children, remap_in_place
+from trameo.transfer.workspace_archive import append_children, remap_in_place, remapped_update
 from trameo.workspaces.service import root_doc_id
 
 if TYPE_CHECKING:
@@ -25,6 +26,13 @@ class MergeError(Exception):
     def __init__(self, message: str, code: str) -> None:
         super().__init__(message)
         self.code = code
+
+
+# Size of the two documents together, in bytes: a page merged again and again into another
+# doubles each time.
+MAX_MERGED: Final = 16 * 1024 * 1024
+# Blocks of one page times those of the other.
+MAX_MERGED_BLOCKS: Final = 10_000_000
 
 
 async def _copy_of(services: Services, doc_id: str) -> Doc[Any]:
@@ -38,6 +46,27 @@ async def _apply(services: Services, doc_id: str, doc: Doc[Any], before: bytes, 
     update = doc.get_update(before)
     if update:
         await services.hub.apply_server_update(doc_id, update, user)
+
+
+def merged_update(kept: bytes, other: bytes, ids: dict[str, str]) -> bytes:
+    """What adds the content of `other` at the end of `kept`, both given as updates; the
+    links of `ids` in it are rewritten."""
+    if len(other) + len(kept) > MAX_MERGED:
+        raise MergeError("The merged page would be too long", "merge_too_long")
+    source: Doc[Any] = Doc()
+    source.apply_update(other)
+    target: Doc[Any] = Doc()
+    target.apply_update(kept)
+    before = target.get_state()
+    content, moved = target.get(CONTENT, type=XmlFragment), source.get(CONTENT, type=XmlFragment)
+    # Each block added goes past those already there.
+    if len(content.children) * len(moved.children) > MAX_MERGED_BLOCKS:
+        raise MergeError("The merged page would be too long", "merge_too_long")
+    with target.transaction():
+        append_children(content, moved)
+        # Links of the moved content to the merged page now lead to the kept one.
+        remap_in_place(content, ids)
+    return target.get_update(before)
 
 
 async def merge_pages(
@@ -77,31 +106,30 @@ async def merge_pages(
     ids = {str(other_id): str(kept_id)}
 
     # The content, at the end of the kept page.
-    other = await _copy_of(services, str(other_id))
-    kept = await _copy_of(services, str(kept_id))
-    before = kept.get_state()
-    with kept.transaction(origin="merge"):
-        append_children(kept.get(CONTENT, type=XmlFragment), other.get(CONTENT, type=XmlFragment))
-        # Links of the moved content to the merged page now lead to the kept one.
-        remap_in_place(kept.get(CONTENT, type=XmlFragment), ids)
-    await _apply(services, str(kept_id), kept, before, user)
+    other = (await services.load_doc(str(other_id))).get_update()
+    kept = (await services.load_doc(str(kept_id))).get_update()
+    # Away from the loop: long pages take seconds.
+    added = await asyncio.to_thread(merged_update, kept, other, ids)
+    await services.hub.apply_server_update(str(kept_id), added, user)
 
     # Links to it from the other documents: pages, databases, synced contents.
     others = [str(p) for p in pages if p not in (kept_id, other_id)]
     for doc_id in sorted(await services.store.mentioning(others, [str(other_id)])):
-        doc = await _copy_of(services, doc_id)
-        before = doc.get_state()
-        present = set(doc.keys())
-        with doc.transaction(origin="merge"):
-            for name, kind in ROOT_TYPES.items():
-                if name in present:
-                    remap_in_place(doc.get(name, type=kind), ids)
-        await _apply(services, doc_id, doc, before, user)
+        stored = (await services.load_doc(doc_id)).get_update()
+        update = await asyncio.to_thread(remapped_update, stored, ids)
+        if update is not None:
+            await services.hub.apply_server_update(doc_id, update, user)
 
     # The tree: relations and subpages follow; the merged page goes to the trash. The kept
     # page takes the AI access of the merged one when it is more restricted (#735).
     nodes = read_tree(root)
-    levels = ai_levels(nodes, effective_parents(nodes))
+    parents = effective_parents(nodes)
+    levels = ai_levels(nodes, parents)
+    # The kept page may be under the merged one: it takes its place in the tree, since it
+    # would otherwise end up under itself.
+    above = parents.get(kept_id)
+    while above is not None and above != other_id:
+        above = parents[above]
     strictness = {"all": 0, "local": 1, "off": 2}
     stricter = levels.get(other_id, "all")
     before = root.get_state()
@@ -111,6 +139,14 @@ async def merge_pages(
             levels.get(kept_id, "all"), 0
         ):
             kept_entry[AI_ACCESS] = stricter
+        if isinstance(kept_entry, Map) and above == other_id:
+            place = parents[other_id]
+            kept_entry["parent"] = str(place) if place is not None else None
+            # What it had from the pages it leaves, it keeps as its own.
+            had = max(stricter, levels.get(kept_id, "all"), key=lambda v: strictness.get(v, 0))
+            there = levels.get(place, "all") if place is not None else "all"
+            if strictness.get(had, 0) > strictness.get(there, 0):
+                kept_entry[AI_ACCESS] = had
         for key, entry in list(entries.items()):
             if key != str(other_id) and isinstance(entry, Map):
                 remap_in_place(entry, ids)

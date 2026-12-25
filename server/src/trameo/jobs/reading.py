@@ -1,6 +1,9 @@
 """Reading rules shared by the API and the worker (which may not import the API)."""
 
+import asyncio
+import time
 from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
@@ -13,6 +16,8 @@ from trameo.documents.automation_ops import TEMPLATE_PARENT, expand_template, te
 from trameo.documents.linked import load_linked
 from trameo.documents.page_lists import expand_page_lists, has_page_list
 from trameo.documents.properties import (
+    LinkedColumns,
+    ValueReader,
     database_columns,
     former_member,
     page_titles,
@@ -29,7 +34,14 @@ from trameo.documents.row_template import (
     row_variables,
 )
 from trameo.documents.search_text import page_content
-from trameo.documents.tree import ai_levels, effective_parents, read_synced, read_tree, tree_of
+from trameo.documents.tree import (
+    PageNode,
+    ai_levels,
+    effective_parents,
+    read_synced,
+    read_tree,
+    tree_of,
+)
 from trameo.files import AttachmentInfo, FileService
 from trameo.identity import IdentityService, UserInfo
 from trameo.workspaces import root_doc_id
@@ -127,26 +139,92 @@ async def member_names(
     return {str(uid): (user.name or "").strip() or "Membre" for uid, user in users.items()}
 
 
-async def render_row_template_of(
+@dataclass(slots=True)
+class _Shown:
+    """What all the rows of a database read to show its template."""
+
+    root: Doc[Any]
+    nodes: dict[UUID, PageNode]
+    database: Doc[Any]
+    template: Node
+    names: dict[str, str]
+    titles: dict[str, str]
+    linked: LinkedColumns
+    columns: list[Column]
+    reader: ValueReader
+
+
+class _Entry:
+    """What a database shows, being read or read, and the documents it was read from."""
+
+    def __init__(self) -> None:
+        self.lock = asyncio.Lock()
+        self.since = time.monotonic()
+        self.docs: set[str] = set()
+        self.read = False
+        self.shown: _Shown | None = None
+
+
+class RowTemplates:
+    """The templates shown by databases (#347), read once for all their rows: their values
+    depend on the whole database, which would otherwise be read again for each of them.
+
+    `changed` forgets those read from a document that changes. What depends on nothing
+    announced (people's names) is read again after `keep` seconds."""
+
+    def __init__(self, keep: float = 60.0, most: int = 8) -> None:
+        self._keep = keep
+        self._most = most
+        self._entries: dict[tuple[UUID, UUID, tuple[str, ...] | None], _Entry] = {}
+
+    def changed(self, doc_id: str) -> None:
+        for key in [k for k, entry in self._entries.items() if doc_id in entry.docs]:
+            del self._entries[key]
+
+    async def of(
+        self,
+        load_doc: LoadDoc,
+        workspace_id: UUID,
+        database_id: UUID,
+        people: People,
+        levels: tuple[str, ...] | None,
+    ) -> _Shown | None:
+        key = (workspace_id, database_id, levels)
+        entry = self._entries.get(key)
+        if entry is None or time.monotonic() - entry.since > self._keep:
+            entry = _Entry()
+            self._entries.pop(key, None)
+            while len(self._entries) >= self._most:
+                del self._entries[next(iter(self._entries))]
+            self._entries[key] = entry
+        found = entry
+        async with found.lock:
+            if not found.read:
+
+                async def load(doc_id: str) -> Doc[Any]:
+                    found.docs.add(doc_id)
+                    return await load_doc(doc_id)
+
+                found.shown = await _shown_template(load, workspace_id, database_id, people, levels)
+                found.read = True
+            return found.shown
+
+
+async def _shown_template(
     load_doc: LoadDoc,
     workspace_id: UUID,
-    page_id: UUID,
+    database_id: UUID,
     people: People,
-    levels: tuple[str, ...] | None = None,
-) -> RenderedRowTemplate | None:
-    """The template content of a row page (#347), filled with its values; None when the
-    page is not a row of a database showing a template of the same workspace. With
-    `levels` (a model reads it), computed on the pages whose AI access is one of them:
-    relations, rollups and titles leave the others out (#706)."""
+    levels: tuple[str, ...] | None,
+) -> _Shown | None:
     root = await load_doc(root_doc_id(workspace_id))
     if levels is not None:
         tree = read_tree(root)
         found = ai_levels(tree, effective_parents(tree))
         root = tree_of(root, {page for page, level in found.items() if level in levels})
     nodes = {node.id: node for node in read_tree(root)}
-    row = nodes.get(page_id)
-    database = nodes.get(row.parent_id) if row is not None and row.parent_id else None
-    if row is None or database is None or database.kind != "database":
+    database = nodes.get(database_id)
+    if database is None or database.kind != "database":
         return None
     database_entry = root_entry(root, database.id)
     raw = database_entry.get(CONTENT_TEMPLATE) if database_entry is not None else None
@@ -178,29 +256,68 @@ async def render_row_template_of(
     database_doc = await load_doc(str(database.id))
     names = dict(await people())
     linked = await load_linked(root, database.id, database_doc, load_doc, names)
-    titles = page_titles(root)
-    entry = root_entry(root, page_id)
+    shown = database_columns(database_doc, linked)
+    columns = [
+        Column(p.id, p.name, p.type, tuple((o.id, o.name) for o in p.options)) for p in shown
+    ]
+    return _Shown(
+        root,
+        nodes,
+        database_doc,
+        template_content,
+        names,
+        page_titles(root),
+        linked,
+        columns,
+        ValueReader(shown),
+    )
+
+
+async def render_row_template_of(
+    load_doc: LoadDoc,
+    workspace_id: UUID,
+    page_id: UUID,
+    database_id: UUID,
+    people: People,
+    levels: tuple[str, ...] | None = None,
+    templates: RowTemplates | None = None,
+) -> RenderedRowTemplate | None:
+    """The template content of a row page (#347) of `database_id`, filled with its values;
+    None when the database shows no template of the same workspace. With `levels` (a model
+    reads it), computed on the pages whose AI access is one of them: relations, rollups and
+    titles leave the others out (#706). `templates`: what the other rows have read."""
+    shown = await (templates or RowTemplates()).of(
+        load_doc, workspace_id, database_id, people, levels
+    )
+    row = shown.nodes.get(page_id) if shown is not None else None
+    if shown is None or row is None or row.parent_id != database_id:
+        return None
+    entry = root_entry(shown.root, page_id)
     values = {
         prop.id: value
-        for prop, value in page_values(database_doc, page_id, entry, names, titles, linked)
+        for prop, value in page_values(
+            shown.database,
+            page_id,
+            entry,
+            shown.names,
+            shown.titles,
+            shown.linked,
+            shown.reader,
+        )
     }
-    columns = [
-        Column(p.id, p.name, p.type, tuple((o.id, o.name) for o in p.options))
-        for p in database_columns(database_doc, linked)
-    ]
     created_by = entry.get("createdBy") if entry is not None else None
     variables = row_variables(
         row.title,
         entry.get("createdAt") if entry is not None else None,
         created_by if isinstance(created_by, str) else None,
-        columns,
+        shown.columns,
         values,
         ValueNames(
-            person=lambda account: names.get(account) or former_member(),
-            page=titles.get,
+            person=lambda account: shown.names.get(account) or former_member(),
+            page=shown.titles.get,
         ),
     )
-    return render_row_template(template_content, variables)
+    return render_row_template(shown.template, variables)
 
 
 def ai_loader(load_doc: LoadDoc, workspace_id: UUID, levels: tuple[str, ...]) -> LoadDoc:
@@ -234,11 +351,13 @@ def page_expander(
     workspace_id: UUID | None,
     people: People,
     levels: tuple[str, ...] | None = None,
+    templates: RowTemplates | None = None,
 ) -> ExpandPage:
     """Shows in a page's content what it shows from elsewhere: the template content of a
     row (#347), then the synced blocks (ADR 0028). For every read but the editor: exports,
     search, assistant, API. With `levels` (a model reads it), only what comes from pages
-    whose AI access is one of them (#670)."""
+    whose AI access is one of them (#670). `templates`: kept between pages."""
+    shown = templates if templates is not None else RowTemplates()
     if levels is not None and workspace_id is not None:
         load_doc = ai_loader(load_doc, workspace_id, levels)
     load_synced = synced_loader(documents, load_doc, workspace_id)
@@ -250,7 +369,18 @@ def page_expander(
             workspace = workspace_id
 
             async def render() -> RenderedRowTemplate | None:
-                return await render_row_template_of(load_owned, workspace, page_id, people, levels)
+                root = await load_doc(root_doc_id(workspace))
+                entry = root_entry(root, page_id)
+                raw = entry.get("parent") if entry is not None else None
+                try:
+                    database_id = UUID(raw) if isinstance(raw, str) else None
+                except ValueError:
+                    database_id = None
+                if database_id is None:
+                    return None
+                return await render_row_template_of(
+                    load_owned, workspace, page_id, database_id, people, levels, shown
+                )
 
             content = await expand_template_content(content, render)
         content = await expand_synced(content, load_synced)

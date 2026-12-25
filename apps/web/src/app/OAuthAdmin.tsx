@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Schemas } from "@trameo/api-client";
 import { currentFormats, dateTimeFormat, useFormats } from "@trameo/i18n";
 import { Button, Field, FormError, Select } from "@trameo/ui";
-import { Check, Trash2 } from "lucide-react";
+import { Check, Trash2, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "./api.ts";
 import { t } from "./i18n.ts";
@@ -115,6 +115,17 @@ export function OAuthAdminSection({ open }: { open: boolean }) {
           </Select>
         )}
       </Field>
+      {policy !== "off" && !settings.data.public_url_set && (
+        <p
+          role="alert"
+          className="flex items-start gap-2 rounded-md bg-warning/10 px-3 py-2 text-[12px] text-fg"
+        >
+          <TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0 text-warning" />
+          {t(
+            "No application can connect until the public address of the server is set: fill in TRAMEO_PUBLIC_URL in its .env file, then start it again.",
+          )}
+        </p>
+      )}
       {policy === "allowlist" && (
         <label className="flex flex-col gap-1 text-[12px] font-medium text-fg-muted">
           {t("Allowed hosts, one per line (*.example.org for its subdomains)")}

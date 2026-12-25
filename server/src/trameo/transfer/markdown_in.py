@@ -29,6 +29,10 @@ from trameo.core.i18n import tr
 type Node = dict[str, Any]
 
 MAX_TEXT = 5 * 1024 * 1024
+# HTML elements converted inside one another; deeper ones are kept as imported blocks.
+MAX_NESTING = 20
+# Blocks of a page at most; past it, its Markdown is kept as it is, like a text too long.
+MAX_BLOCKS = 110_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,7 +153,8 @@ def split_front_matter(text: str) -> tuple[dict[str, Any] | None, str | None, st
         return None, raw, rest
     try:
         data = yaml.load(raw, Loader=_NoAliasLoader)  # noqa: S506 - a SafeLoader
-    except yaml.YAMLError:
+    except yaml.YAMLError, ValueError, OverflowError, RecursionError:
+        # Not only what YAML refuses: a date that does not exist, a number too long…
         return None, raw, rest
     return (data if isinstance(data, dict) else None), raw, rest
 
@@ -296,7 +301,7 @@ CALLOUT_TONES = {
     "cite": "quote",
 }
 _TASK = re.compile(r"^\[(.)\][ \t]+")
-_DUE = re.compile(r"[ \t]*📅[ \t]*(\d{4}-\d{2}-\d{2})")
+_DUE = re.compile(r"📅[ \t]*(\d{4}-\d{2}-\d{2})")
 _TAG = re.compile(r"(?<![\w#&/])#([^\W\d_][\w/-]*|\d+[^\W\d][\w/-]*)", re.U)
 _INLINE_TAG = re.compile(r"<(/?)([a-zA-Z][a-zA-Z0-9]*)\b[^>]*?(/?)>")
 _MARK_TAGS = {
@@ -314,6 +319,8 @@ _MARK_TAGS = {
     "em": "italic",
     "code": "code",
 }
+_SUMMARY = re.compile(r"<summary\b[^<>]*>", re.I)
+_SUMMARY_END = re.compile(r"</summary>", re.I)
 _SCHEME = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 _ATTR_HREF = re.compile(r"""\bhref\s*=\s*["']([^"']*)["']""", re.I)
 _ATTR_SRC = re.compile(r"""\bsrc\s*=\s*["']([^"']*)["']""", re.I)
@@ -338,23 +345,39 @@ class _Converter:
         self._tags_seen: set[str] = set()
         self.footnotes: dict[int, str] = {}
         self.lines: list[str] = []
+        self.nesting = 0
+        # Characters that may still be converted again, inside HTML elements (each level of
+        # nesting reads its content again); shared with the converters of these elements.
+        self.budget = [0]
+        self.html_ends: dict[tuple[int, str], dict[int, int]] = {}
 
     # Entry points ------------------------------------------------------------------------
 
     def document(self, text: str) -> Outcome:
         if len(text) > MAX_TEXT:
-            self.warn(tr("Page too long to convert: kept as raw Markdown"))
-            self.out.doc["content"] = [self.imported("markdown", text)]
-            return self.out
+            return self._raw(text)
+        if self.nesting == 0:
+            self.budget[0] = 100_000 + 3 * len(text)
         self.lines = text.split("\n")
         tokens = _PARSER.parse(text, {})
+        # A block takes one to three tokens.
+        if len(tokens) > 3 * MAX_BLOCKS:
+            return self._raw(text)
         self._collect_footnotes(tokens)
         content = self.blocks(tokens, 0, len(tokens))
+        if self.nesting == 0 and _too_many_blocks(content):
+            return self._raw(text)
         if self.options.obsidian:
             content = obsidian_block_ids(content)
         self.out.doc["content"] = content or [paragraph()]
         if self.options.obsidian:
             self._collect_tags(tokens)
+        return self.out
+
+    def _raw(self, text: str) -> Outcome:
+        self.out = Outcome({"type": "doc", "content": []})
+        self.warn(tr("Page too long to convert: kept as raw Markdown"))
+        self.out.doc["content"] = [self.imported("markdown", text)]
         return self.out
 
     def warn(self, message: str) -> None:
@@ -516,14 +539,14 @@ class _Converter:
         kind, fold_mark, title = match.group(1).lower(), match.group(2), match.group(3)
         tone = CALLOUT_TONES.get(kind, "info")
         # The rest of the first line (marks included) is part of the title.
-        children = inline.children[1:]
         extra: list[str] = []
-        while children and children[0].type not in ("softbreak", "hardbreak"):
-            extra.append(children[0].content)
-            children = children[1:]
-        if children:
-            children = children[1:]
-        inline.children = children
+        rest = len(inline.children)
+        for index, child in enumerate(inline.children[1:], 1):
+            if child.type in ("softbreak", "hardbreak"):
+                rest = index + 1
+                break
+            extra.append(child.content)
+        inline.children = inline.children[rest:]
         title = (title + "".join(extra)).strip()
         if kind not in CALLOUT_TONES and not title:
             title = kind.capitalize()
@@ -590,7 +613,8 @@ class _Converter:
                         due = _DUE.search(child.content)
                         if due:
                             attrs["due"] = due.group(1)
-                            child.content = _DUE.sub("", child.content, count=1)
+                            before = child.content[: due.start()].rstrip(" \t")
+                            child.content = before + child.content[due.end() :]
                 break
         if marker in ("x", "X"):
             attrs["checked"] = True
@@ -660,22 +684,40 @@ class _Converter:
     ) -> tuple[int, str | None]:
         """Source of an HTML element that may span several Markdown blocks (the content of
         a `<details>` is Markdown): read again from the original lines."""
+        if (end, tag) not in self.html_ends:
+            self.html_ends[end, tag] = self._html_ends(tokens, start, end, tag)
+        last = self.html_ends[end, tag].get(start)
+        if last is None or self.nesting >= MAX_NESTING:
+            return 1, None
+        if last == start:
+            return 1, self._within_budget(tokens[start].content)
+        lines, ending = tokens[start].map, tokens[last].map
+        if lines is None or ending is None or tokens[start].level > 0:
+            return 1, None
+        source = self._within_budget("\n".join(self.lines[lines[0] : ending[1]]))
+        return (last - start + 1 if source is not None else 1), source
+
+    def _within_budget(self, source: str) -> str | None:
+        """`source` when it may still be converted; None once the budget is used up."""
+        if len(source) > self.budget[0]:
+            return None
+        self.budget[0] -= len(source)
+        return source
+
+    def _html_ends(self, tokens: list[Token], start: int, end: int, tag: str) -> dict[int, int]:
+        """The HTML block that closes the element each one opens, found in a single pass."""
+        ends: dict[int, int] = {}
+        opened: list[tuple[int, int]] = []
         depth = 0
         for j in range(start, end):
-            token = tokens[j]
-            if token.type != "html_block":
+            if tokens[j].type != "html_block":
                 continue
-            lowered = token.content.lower()
+            opened.append((j, depth))
+            lowered = tokens[j].content.lower()
             depth += lowered.count(f"<{tag}") - lowered.count(f"</{tag}>")
-            if depth > 0:
-                continue
-            if j == start:
-                return 1, token.content
-            first, last = tokens[start].map, token.map
-            if first is None or last is None or tokens[start].level > 0:
-                return 1, None
-            return j - start + 1, "\n".join(self.lines[first[0] : last[1]])
-        return 1, None
+            while opened and depth <= opened[-1][1]:
+                ends[opened.pop()[0]] = j
+        return ends
 
     def _aside(self, source: str) -> Node:
         inner = re.sub(r"^\s*<aside[^>]*>|</aside>\s*$", "", source.strip(), flags=re.I).strip()
@@ -691,11 +733,12 @@ class _Converter:
         return {"type": "callout", "attrs": attrs, "content": content.doc["content"]}
 
     def _details(self, source: str) -> Node:
-        summary_match = re.search(r"<summary[^>]*>(.*?)</summary>", source, re.S | re.I)
-        summary = summary_match.group(1).strip() if summary_match else ""
-        inner = source
-        if summary_match:
-            inner = inner[summary_match.end() :]
+        summary, inner = "", source
+        opening = _SUMMARY.search(source)
+        closing = _SUMMARY_END.search(source, opening.end()) if opening else None
+        if opening and closing:
+            summary = source[opening.end() : closing.start()].strip()
+            inner = source[closing.end() :]
         inner = re.sub(r"^\s*(<details[^>]*>)?", "", inner, flags=re.I)
         inner = re.sub(r"</details>\s*$", "", inner.strip(), flags=re.I).strip()
         summary_doc = self._sub(summary)
@@ -715,6 +758,8 @@ class _Converter:
     def _sub(self, text: str) -> Outcome:
         """Markdown held in an HTML element, converted with the same settings."""
         sub = _Converter(self.resolver, self.options)
+        sub.nesting = self.nesting + 1
+        sub.budget = self.budget
         sub.footnotes = self.footnotes
         outcome = sub.document(text)
         self._absorb(outcome)
@@ -723,7 +768,10 @@ class _Converter:
     def _absorb(self, other: Outcome) -> None:
         self.out.warnings.extend(other.warnings)
         self.out.imported_blocks += other.imported_blocks
-        self.out.tags.extend(t for t in other.tags if t not in self.out.tags)
+        for tag in other.tags:
+            if tag not in self._tags_seen:
+                self._tags_seen.add(tag)
+                self.out.tags.append(tag)
 
     # Footnotes and tags ------------------------------------------------------------------
 
@@ -760,22 +808,35 @@ def _has_text(nodes: list[Node]) -> bool:
 
 def _trim(nodes: list[Node]) -> list[Node]:
     """Removes spaces and line breaks at the start and end of a paragraph."""
-    nodes = [dict(n) for n in nodes]
-    while nodes and (
-        nodes[0]["type"] == "hardBreak"
-        or (nodes[0]["type"] == "text" and not nodes[0]["text"].strip())
-    ):
-        nodes.pop(0)
-    while nodes and (
-        nodes[-1]["type"] == "hardBreak"
-        or (nodes[-1]["type"] == "text" and not nodes[-1]["text"].strip())
-    ):
-        nodes.pop()
+
+    def blank(node: Node) -> bool:
+        return node["type"] == "hardBreak" or (node["type"] == "text" and not node["text"].strip())
+
+    start, end = 0, len(nodes)
+    while start < end and blank(nodes[start]):
+        start += 1
+    while end > start and blank(nodes[end - 1]):
+        end -= 1
+    nodes = [dict(n) for n in nodes[start:end]]
     if nodes and nodes[0]["type"] == "text":
         nodes[0]["text"] = nodes[0]["text"].lstrip()
     if nodes and nodes[-1]["type"] == "text":
         nodes[-1]["text"] = nodes[-1]["text"].rstrip()
     return [n for n in nodes if n["type"] != "text" or n["text"]]
+
+
+def _too_many_blocks(nodes: list[Node]) -> bool:
+    count = 0
+    stack = [nodes]
+    while stack:
+        for node in stack.pop():
+            if node["type"] != "text":
+                count += 1
+                if children := node.get("content"):
+                    stack.append(children)
+        if count > MAX_BLOCKS:
+            return True
+    return False
 
 
 def _item_body(blocks: list[Node]) -> list[Node]:
@@ -848,15 +909,28 @@ def _first_grapheme(text: str) -> str:
     return out
 
 
+# A mark, and the one of the same type it is opened inside.
+type _Open = tuple[Node, _Open | None]
+
+
 class _Inline:
     """Inline content of a block: text, marks, links, inline nodes, and blocks (images,
     files) that will cut the paragraph."""
 
     def __init__(self, converter: _Converter) -> None:
         self.c = converter
-        self.marks: list[Node] = []
+        # Open marks by type, in opening order. A type opened again inside itself (HTML)
+        # adds nothing to the text: only its last mark counts, over the ones it hides.
+        self.open: dict[str, _Open] = {}
         self.out: list[Node] = []
-        self.links: list[tuple[str, int, list[Node], tuple[str, str | None] | None]] = []
+        self.links: list[tuple[str, int, dict[str, _Open], tuple[str, str | None] | None]] = []
+
+    @property
+    def marks(self) -> list[Node]:
+        return [mark for mark, _ in self.open.values()]
+
+    def _push(self, mark: Node) -> None:
+        self.open[mark["type"]] = (mark, self.open.get(mark["type"]))
 
     def convert(self, children: list[Token]) -> list[Node]:
         for child in children:
@@ -884,13 +958,13 @@ class _Inline:
         self.out.append(text_node(token.content, [*self.marks, _mark("code")]))
 
     def _open_mark(self, token: Token) -> None:
-        self.marks.append(_mark(_MARK_OF[token.type.removesuffix("_open")]))
+        self._push(_mark(_MARK_OF[token.type.removesuffix("_open")]))
 
     def _close_mark(self, token: Token) -> None:
         self._pop(_MARK_OF[token.type.removesuffix("_close")])
 
     def _highlight(self, token: Token) -> None:
-        self.marks.append(_mark("highlight", {"color": "yellow"}))
+        self._push(_mark("highlight", {"color": "yellow"}))
         inner = _PARSER.parseInline(token.content, {})
         for t in inner[0].children or [] if inner else []:
             self.token(t)
@@ -906,17 +980,16 @@ class _Inline:
     def _open_link(self, token: Token) -> None:
         href = str(token.attrs.get("href", ""))
         inst = instance_page(href, self.c.options.page_url_bases)
-        self.links.append((href, len(self.out), list(self.marks), inst))
+        self.links.append((href, len(self.out), dict(self.open), inst))
         # A link to a page of this instance is resolved on close (page link, #782): no web
         # link mark meanwhile.
         if inst is None and (_SCHEME.match(href) or href.startswith("#")):
-            self.marks.append(_mark("link", {"href": href}))
+            self._push(_mark("link", {"href": href}))
 
     def _pop(self, name: str) -> None:
-        for i in range(len(self.marks) - 1, -1, -1):
-            if self.marks[i]["type"] == name:
-                del self.marks[i]
-                return
+        found = self.open.pop(name, None)
+        if found is not None and found[1] is not None:
+            self.open[name] = found[1]
 
     def _close_link(self) -> None:
         if not self.links:
@@ -944,7 +1017,7 @@ class _Inline:
         if _SCHEME.match(href) or href.startswith("#"):
             self._pop("link")
             return
-        self.marks = marks
+        self.open = marks
         path, _, anchor = href.partition("#")
         target = self.c.resolver.page(path) if path else None
         if target is not None:
@@ -1026,7 +1099,7 @@ class _Inline:
             if closing:
                 self._pop("link")
             elif href is not None:
-                self.marks.append(_mark("link", {"href": href.group(1)}))
+                self._push(_mark("link", {"href": href.group(1)}))
             return
         if name == "img" and not closing:
             src = _ATTR_SRC.search(raw)
@@ -1048,7 +1121,7 @@ class _Inline:
         if closing:
             self._pop(mark)
         else:
-            self.marks.append(_mark(mark, {"color": "yellow"} if mark == "highlight" else None))
+            self._push(_mark(mark, {"color": "yellow"} if mark == "highlight" else None))
 
 
 # Obsidian block id: `^id` at the end of a block, or alone on the line after it (#37).

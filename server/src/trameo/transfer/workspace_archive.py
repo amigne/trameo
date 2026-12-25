@@ -21,7 +21,7 @@ import json
 import re
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Final
 from uuid import UUID
 
 from pycrdt import Array, Doc, Map, Text, XmlElement, XmlFragment, XmlText
@@ -36,7 +36,9 @@ ROOT = "root"
 # A manifest is small; this bounds what is read before anything else is checked.
 MAX_MANIFEST = 50 * 1024**2
 # A document is read whole to be rebuilt.
-MAX_DOCUMENT = 200 * 1024**2
+MAX_DOCUMENT = 64 * 1024**2
+# Items of one array of a document: those Trameo writes are short.
+MAX_ARRAY = 10_000
 
 # The shared types at the top of Trameo's documents, by name (the schema of
 # `packages/workspace/src`): the root document (pages, tags, properties, collections,
@@ -76,10 +78,23 @@ def _diff(text: Text | XmlText) -> list[list[Any]]:
     return [[chunk, attrs or None] for chunk, attrs in text.diff()]
 
 
+# Trameo's own documents hold no array. Reading one item walks through those before it: a
+# longer array is read at once, the shared types it may hold as plain values.
+_LONG_ARRAY: Final = 2000
+# Runs of a text to change times all of its runs, past which it is written again whole: the
+# positions kept into it (comment anchors) are then lost.
+_MAX_CHANGING: Final = 1_000_000
+
+
 def _encode(value: Any) -> dict[str, Any]:
     if isinstance(value, Map):
         return {"map": {str(k): _encode(v) for k, v in value.items()}}
     if isinstance(value, Array):
+        if len(value) > _LONG_ARRAY:
+            # `to_py` reads one item at a time too.
+            with value.doc.transaction() as txn:
+                items = json.loads(value.integrated.to_json(txn._txn))
+            return {"array": [{"value": v} for v in items]}
         return {"array": [_encode(v) for v in value]}
     if isinstance(value, Text):
         return {"text": _diff(value)}
@@ -154,16 +169,18 @@ def _prelim(value: Any) -> Any:
 def _insert_runs(text: Text | XmlText, runs: Any) -> None:
     if not isinstance(runs, list):
         raise _bad()
-    for run in runs:
+    # From the last one, always at the start: adding at the end would walk the whole text
+    # for each of them.
+    for run in reversed(runs):
         if not isinstance(run, list) or len(run) != 2:
             raise _bad()
         chunk, attrs = run
         if not isinstance(attrs, dict | None):
             raise _bad()
         if isinstance(chunk, str):
-            text.insert(len(text), chunk, attrs)
+            text.insert(0, chunk, attrs)
         else:
-            text.insert_embed(len(text), chunk, attrs)
+            text.insert_embed(0, chunk, attrs)
 
 
 def _fill(target: Any, value: dict[str, Any]) -> None:
@@ -179,20 +196,24 @@ def _fill(target: Any, value: dict[str, Any]) -> None:
         items = value.get("array")
         if not isinstance(items, list):
             raise _bad()
-        for item in items:
-            target.append(_prelim(item))
-            _fill_attached(target[len(target) - 1], item)
+        if len(items) > MAX_ARRAY:
+            raise _bad()
+        # From the last one, each put first: appending costs as much as what is there.
+        for item in reversed(items):
+            target.insert(0, _prelim(item))
+            _fill_attached(target[0], item)
     elif isinstance(target, Text | XmlText):
         _insert_runs(target, value.get("text", value.get("xmltext")))
     elif isinstance(target, XmlElement | XmlFragment):
         children = value.get("children" if isinstance(target, XmlElement) else "xml")
         if not isinstance(children, list):
             raise _bad()
-        for child in children:
+        # From the last one: appending would walk the whole list for each of them.
+        end = len(target.children)
+        for child in reversed(children):
             if not isinstance(child, dict) or not ({"element", "xmltext"} & child.keys()):
                 raise _bad()
-            target.children.append(_prelim(child))
-            _fill_attached(target.children[len(target.children) - 1], child)
+            _fill_attached(target.children.insert(end, _prelim(child)), child)
 
 
 def _fill_attached(target: Any, value: dict[str, Any]) -> None:
@@ -265,8 +286,8 @@ def remap_in_place(value: Any, ids: Mapping[str, str]) -> bool:
     """Replaces, in a shared type of a document, every id of `ids` (lowercase keys): in
     plain values and keys of maps, items of arrays, names and values of the attributes of
     elements, formatting and embedded elements of texts. Unlike `remap`, it keeps the
-    document's items, so relative positions into it (comment anchors) stay valid. Returns
-    True if anything changed."""
+    document's items, so relative positions into it (comment anchors) stay valid, except in
+    a text where thousands of runs change. Returns True if anything changed."""
     if isinstance(value, Map):
         return _remap_map(value, ids)
     if isinstance(value, Array):
@@ -301,6 +322,8 @@ def _remap_map(value: Map[Any], ids: Mapping[str, str]) -> bool:
 
 def _remap_array(value: Array[Any], ids: Mapping[str, str]) -> bool:
     changed = False
+    if len(value) > _LONG_ARRAY:
+        return False
     for index in range(len(value)):
         item = value[index]
         if isinstance(item, _SHARED):
@@ -340,7 +363,22 @@ def _remap_children(value: XmlElement | XmlFragment, ids: Mapping[str, str]) -> 
 def _remap_text(value: Text | XmlText, ids: Mapping[str, str]) -> bool:
     changed = False
     offset = 0
-    for chunk, attrs in list(value.diff()):
+    runs = list(value.diff())
+    if not any(isinstance(chunk, _SHARED) for chunk, _ in runs):
+        new_runs = [[chunk, remap(attrs, ids) if attrs else attrs] for chunk, attrs in runs]
+        count = sum(new[1] != old[1] for new, old in zip(new_runs, runs, strict=True))
+        if count == 0:
+            return False
+        rewritten = count * len(runs) > _MAX_CHANGING
+    else:
+        rewritten = False
+    if rewritten:
+        # Written again whole: changing a run goes past all those before it.
+        end = sum(_text_length(chunk) for chunk, _ in runs)
+        del value[0:end]
+        _insert_runs(value, new_runs)
+        return True
+    for chunk, attrs in runs:
         length = _text_length(chunk)
         if isinstance(chunk, XmlElement):
             changed = remap_in_place(chunk, ids) or changed
@@ -353,6 +391,21 @@ def _remap_text(value: Text | XmlText, ids: Mapping[str, str]) -> bool:
                 changed = True
         offset += length
     return changed
+
+
+def remapped_update(stored: bytes, ids: Mapping[str, str]) -> bytes | None:
+    """What `remap_in_place` changes in all of a document, given and returned as updates, so
+    that it can run in a thread; None when nothing does."""
+    doc: Doc[Any] = Doc()
+    doc.apply_update(stored)
+    before = doc.get_state()
+    present = set(doc.keys())
+    changed = False
+    with doc.transaction():
+        for name, kind in ROOT_TYPES.items():
+            if name in present:
+                changed = remap_in_place(doc.get(name, type=kind), ids) or changed
+    return doc.get_update(before) if changed else None
 
 
 def mentioned_ids(value: Any) -> set[UUID]:

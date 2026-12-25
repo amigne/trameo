@@ -321,6 +321,20 @@ async def test_a_batch_with_one_unauthorized_writer_grants_nothing(
 
 
 @pytest.mark.db
+async def test_image_listed_after_a_cleanup_before_its_use(
+    app: FastAPI, client: httpx.AsyncClient, migrated: str, alice: Account
+) -> None:
+    """The cleanup may run between the upload of an image and its use by a page (#848)."""
+    files, workspace = _services(app).files, uuid.UUID(alice.workspace_id)
+    image = uuid.UUID((await _upload(client, alice, name="late.png", content=PNG)).json()["id"])
+    page = uuid.UUID(await attach_page(migrated, alice.workspace_id))
+    live = await _services(app).documents.all_page_ids()
+    await files.collect_garbage(live, grace=timedelta(days=30))
+    await files.replace_refs(page, workspace, {image})
+    assert [i.id for i in await files.images(workspace, "late.png")] == [image]
+
+
+@pytest.mark.db
 async def test_cleanup_after_the_delay(
     app: FastAPI, client: httpx.AsyncClient, migrated: str, alice: Account
 ) -> None:

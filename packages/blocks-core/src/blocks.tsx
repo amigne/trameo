@@ -150,7 +150,8 @@ const orderedList: BlockDefinition = {
   version: 1,
   extensions: [OrderedList],
   toMarkdown: (node, ctx) => {
-    const start = intAttr(node, "start", 1);
+    // At most nine digits, like CommonMark.
+    const start = Math.min(Math.max(intAttr(node, "start", 1), 0), 999_999_999);
     return (node.content ?? [])
       .map((item, i) => {
         const marker = `${start + i}. `;

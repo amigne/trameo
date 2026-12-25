@@ -15,7 +15,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from trameo.ai import AiService, BlockedAddress, ProviderError, Unreadable
+from trameo.ai import AiService, AiSettings, BlockedAddress, KeyInfo, ProviderError, Unreadable
 from trameo.core.network import local_url
 from trameo.search.semantic import (
     PendingPage,
@@ -28,6 +28,8 @@ from trameo.search.semantic import (
 logger = logging.getLogger(__name__)
 
 PAGES_PER_BATCH = 16
+# `ProviderError.reason` of a call whose texts, or settings, are not accepted.
+REFUSED = "request_refused"
 TEXTS_PER_CALL = 32
 
 # Texts sent per call, per model. A provider that refuses the first call of a run for its
@@ -86,6 +88,9 @@ class _Batch:
     vectors: list[list[float] | None] = field(default_factory=list)
     written: int = 0
     position: int = 0
+    # Pages with a text the model does not take: stored without passages, so that they are
+    # not asked again until they change.
+    refused: set[UUID] = field(default_factory=set)
 
     async def store_done(self, index: SemanticIndex, tag: str, report: IndexReport) -> None:
         """Stores, in order, every page whose chunks all have their vector: a refusal later
@@ -94,6 +99,11 @@ class _Batch:
             page = self.pages[self.written]
             parts = self.chunks[page.page_id]
             end = self.position + len(parts)
+            if page.page_id in self.refused:
+                await index.write(page.page_id, tag, page.source_hash, [])
+                self.position = end
+                self.written += 1
+                continue
             vectors = [v for v in self.vectors[self.position : end] if v is not None]
             if len(vectors) < len(parts):
                 return
@@ -104,6 +114,15 @@ class _Batch:
             self.written += 1
             report.pages += 1
             report.chunks += len(parts)
+
+
+async def _accepts(ai: AiService, key: KeyInfo, model: str, settings: AiSettings) -> bool:
+    """Whether the model embeds an ordinary text: if not, no page is to blame."""
+    try:
+        await ai.embed(key, model, ["Trameo"], settings)
+    except ProviderError, BlockedAddress, Unreadable:
+        return False
+    return True
 
 
 async def run_semantic_index(
@@ -139,6 +158,7 @@ async def run_semantic_index(
             for page in pending
             for chunk in batch.chunks[page.page_id]
         ]
+        owners = [page for page in pending for _ in batch.chunks[page.page_id]]
         batch.vectors = [_recall(tag, text) for text in inputs]
         missing = [i for i, vector in enumerate(batch.vectors) if vector is None]
         await batch.store_done(index, tag, report)
@@ -151,6 +171,20 @@ async def run_semantic_index(
             try:
                 embedded = await ai.embed(key, model.id, part, settings)
             except (ProviderError, BlockedAddress, Unreadable) as exc:
+                if isinstance(exc, ProviderError) and exc.reason == REFUSED:
+                    # A text the model does not take: the others go on without it.
+                    if len(part) > 1:
+                        _call_size[tag] = max(1, len(part) // 2)
+                        continue
+                    if calls or await _accepts(ai, key, model.id, settings):
+                        calls += 1
+                        refused = owners[positions[0]].page_id
+                        batch.refused.add(refused)
+                        logger.warning("semantic index: page %s refused", refused)
+                        missing = [i for i in missing[start:] if owners[i].page_id != refused]
+                        start = 0
+                        await batch.store_done(index, tag, report)
+                        continue
                 report.error = getattr(exc, "reason", type(exc).__name__)
                 if report.error == "rate_limited" and calls == 0:
                     _shrink(tag)

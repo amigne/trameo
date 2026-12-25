@@ -1,6 +1,6 @@
 # Administration
 
-This section is for the administrator of the Trameo server. Click your name at the bottom of the sidebar, then **Administration**.
+This section is for the administrator of the Trameo server. To install or update the server itself, see [Installing and updating a server](installation.md). Click your name at the bottom of the sidebar, then **Administration**.
 
 The tabs on the left are grouped into sections:
 
@@ -54,6 +54,8 @@ AI assistants that add Trameo as a connector (Claude, ChatGPT…) connect throug
 - **Applications that redirect to the hosts below**: list them, one per line, for example `claude.ai`, `chatgpt.com`, or `localhost` for applications on the person's own computer; an application that opens its own address scheme (`com.example.app:/…`) is listed by that scheme followed by a colon (`com.example.app:`); `*.example.org` allows its subdomains;
 - **Each application, once approved by an administrator**: a new application shows **Waiting for approval** until you click **Approve**.
 
+The server needs to know its public address for this. In its `.env` file, set `TRAMEO_PUBLIC_URL` to the address at which people open Trameo, for example `https://notes.example.org`, then run `docker compose up -d`. Until then, no application can connect, and a warning says so in this tab.
+
 The list of **Registered applications** shows each one with the addresses it redirects to and its number of connections. Deleting an application disconnects it from every account. Choosing **Off: no application can connect** again stops new connections at once, and connected applications within the hour.
 
 ## Deleted workspaces
@@ -72,7 +74,7 @@ The **Backups** tab shows the state of the backups of the server:
 - the alerts set up if a backup fails or is too old;
 - each backup with its date, size and status: **Proven** (restored successfully in a test), **Failed**, **Running** or **Not proven**.
 
-**Back up now** starts a backup at once.
+**Back up now** starts a backup at once. The settings, the copies on another machine, encryption and restoring are explained in [Backing up and restoring](backup.md).
 
 When the last backup failed or is late, a warning (**Backup failing** or **Backup late**) appears above your name in the sidebar; click it to open **Administration**.
 
@@ -138,7 +140,7 @@ The **PDF export** tab chooses what **Export as PDF**, in the menu of a page, do
 
 ![The PDF export tab, in the administration](images/admin-pdf.png)
 
-**Made by the server** can be chosen only while the rendering service of the server runs; it is started on the server. If it stops answering, pages print with the browser until it is back.
+**Made by the server** can be chosen only while the rendering service of the server runs; it is [started on the server](installation.md#optional-services). If it stops answering, pages print with the browser until it is back.
 
 ## Limitations
 

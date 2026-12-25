@@ -11,9 +11,10 @@ import base64
 import copy
 import hashlib
 import logging
+import math
 import secrets
 import time as clock_time
-from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, Protocol
@@ -40,7 +41,7 @@ from trameo.automations.registry import (
     StepError,
     secret_paths,
 )
-from trameo.automations.variables import resolve
+from trameo.automations.variables import MAX_KEPT, MAX_VARIABLES, TooLong, kept, resolve, size
 from trameo.core.actor import Acting
 from trameo.core.crypto import KeyBox, Sealed, Unreadable
 from trameo.core.notify import Event, Notifier
@@ -54,6 +55,14 @@ NOTIFY = "automations.notify"
 OfflineMode = Literal["online", "partial"]
 INSTANCE = "instance"
 LEASE = timedelta(minutes=10)
+# Runs advanced at the same time, at most one per workspace and per person they act for.
+PARALLEL_RUNS = 8
+# While runs are being advanced, how often the others are looked at again, in seconds.
+LOOK_AGAIN = 1.0
+# Times a run left halfway (the server stopped) is taken again before it is ended.
+MAX_RESUMED = 3
+# Characters of the trigger and steps of an automation, written as JSON.
+MAX_DEFINITION = 500_000
 FINISHED = ("succeeded", "failed", "stopped", "refused")
 # Secrets of incoming webhook URLs (#215).
 HOOK_PREFIX = "th_"
@@ -329,7 +338,8 @@ def _without_device_values(variables: Mapping[str, Any]) -> dict[str, Any]:
         return dict(variables)
     steps = variables.get("steps") or {}
     return {
-        **variables,
+        # The message of an error it met too.
+        **{key: value for key, value in variables.items() if key != "error"},
         "steps": {key: value for key, value in steps.items() if key not in device},
     }
 
@@ -392,6 +402,8 @@ class AutomationService:
             raise DefinitionError("name", "a name of 1 to 200 characters")
         if draft.offline_mode not in ("online", "partial"):
             raise DefinitionError("offline_mode", "online or partial")
+        if size([draft.trigger, draft.steps]) > MAX_DEFINITION:
+            raise DefinitionError("steps", f"at most {MAX_DEFINITION} characters in all")
         self.registry.check_trigger(draft.trigger)
         self.registry.check_steps(draft.steps)
 
@@ -744,7 +756,7 @@ class AutomationService:
                     reason=reason,
                     definition=automation.steps,
                     cursor=[{"path": [], "i": 0, "attempts": 0}],
-                    variables={"trigger": dict(trigger_data or {}), "steps": {}},
+                    variables={"trigger": kept(trigger_data or {}), "steps": {}},
                     due_at=now if state == "queued" else None,
                     finished_at=None if state == "queued" else now,
                     created_at=now,
@@ -860,7 +872,7 @@ class AutomationService:
                     definition=automation.steps if taken else [],
                     cursor=cursor if state == "queued" else [],
                     variables={
-                        "trigger": dict(trigger_data),
+                        "trigger": kept(trigger_data),
                         # Only the outputs of the steps the device ran (#359).
                         "steps": device_steps,
                         DEVICE_STEPS: sorted(device_steps),
@@ -1168,28 +1180,45 @@ class AutomationService:
 
     # The runner
 
-    async def take_due(self, limit: int = 20) -> list[UUID]:
-        """Runs to advance now, leased so that no other runner takes them meanwhile."""
+    async def take_due(self, busy: Collection[UUID] = ()) -> tuple[UUID, set[UUID]] | None:
+        """The next run to advance, leased so that no other runner takes it meanwhile, with
+        its workspace and the person it acts for; those of `busy` wait."""
         now = self.now()
         async with self._engine.begin() as conn:
-            rows = await conn.execute(
-                select(AutomationRun.id)
-                .where(
-                    AutomationRun.state.in_(["queued", "running", "waiting"]),
-                    AutomationRun.due_at <= now,
-                )
-                .order_by(AutomationRun.due_at)
-                .limit(limit)
-                .with_for_update(skip_locked=True)
+            query = select(
+                AutomationRun.id, AutomationRun.workspace_id, AutomationRun.acting_id
+            ).where(
+                AutomationRun.state.in_(["queued", "running", "waiting"]),
+                AutomationRun.due_at <= now,
             )
-            ids = [row.id for row in rows]
-            if ids:
-                await conn.execute(
-                    update(AutomationRun)
-                    .where(AutomationRun.id.in_(ids))
-                    .values(state="running", due_at=now + LEASE)
+            if busy:
+                query = query.where(
+                    AutomationRun.workspace_id.not_in(busy),
+                    func.coalesce(AutomationRun.acting_id.not_in(busy), True),
                 )
-        return ids
+            row = (
+                await conn.execute(
+                    query.order_by(AutomationRun.due_at).limit(1).with_for_update(skip_locked=True)
+                )
+            ).first()
+            if row is None:
+                return None
+            # A run left halfway cannot start again forever: each time uses up a share of
+            # its time.
+            share = math.ceil(self.limits.max_seconds * 1000 / MAX_RESUMED)
+            await conn.execute(
+                update(AutomationRun)
+                .where(AutomationRun.id == row.id)
+                .values(
+                    state="running",
+                    due_at=now + LEASE,
+                    spent_ms=case(
+                        (AutomationRun.state == "running", AutomationRun.spent_ms + share),
+                        else_=AutomationRun.spent_ms,
+                    ),
+                )
+            )
+        return row.id, {i for i in (row.workspace_id, row.acting_id) if i is not None}
 
     async def advance(self, run_id: UUID) -> RunInfo:
         """Runs steps until the end, a wait for a retry, a failure or the time limit."""
@@ -1293,14 +1322,16 @@ class AutomationService:
                 if ended is not None:
                     return ended
                 continue
+            room = MAX_VARIABLES - size(progress.variables)
+            outputs = kept(outputs or {}, min(MAX_KEPT, room))
             logged = action.logged if action is not None else ()
             progress.record(
                 entry,
                 started,
                 result="ok",
-                **{k: outputs[k] for k in logged if outputs and k in outputs},
+                **{k: outputs[k] for k in logged if k in outputs},
             )
-            progress.variables["steps"][step["id"]] = dict(outputs or {})
+            progress.variables["steps"][step["id"]] = outputs
             frame["i"] = index + 1
             frame["attempts"] = 0
             # Saved after each step: a restart resumes after the last one done.
@@ -1329,15 +1360,20 @@ class AutomationService:
         # Values made on a device never reach these settings (#359).
         guarded = {x.name for x in action.settings if not x.device_values}
         trusted = _without_device_values(variables)
-        config = {
-            key: (
-                revealed
-                if key in verbatim
-                else resolve(revealed, trusted if key in guarded else variables, context.now)
-            )
+        given = {
+            key: self.reveal(automation.id, value)
             for key, value in (step.get("config") or {}).items()
-            for revealed in (self.reveal(automation.id, value),)
         }
+        safe = {k: v for k, v in given.items() if k in guarded and k not in verbatim}
+        free = {k: v for k, v in given.items() if k not in guarded and k not in verbatim}
+        try:
+            filled = {
+                **resolve(safe, trusted, context.now),
+                **resolve(free, variables, context.now),
+            }
+        except TooLong as exc:
+            raise StepError(_TOO_MUCH) from exc
+        config = {key: filled.get(key, value) for key, value in given.items()}
         return await asyncio.wait_for(
             action.run(_door(context, action.module), config), timeout=time_left
         )
@@ -1547,9 +1583,11 @@ class AutomationService:
             key: self.reveal(automation_id, value)
             for key, value in (condition.get("config") or {}).items()
         }
-        return await entry.check(
-            _door(context, entry.module), resolve(config, context.variables, context.now)
-        )
+        try:
+            filled = resolve(config, context.variables, context.now)
+        except TooLong as exc:
+            raise StepError(_TOO_MUCH) from exc
+        return await entry.check(_door(context, entry.module), filled)
 
     async def _trigger_allowed(self, automation: AutomationInfo) -> bool:
         """Whether the module of its trigger may still be used in its workspace (#543)."""
@@ -1590,31 +1628,56 @@ class AutomationService:
             await self._suspend(automation, "failures")
 
     async def run_due(self) -> int:
-        """Advances every run due now (the runner, and tests)."""
+        """Advances every run due now (the runner, and tests), several at a time: a long one
+        only holds back those of its workspace and of its author."""
         done = 0
-        while True:
-            ids = await self.take_due()
-            if not ids:
-                return done
-            for run_id in ids:
-                try:
-                    await self.advance(run_id)
-                except NotFound:
-                    pass
-                except Exception:
-                    logger.exception("automation run %s: unexpected failure", run_id)
-                    async with self._engine.begin() as conn:
-                        await conn.execute(
-                            update(AutomationRun)
-                            .where(AutomationRun.id == run_id)
-                            .values(
-                                state="failed",
-                                error="Unexpected error (see the server log).",
-                                finished_at=self.now(),
-                                due_at=None,
-                            )
-                        )
-                done += 1
+        active: dict[asyncio.Task[None], set[UUID]] = {}
+        stopped = False
+        try:
+            while True:
+                while len(active) < PARALLEL_RUNS:
+                    taken = await self.take_due(set().union(*active.values()))
+                    if taken is None:
+                        break
+                    run_id, holds = taken
+                    active[asyncio.create_task(self._advance_safely(run_id))] = holds
+                if not active:
+                    return done
+                finished, _ = await asyncio.wait(
+                    active, timeout=LOOK_AGAIN, return_when=asyncio.FIRST_COMPLETED
+                )
+                for task in finished:
+                    del active[task]
+                    done += 1
+                    if (error := task.exception()) is not None:
+                        logger.error("automations: a run was not advanced", exc_info=error)
+        except asyncio.CancelledError:
+            stopped = True
+            raise
+        finally:
+            # An error in taking the next run does not stop those under way.
+            for task in active if stopped else ():
+                task.cancel()
+            await asyncio.gather(*active, return_exceptions=True)
+
+    async def _advance_safely(self, run_id: UUID) -> None:
+        try:
+            await self.advance(run_id)
+        except NotFound:
+            pass
+        except Exception:
+            logger.exception("automation run %s: unexpected failure", run_id)
+            async with self._engine.begin() as conn:
+                await conn.execute(
+                    update(AutomationRun)
+                    .where(AutomationRun.id == run_id)
+                    .values(
+                        state="failed",
+                        error="Unexpected error (see the server log).",
+                        finished_at=self.now(),
+                        due_at=None,
+                    )
+                )
 
     async def suspend_authors_who_left(self, workspace_id: UUID, user_id: UUID) -> int:
         """A member left or lost the role (or the permission, #211) to manage: their
@@ -1649,6 +1712,7 @@ def _elapsed(started: float) -> int:
 
 
 _TOO_LONG = "The run took longer than allowed."
+_TOO_MUCH = "The settings are too long once their variables are filled."
 _UNEXPECTED = "Unexpected error (see the server log)."
 
 

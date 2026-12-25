@@ -75,6 +75,33 @@ describe("content of missing modules", () => {
     expect(unknown.marks).toEqual([{ name: "highlightX", attrs: ["color"] }]);
   });
 
+  it("opens a page whose names would make the schema invalid, and keeps them", () => {
+    const doc = new Y.Doc();
+    const fragment = doc.getXmlFragment("content");
+    const element = (name: string, ...children: Array<Y.XmlText | Y.XmlElement>) => {
+      const e = new Y.XmlElement(name);
+      e.insert(0, children);
+      return e;
+    };
+    fragment.insert(0, [
+      paragraph(text("Before")),
+      // Named like a mark, like a group of the schema, or like each other.
+      element("bold"),
+      element("block"),
+      element("twice"),
+      paragraph(text("a", { twice: {} }), text("b", { paragraph: {} })),
+      // A block and an inline node inside the same element.
+      element("mixed", paragraph(text("c")), new Y.XmlElement("hardBreak")),
+      element("inlines", new Y.XmlElement("hardBreak"), new Y.XmlElement("hardBreak")),
+      element("names", element("bold"), element("constructor"), element("group-like")),
+      paragraph(text("After")),
+    ]);
+    const before = snapshot(doc);
+    const editor = mount(doc);
+    expect(editor.getText()).toContain("Before");
+    expect(snapshot(doc)).toBe(before);
+  });
+
   it("without protection, y-prosemirror erases them (why preserve.ts exists)", () => {
     const doc = pageWithForeignContent();
     mount(doc, false);
