@@ -1594,7 +1594,7 @@ async def _turn(
             calls: tuple[ToolCall, ...] = ()
             offered = toolbox.specs if rounds < MAX_ROUNDS else []
             async for event in services.ai.stream(
-                key, model, system, messages, settings, offered, local
+                key, model, system, messages, settings, offered, local=local
             ):
                 if isinstance(event, Delta):
                     written.append(event.text)

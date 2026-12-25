@@ -131,7 +131,7 @@ async def question(
     if state is not None and state.exhausted:
         return Query(tag, None, text)
     try:
-        embedded = await services.ai.embed(key, model.id, [text], settings, "query")
+        embedded = await services.ai.embed(key, model.id, [text], settings, "query", local=local)
     except (ProviderError, BlockedAddress, Unreadable) as exc:
         logger.info("semantic search: question not embedded (%s)", getattr(exc, "reason", exc))
         return Query(tag, None, text)

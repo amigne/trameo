@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 from pycrdt import Doc, Text
 
-from trameo.core.pairs import Pairs, admit, replay
+from trameo.core.pairs import Pairs, admit, settled
 from trameo.sync.hub import SyncHub
 from trameo.sync.protocol import SyncFrame, SyncStep, decode_frame, encode_var_uint
 from trameo.sync.store import LoadedDoc
@@ -36,6 +36,13 @@ CASES = {
         "X\ufffd",
     ),
 }
+
+
+def replay(doc: Doc[Any], pairs: Pairs, update: bytes) -> Doc[Any]:
+    """One update after the other, as the hub applies them."""
+    doc, update = admit(doc, pairs, update)
+    doc.apply_update(update)
+    return doc
 
 
 def _text(doc: Doc[Any]) -> str:
@@ -104,9 +111,10 @@ class _Store:
         self.updates: list[bytes] = []
 
     async def load(self, doc_id: str) -> LoadedDoc:
-        doc, pairs = Doc[Any](), Pairs()
-        for update in self.updates:
-            doc = replay(doc, pairs, update)
+        doc = Doc[Any]()
+        ready, pairs = settled(self.updates)
+        for update in ready:
+            doc.apply_update(update)
         return LoadedDoc(doc, len(self.updates), 0, pairs)
 
     async def append(self, doc_id: str, payload: bytes, *args: Any) -> int:
@@ -192,3 +200,35 @@ def test_updates_stored_out_of_order_are_read_the_same() -> None:
     # Its first emoji loses its second half.
     cut = bytes([0, 1]) + bytes(encode_var_uint(client)) + bytes([1, 2, 1])
     assert _text(replay(doc, pairs, cut)) == f"a\ufffd{GRIN}"
+
+
+def test_read_at_once_as_one_by_one(case: tuple[list[bytes], str]) -> None:
+    updates, text = case
+    one, pairs = Doc[Any](), Pairs()
+    for update in updates:
+        one = replay(one, pairs, update)
+    ready, left = settled(updates)
+    doc = Doc[Any]()
+    for update in ready:
+        doc.apply_update(update)
+    assert _text(doc) == text
+    assert doc.get_update() == one.get_update()
+    assert left._low == {client: lows for client, lows in pairs._low.items() if lows}
+
+
+def test_many_cuts_are_read_in_one_pass(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The document is not made again for each of them."""
+    source = Doc[Any]()
+    source.get("t", type=Text).insert(0, GRIN * 100)
+    client = source.client_id
+    cuts = [
+        bytes([0, 1]) + encode_var_uint(client) + bytes([1]) + encode_var_uint(2 * i + 1) + b"\x01"
+        for i in range(100)
+    ]
+    monkeypatch.setattr("trameo.core.pairs.Doc", None)
+    ready, pairs = settled([source.get_update(), *cuts])
+    doc = Doc[Any]()
+    for update in ready:
+        doc.apply_update(update)
+    assert _text(doc) == "\ufffd" * 100
+    assert not pairs._low

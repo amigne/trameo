@@ -1,9 +1,10 @@
 """Updates, presence and comments that cost more than they look, or wait to take effect."""
 
+import asyncio
 import time
 import tracemalloc
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from pycrdt import Doc, Map
@@ -218,7 +219,7 @@ async def test_an_update_that_only_waits_is_not_stored(monkeypatch: pytest.Monke
 
     monkeypatch.setattr(hub, "_store", SimpleNamespace(append=append))
     monkeypatch.setattr(hub, "_authorize", allow)
-    monkeypatch.setattr(sync_hub, "INCOMPLETE_BURST", 2)
+    monkeypatch.setattr(sync_hub, "COSTLY_BURST", 2)
     monkeypatch.setattr(sync_hub, "_pause", pause)
     # A text after one the document does not have.
     waiting = _uint(1) + _uint(1) + _uint(9) + _uint(1) + _item(9, 1, 0) + _uint(0)
@@ -229,9 +230,44 @@ async def test_an_update_that_only_waits_is_not_stored(monkeypatch: pytest.Monke
     asked = [decode_frame(data) for data in sender.received]
     assert [f.step for f in asked if isinstance(f, SyncFrame)] == [SyncStep.STEP1]
     # The third one comes after a pause.
-    assert slept == [1.0]
+    assert slept == [pytest.approx(1.0, abs=0.1)]
     # What it waited for comes: the device sends both again, and they are kept.
     whole = _uint(1) + _uint(2) + _uint(9) + _uint(0) + _text_item() + _item(9, 1, 0) + _uint(0)
     await hub._on_update(sender, SyncFrame("page", SyncStep.UPDATE, whole))
     assert stored == [whole]
     assert len(other.received) == 1
+
+
+async def test_held_documents_wait_then_refuse_what_was_removed() -> None:
+    hub, sender, _ = _hub_with_room()
+    room = hub._rooms["page"]
+
+    async def append(*args: Any) -> int:
+        return 1
+
+    async def allow(*args: Any) -> str:
+        return "allow"
+
+    hub._store = cast(Any, SimpleNamespace(append=append))
+    hub._authorize = cast(Any, allow)
+    update = _uint(1) + _uint(1) + _uint(9) + _uint(0) + _text_item() + _uint(0)
+    async with hub.holding(["page"]) as held:
+        writing = asyncio.create_task(
+            hub._on_update(sender, SyncFrame("page", SyncStep.UPDATE, update))
+        )
+        await asyncio.sleep(0.01)
+        assert not writing.done()
+        assert room.doc.get_state() == b"\x00"
+        held.retire(["page", "unknown"])
+    await writing
+    assert room.doc.get_state() == b"\x00"
+    # The device is told, and keeps what it wrote.
+    assert sender.received
+    assert sender in room.read_only
+
+
+def test_what_is_owed_adds_up() -> None:
+    """Connections of one account that wait together do not go on together."""
+    bucket = sync_hub.TokenBucket(2, 1.0)
+    waits = [bucket.owe(1) for _ in range(5)]
+    assert waits == [pytest.approx(w, abs=0.1) for w in (0, 0, 1, 2, 3)]

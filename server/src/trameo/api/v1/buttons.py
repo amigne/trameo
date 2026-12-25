@@ -11,11 +11,11 @@ from __future__ import annotations
 import json
 import logging
 from datetime import datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, TypeGuard
 from uuid import UUID
 
 from fastapi import APIRouter, Path, status
-from pycrdt import XmlFragment
+from pycrdt import Doc, XmlFragment
 from pydantic import BaseModel, Field, field_validator
 
 from trameo.api.bootstrap import Services
@@ -254,7 +254,7 @@ async def link_button(
     """Chooses the automation a button runs, among those the person manages. The device
     then writes it in the page."""
     rights = services.automations.rights
-    page = await services.documents.get_page(page_id)
+    page = await services.documents.get_page(page_id) if _is_block_id(block_id) else None
     if page is None or not await rights.can(user.user.id, page_id, "write"):
         raise _not_found()
     try:
@@ -273,6 +273,29 @@ async def link_button(
     await services.automations.link_button(automation.id, block_id, user.user.id)
 
 
+def _is_block_id(value: object) -> TypeGuard[str]:
+    return isinstance(value, str) and 0 < len(value) <= 64 and value.isprintable()
+
+
+def _placed_in(doc: Doc[Any], automations: set[str]) -> set[tuple[UUID, str]]:
+    found: set[tuple[UUID, str]] = set()
+    nodes: list[Any] = [fragment_to_json(doc.get(CONTENT, type=XmlFragment))]
+    while nodes:
+        node = nodes.pop()
+        attrs = node.get("attrs") or {}
+        # Written by devices: of any type.
+        block, target = attrs.get("blockId"), attrs.get("automation")
+        if (
+            node.get("type") == BUTTON
+            and isinstance(target, str)
+            and target in automations
+            and _is_block_id(block)
+        ):
+            found.add((UUID(target), block))
+        nodes.extend(c for c in node.get("content") or [] if isinstance(c, dict))
+    return found
+
+
 async def list_placed_buttons(services: Services) -> None:
     """The buttons already in the pages when the instance gets 0.4.3, recorded once: they
     keep working until their automation is edited."""
@@ -285,22 +308,10 @@ async def list_placed_buttons(services: Services) -> None:
         for doc_id in await services.store.mentioning(stored, sorted(automations)):
             try:
                 doc = (await services.store.load(doc_id)).doc
-                nodes: list[Any] = [fragment_to_json(doc.get(CONTENT, type=XmlFragment))]
+                found |= _placed_in(doc, automations)
             except Exception:
+                # Whatever a page holds, the instance starts.
                 logger.exception("buttons of %s cannot be listed", doc_id)
-                continue
-            while nodes:
-                node = nodes.pop()
-                attrs = node.get("attrs") or {}
-                block, target = attrs.get("blockId"), attrs.get("automation")
-                if (
-                    node.get("type") == BUTTON
-                    and target in automations
-                    and isinstance(block, str)
-                    and 0 < len(block) <= 64
-                ):
-                    found.add((UUID(target), block))
-                nodes.extend(c for c in node.get("content") or [] if isinstance(c, dict))
     await services.automations.list_buttons(found)
     if found:
         logger.info("%d button(s) recorded with their automation", len(found))

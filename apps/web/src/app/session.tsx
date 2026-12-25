@@ -22,6 +22,7 @@ import { useApplyFormats } from "./formats.ts";
 import { forgetGenerationCheck, hasGeneration, startWithGeneration } from "./generation.tsx";
 import { t } from "./i18n.ts";
 import { disconnectNative, native, nativeServer } from "./native.ts";
+import { PENDING_LOGOUT, signOut } from "./pending-logout.ts";
 import { forgetPush } from "./push.ts";
 import { keepAnswersOf } from "./session-cache.ts";
 import { startSync, stopSync } from "./sync.ts";
@@ -124,7 +125,8 @@ export async function forgetDevice(): Promise<void> {
   await stopPreviousPush();
   try {
     for (const key of Object.keys(localStorage)) {
-      if (key.startsWith("trameo.") && key !== "trameo.theme") localStorage.removeItem(key);
+      if (key.startsWith("trameo.") && key !== "trameo.theme" && key !== PENDING_LOGOUT)
+        localStorage.removeItem(key);
     }
   } catch {
     // idem
@@ -244,7 +246,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       else {
         // While the session is still open: its channel to this browser goes too (#466).
         await forgetPush(removePushChannels);
-        await api.POST("/api/v1/auth/logout").catch(() => undefined);
+        await signOut();
       }
       await forgetDevice();
     } finally {
