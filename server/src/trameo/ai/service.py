@@ -874,6 +874,15 @@ class AiService:
                 for r in rows
             ]
 
+    async def keep_local(self, conversation_id: UUID) -> None:
+        """From now on, only local models may continue the conversation."""
+        async with self._engine.begin() as conn:
+            await conn.execute(
+                update(AiConversation)
+                .where(AiConversation.id == conversation_id)
+                .values(local_only=True)
+            )
+
     async def add_message(
         self,
         conversation_id: UUID,

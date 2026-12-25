@@ -1395,6 +1395,10 @@ async def _chat(
                 "ai_conversation_local_only",
                 "This conversation can only be continued with a local model",
             )
+        # The same once a local model has continued it: what it answers may quote such a
+        # page. Before anything is added to it.
+        if local and not conversation.local_only:
+            await services.ai.keep_local(conversation.id)
         history = [
             Message("assistant" if m.role == "assistant" else "user", m.content)
             for m in await services.ai.messages(conversation.id)

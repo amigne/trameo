@@ -298,3 +298,37 @@ async def test_agent_run_by_a_reader_asks_no_model(
     run = await services.automations.get_run(UUID(clicked.json()["id"]))
     assert run.state == "failed"
     assert len(fake.chats) == asked
+
+
+async def test_agent_online_refuses_what_a_local_step_wrote(
+    client: httpx.AsyncClient,
+    fake: FakeProvider,  # noqa: F811
+    alice: Account,
+) -> None:
+    """An earlier step made by a local model may quote pages limited to local models: an
+    online key does not go on from there."""
+    from types import SimpleNamespace
+
+    from trameo.api.ai_agent import AiAgent
+    from trameo.api.automation_actions import PageActions
+    from trameo.automations import StepError
+
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    workspace, (_projet, _tache, autre) = await _team(client, alice)
+    await _add(client, alice)
+
+    async def allowed(*_args: Any) -> None:
+        return None
+
+    context: Any = SimpleNamespace(
+        variables={"trigger": {}, "steps": {"first": {"text": "Budget", "local_only": True}}},
+        acting_id=UUID(alice.user_id),
+        author_id=UUID(alice.user_id),
+        workspace_id=UUID(workspace),
+        require_workspace=allowed,
+        require_page=allowed,
+    )
+    agent = AiAgent(services, PageActions(services))
+    with pytest.raises(StepError, match="local model"):
+        await agent.run(context, {"prompt": "Budget", "mode": "append", "page": str(autre)})
+    assert fake.chats == []
