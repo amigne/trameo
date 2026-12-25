@@ -1,6 +1,6 @@
 import { DateFieldFormat } from "@trameo/editor";
 import { Button } from "@trameo/ui";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import {
   ConnectScreen,
   InvitationScreen,
@@ -39,8 +39,8 @@ import { TagView } from "./TagView.tsx";
 import { TrashView } from "./TrashView.tsx";
 import { TabBar, TabsKeeper } from "./tabs.tsx";
 import { TemplatesView } from "./templates.tsx";
-import { applyTheme, nextTheme, readTheme, type Theme } from "./theme.ts";
-import { Toaster } from "./toasts.tsx";
+import { applyTheme, nextTheme, readTheme, type Theme, themeStreak } from "./theme.ts";
+import { notify, Toaster } from "./toasts.tsx";
 import { VersionWarning } from "./version-warning.tsx";
 import { useWorkspace, WorkspaceProvider } from "./workspace.tsx";
 
@@ -126,7 +126,12 @@ function Layout() {
   const route = useRoute();
 
   const toggleSidebar = useCallback(() => setCollapsed((value) => !value), []);
+  const themeChanges = useRef({ count: 0, at: 0 });
   const cycleTheme = useCallback(() => {
+    themeChanges.current = themeStreak(themeChanges.current, Date.now());
+    if (themeChanges.current.count === 5) {
+      notify("Jour ou nuit, il faut choisir.", "info", { duration: 2500 });
+    }
     setTheme((current) => {
       const next = nextTheme(current);
       applyTheme(next);

@@ -520,6 +520,13 @@
   color: var(--tr-text-muted);
 }
 
+.trameo-task-remark {
+  margin: 0;
+  text-align: right;
+  font-style: italic;
+  color: var(--tr-text-muted);
+}
+
 .trameo-task-field > input,
 .trameo-task-field > .trameo-date-input {
   flex: 1;
