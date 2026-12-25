@@ -54,6 +54,8 @@ AI assistants that add Trameo as a connector (Claude, ChatGPT…) connect throug
 - **Applications that redirect to the hosts below**: list them, one per line, for example `claude.ai`, `chatgpt.com`, or `localhost` for applications on the person's own computer; an application that opens its own address scheme (`com.example.app:/…`) is listed by that scheme followed by a colon (`com.example.app:`); `*.example.org` allows its subdomains;
 - **Each application, once approved by an administrator**: a new application shows **Waiting for approval** until you click **Approve**.
 
+The server needs to know its public address for this. In its `.env` file, set `TRAMEO_PUBLIC_URL` to the address at which people open Trameo, for example `https://notes.example.org`, then run `docker compose up -d`. Until then, no application can connect, and a warning says so in this tab.
+
 The list of **Registered applications** shows each one with the addresses it redirects to and its number of connections. Deleting an application disconnects it from every account. Choosing **Off: no application can connect** again stops new connections at once, and connected applications within the hour.
 
 ## Deleted workspaces
