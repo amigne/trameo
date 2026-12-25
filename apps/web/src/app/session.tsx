@@ -23,6 +23,7 @@ import { forgetGenerationCheck, hasGeneration, startWithGeneration } from "./gen
 import { t } from "./i18n.ts";
 import { disconnectNative, native, nativeServer } from "./native.ts";
 import { forgetPush } from "./push.ts";
+import { keepAnswersOf } from "./session-cache.ts";
 import { startSync, stopSync } from "./sync.ts";
 import { hasEnded, hasUnsent, keysOfEndedSession, markEnded } from "./unsent.ts";
 
@@ -155,9 +156,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (native && !nativeServer()) return { user: null, setup_required: false };
       const { data, error, response } = await api.GET("/api/v1/auth/session");
       // The device's token was revoked (signed out from the browser, for example).
-      if (native && response.status === 401) return { user: null, setup_required: false };
-      if (error || !data) throw new Error("session unavailable");
-      return data;
+      const refused = native && response.status === 401;
+      if (!refused && (error || !data)) throw new Error("session unavailable");
+      const session = refused || !data ? { user: null, setup_required: false } : data;
+      // Before anything is shown for the account that signs in. Without an earlier answer,
+      // the account shown until now is the one the device remembers.
+      const before = queryClient.getQueryData<{ user: User | null }>(["session"]);
+      const previous = before ? before.user : cachedUser();
+      keepAnswersOf(queryClient, previous?.id ?? null, session.user?.id ?? null);
+      return session;
     },
     retry: 1,
     staleTime: 5 * 60_000,
