@@ -1,0 +1,118 @@
+# Changelog
+
+The notable changes of each version, from the newest to the oldest. The full notes, with the steps to update, are in [docs/releases/](docs/releases/) and on the [releases page](https://github.com/amigne/trameo/releases).
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Changed
+
+- The jobs finished in the background are removed from the database after 7 days: they weighed on every backup (#805).
+- The Debian base image of the server is updated (#828).
+
+### Fixed
+
+- The title typed while a new page opens no longer ends up in the content of the page (#814).
+- **Administration › Connected applications** warns when no application can connect because `TRAMEO_PUBLIC_URL` is not set; the guide and the notes of 0.4.1 explain this requirement (#815).
+
+## [0.4.1] - 2026-12-24
+
+A consolidation release, with no new feature. [Notes](docs/releases/v0.4.1.md)
+
+- Improved: links to Trameo pages, the About window of the applications, the database picker with the keyboard.
+- Security: stricter OAuth connections and registrations, limits on heavy requests, backup keys given to the worker only.
+- `TRAMEO_PUBLIC_URL` is now required for the applications connected through OAuth.
+
+## [0.4.0] - 2026-12-22
+
+[Notes](docs/releases/v0.4.0.md)
+
+- Added: MCP connectors with OAuth, AI guidelines, AI access per folder or page, AI usage in money.
+- Added: charts, lists of pages, Mermaid diagrams, a gallery of covers.
+- Added: home page of a workspace, assisted cleanup, managers of automations.
+- Security: backups encrypted with age and post-quantum keys, device token of the Android app kept in the Keystore.
+
+## [0.3.6] - 2026-12-22
+
+A security release. [Notes](docs/releases/v0.3.6.md)
+
+- Security: the web application is served without source maps.
+
+## [0.3.5] - 2026-12-21
+
+A consolidation release, with no new feature. [Notes](docs/releases/v0.3.5.md)
+
+- Security: page history, automations, comments, outgoing calls, imports and access tokens checked more strictly.
+- Fixed: content of the trash left out of search and reminders, edits of the server never lost, reconnection, errors limited to the block concerned.
+
+## [0.3.1] - 2026-12-20
+
+A security release. [Notes](docs/releases/v0.3.1.md)
+
+- Security: size of requests limited, arguments of the MCP tools checked, key of the Android application used for published releases only.
+
+## [0.3.0] - 2026-12-20
+
+[Notes](docs/releases/v0.3.0.md)
+
+- Added: reverse relations, rollups, views of a database block, management of row templates.
+- Added: linked pages, graph of a workspace, scratchpad, move or copy to another workspace.
+- Security: pages of another workspace can no longer be reached through a forged page tree.
+
+## [0.2.1] - 2026-12-16
+
+A polish release. [Notes](docs/releases/v0.2.1.md)
+
+- Improved: pasting Markdown, options of a select, order of properties, reload after a change of modules.
+- Fixed: content of the Android application under the system bars.
+- Security: pasting a very long line no longer freezes the page.
+
+## [0.2.0] - 2026-12-14
+
+[Notes](docs/releases/v0.2.0.md)
+
+- Added: automations and buttons, notifications and their channels, review dates, relations.
+- Added: extension modules installed from the interface, public API, MCP server.
+- Security: encrypted backups.
+
+## [0.1.3] - 2026-12-12
+
+[Notes](docs/releases/v0.1.3.md)
+
+- Fixed: signing in and sending files in the Android application.
+
+## [0.1.2] - 2026-12-12
+
+[Notes](docs/releases/v0.1.2.md)
+
+- Added: Windows and Android applications, API tokens, formula columns, presence, PDF made by the server, image icons.
+- Security: a new password revokes the API tokens, storage quotas, images pinned by digest, no default database password.
+
+## [0.1.1] - 2026-12-09
+
+[Notes](docs/releases/v0.1.1.md)
+
+- Added: page history, activity in the journal, tabs, locked pages, workspace archives.
+- Security: sessions limited to 90 days, limits on sign-in attempts, external covers relayed by the server.
+
+## [0.1.0] - 2026-12-07
+
+The first release. [Notes](docs/releases/v0.1.0.md)
+
+- Block editor, nested pages, folders, tags, properties, templates, databases, search, comments, AI assistant.
+- Workspaces with members and roles, imports and exports, offline work, administration, proven backups.
+
+[Unreleased]: https://github.com/amigne/trameo/compare/v0.4.1...dev
+[0.4.1]: https://github.com/amigne/trameo/compare/v0.4.0...v0.4.1
+[0.4.0]: https://github.com/amigne/trameo/compare/v0.3.6...v0.4.0
+[0.3.6]: https://github.com/amigne/trameo/compare/v0.3.5...v0.3.6
+[0.3.5]: https://github.com/amigne/trameo/compare/v0.3.1...v0.3.5
+[0.3.1]: https://github.com/amigne/trameo/compare/v0.3.0...v0.3.1
+[0.3.0]: https://github.com/amigne/trameo/compare/v0.2.1...v0.3.0
+[0.2.1]: https://github.com/amigne/trameo/compare/v0.2.0...v0.2.1
+[0.2.0]: https://github.com/amigne/trameo/compare/v0.1.3...v0.2.0
+[0.1.3]: https://github.com/amigne/trameo/compare/v0.1.2...v0.1.3
+[0.1.2]: https://github.com/amigne/trameo/compare/v0.1.1...v0.1.2
+[0.1.1]: https://github.com/amigne/trameo/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/amigne/trameo/releases/tag/v0.1.0
