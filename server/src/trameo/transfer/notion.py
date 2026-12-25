@@ -1420,7 +1420,7 @@ class _Converter:
         """Link to an imported Notion page (`/abc…`, `notion.so/Title-abc…`)."""
         parts = urlsplit(href)
         host = parts.netloc.lower()
-        if host and not (host.endswith("notion.so") or host.endswith("notion.com")):
+        if host and not f".{host}".endswith((".notion.so", ".notion.com")):
             return None
         match = _ID_IN_URL.search(parts.path.replace("-", "") + "#")
         target = _id(match.group(1)) if match else None

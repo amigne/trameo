@@ -1,0 +1,71 @@
+# Static security analysis (#818): CodeQL follows the data between functions and files, where
+# the security rules of Ruff read one file at a time. On the pushes and pull requests that
+# start the CI, and every week on the default branch for the new queries.
+#
+# A finding of medium severity or higher fails the check. The repository is public, and so
+# are these logs: they only give the number of findings, whose details are in the Security
+# tab, for the maintainers. A real vulnerability is handled in a private advisory; a false
+# positive is dismissed there, with its reason.
+name: Static security analysis
+
+on:
+  push:
+    branches: [master, dev, "dev-*", "issue/**"]
+  pull_request:
+  schedule:
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  # Only the latest commit matters here, unlike the CI that a release tag needs.
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, javascript-typescript, python, rust]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}
+
+  findings:
+    name: No finding of medium severity or higher
+    needs: analyze
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: read
+    steps:
+      - name: Open alerts of this branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.ref }}
+        run: |
+          # Alerts without a security severity are about quality: errors and warnings count.
+          count=$(gh api --paginate --method GET "repos/$GITHUB_REPOSITORY/code-scanning/alerts" \
+            -f ref="$REF" -f state=open -f per_page=100 --jq '.[]
+              | .rule.security_severity_level // {"error": "high", "warning": "medium"}[.rule.severity]
+              | select(. == "medium" or . == "high" or . == "critical")' | wc -l)
+          echo "$count open findings of medium severity or higher"
+          if [ "$count" -ne 0 ]; then
+            echo "::error::$count findings: see https://github.com/$GITHUB_REPOSITORY/security/code-scanning (maintainers only)"
+            exit 1
+          fi
