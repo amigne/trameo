@@ -25,7 +25,7 @@ from trameo.identity.credentials import (
     token_hash,
     verify_password,
 )
-from trameo.identity.models import ApiToken, Invitation, Session, SetupCode, User
+from trameo.identity.models import ApiToken, Invitation, OAuthCode, Session, SetupCode, User
 from trameo.identity.preferences import DEFAULT_PREFERENCES, Preferences
 
 logger = logging.getLogger(__name__)
@@ -404,6 +404,7 @@ class IdentityService:
             ).first()
             if row is not None and disabled:
                 await conn.execute(delete(Session).where(Session.user_id == user_id))
+                await conn.execute(delete(OAuthCode).where(OAuthCode.user_id == user_id))
                 await conn.execute(delete(ApiToken).where(ApiToken.user_id == user_id))
             return None if row is None else _user(row)
 
@@ -541,8 +542,10 @@ class IdentityService:
     async def revoke_tokens(self, user_id: UUID) -> int:
         """Revokes every personal access token of the account (ADR 0037), those of its
         devices included (ADR 0041): a new password is no use while a token made with the
-        old one still works (#286)."""
+        old one still works (#286). The authorization codes not used yet go too: each one
+        gives a token."""
         async with self._engine.begin() as conn:
+            await conn.execute(delete(OAuthCode).where(OAuthCode.user_id == user_id))
             result = await conn.execute(delete(ApiToken).where(ApiToken.user_id == user_id))
             return int(result.rowcount or 0)
 
