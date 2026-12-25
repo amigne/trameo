@@ -31,7 +31,7 @@ export const TEMPLATE_CONTENT = "templateContent";
 const LEFT_OUT = new Set(["syncedBlock", TEMPLATE_CONTENT, "databaseView"]);
 
 /** `{{prop:Column}}`, `{{Name}}`, `{{date}}`, `{{author}}` (case-insensitive). */
-const VARIABLE = /\{\{\s*(?:prop:([^{}]*?)|(name|date|author))\s*\}\}/gi;
+const VARIABLE = /\{\{\s*(?:prop:([^{}]*)|(name|date|author)\s*)\}\}/gi;
 
 /** ProseMirror JSON, as stored. */
 export interface TemplateNode {
