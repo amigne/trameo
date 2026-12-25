@@ -189,7 +189,12 @@ class Pairs:
                 ),
             )
             if kept:
-                self._low.setdefault(client, array("Q")).extend(kept)
+                there = self._low.setdefault(client, array("Q"))
+                # Versions before 0.4.2 stored updates that waited for earlier ones.
+                late = bool(there) and kept[0] < there[-1]
+                there.extend(kept)
+                if late:
+                    self._low[client] = array("Q", sorted(there))
         return scan.halved(update, scan.places)
 
 

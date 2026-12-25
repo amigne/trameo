@@ -130,6 +130,8 @@ class Room:
     peers: set[Peer] = field(default_factory=set)
     # Connections already told that they cannot write this document.
     read_only: set[Peer] = field(default_factory=set)
+    # Connections asked again for their document, one of their updates waiting for others.
+    asked: set[Peer] = field(default_factory=set)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     # Last presence state of each client, by connection (#88): sent to whoever joins,
     # removed for the others when the connection goes.
@@ -431,6 +433,12 @@ class SyncHub:
                 return False
             if peer is not None and looked[0] is not payload:
                 self._incomplete.add(peer)
+                if peer not in room.asked:
+                    # Asked once for all it has: what was missing comes with the answer.
+                    room.asked.add(peer)
+                    peer.send(encode_sync(room.doc_id, SyncStep.STEP1, room.doc.get_state()))
+            elif peer is not None:
+                room.asked.discard(peer)
             payload, extends = looked
             if not payload:
                 logger.warning("sync: update of %s waits for changes it lacks", room.doc_id)
@@ -674,6 +682,7 @@ class SyncHub:
             async with room.lock:
                 room.peers.discard(peer)
                 room.read_only.discard(peer)
+                room.asked.discard(peer)
                 gone = room.awareness.pop(peer, None)
                 if gone and room.peers:
                     self._broadcast_awareness(

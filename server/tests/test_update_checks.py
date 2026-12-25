@@ -23,6 +23,7 @@ from trameo.sync.protocol import (
     SyncFrame,
     SyncStep,
     decode_awareness,
+    decode_frame,
     encode_awareness_update,
     encode_var_uint,
 )
@@ -224,6 +225,9 @@ async def test_an_update_that_only_waits_is_not_stored(monkeypatch: pytest.Monke
     for _ in range(3):
         await hub._on_update(sender, SyncFrame("page", SyncStep.UPDATE, waiting))
     assert (stored, other.received) == ([], [])
+    # The device is asked, once, for all it has.
+    asked = [decode_frame(data) for data in sender.received]
+    assert [f.step for f in asked if isinstance(f, SyncFrame)] == [SyncStep.STEP1]
     # The third one comes after a pause.
     assert slept == [1.0]
     # What it waited for comes: the device sends both again, and they are kept.

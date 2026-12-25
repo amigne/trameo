@@ -245,6 +245,33 @@ def _manual(steps: list[Any], name: str = "Test") -> Draft:
     return Draft(name=name, trigger={"type": "core.manual"}, steps=steps)
 
 
+async def test_a_long_answer_of_a_local_model_stays_marked(
+    engine_of: Any, services: Any, make_account: MakeAccount
+) -> None:
+    """The mark that keeps online models away outlives outputs cut at their limit."""
+    owner = await make_account()
+    seen: list[dict[str, Any]] = []
+
+    async def local(context: Any, config: dict[str, Any]) -> dict[str, Any]:
+        return {"text": "x" * 2_500_000, "local_only": True}
+
+    async def look(context: Any, config: dict[str, Any]) -> None:
+        seen.append(context.variables["steps"])
+
+    registry = services.automations.registry
+    for action in (Action("test.local", "Local", run=local), Action("test.look", "Look", run=look)):
+        registry.actions.pop(action.id, None)
+        registry.add_action(action)
+    names = {"first": "test.local", "second": "test.local", "third": "test.look"}
+    steps = [{"id": i, "type": "action", "action": a, "config": {}} for i, a in names.items()]
+    service: AutomationService = engine_of()
+    automation = await service.create(UUID(owner.workspace_id), UUID(owner.user_id), _manual(steps))
+    await service.start(automation.id, {}, triggered_by=UUID(owner.user_id))
+    await service.run_due()
+    assert [seen[0][step]["local_only"] for step in ("first", "second")] == [True, True]
+    assert len(seen[0]["first"]["text"]) < 2_500_000
+
+
 async def test_branches_and_error_handler(
     engine_of: Any, client: httpx.AsyncClient, make_account: MakeAccount
 ) -> None:

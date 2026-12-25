@@ -574,7 +574,8 @@ def test_clear_leftovers_are_removed(tmp_path: Path) -> None:
             os.utime(folder / file, (0, 0))
         return folder
 
-    done = backup("2026-01-01T000000Z", sealed, "db.dump.sealed", ".db.dump.ab.open", "db.dump")
+    proved = {**sealed, "dump_sealed_sha256": "0"}
+    done = backup("2026-01-01T000000Z", proved, "db.dump.sealed", ".db.dump.ab.open", "db.dump")
     killed = done / ".open-1"
     used = done / ".open-2"
     for place in (killed, used):
@@ -582,14 +583,24 @@ def test_clear_leftovers_are_removed(tmp_path: Path) -> None:
         (place / "db.dump").write_bytes(b"clear")
         (place / "lock").touch()
     unproved = backup("2026-01-02T000000Z", sealed, "db.dump")
+    halfway = backup("2026-01-01T120000Z", sealed, "db.dump.sealed", "db.dump")
     partial = backup("2026-01-03T000000Z", None, "db.dump")
     clear = backup("2026-01-04T000000Z", {}, "db.dump")
     with (used / "lock").open("rb") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        assert remove_clear_leftovers(config) == 4
+        assert remove_clear_leftovers(config, alone=True) == 4
     assert sorted(p.name for p in done.iterdir()) == [".open-2", "db.dump.sealed", MANIFEST]
     assert (used / "db.dump").exists()
     assert not (partial / "db.dump").exists()
     assert (unproved / "db.dump").exists()
     assert (clear / "db.dump").exists()
-    assert never_sealed(config) == [unproved.name]
+    # Sealed, but stopped before the manifest had the digest: sealed again.
+    assert never_sealed(config) == [unproved.name, halfway.name]
+
+    # Without the lock, what a backup in progress writes stays.
+    going = backup("2026-01-05T000000Z", None, "db.dump")
+    assert Layout(tmp_path).acquire("scheduled")
+    # Only the place whose process is gone by now.
+    assert remove_clear_leftovers(config) == 1
+    assert not used.exists()
+    assert (going / "db.dump").exists()

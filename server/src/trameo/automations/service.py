@@ -64,6 +64,8 @@ LOOK_AGAIN = 1.0
 MAX_RESUMED = 3
 # Characters of the trigger and steps of an automation, written as JSON.
 MAX_DEFINITION = 500_000
+# What a step says of its outputs, kept however long they are: written by a local model.
+MARKS = ("local_only",)
 # Automations of a workspace: each change of a page looks at all of them.
 MAX_AUTOMATIONS = 500
 FINISHED = ("succeeded", "failed", "stopped", "refused")
@@ -1417,7 +1419,8 @@ class AutomationService:
                     return ended
                 continue
             room = MAX_VARIABLES - size(progress.variables)
-            outputs = kept(outputs or {}, min(MAX_KEPT, room))
+            marks = {k: True for k in MARKS if (outputs or {}).get(k) is True}
+            outputs = {**kept(outputs or {}, min(MAX_KEPT, room)), **marks}
             logged = action.logged if action is not None else ()
             progress.record(
                 entry,

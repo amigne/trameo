@@ -8,7 +8,7 @@ from pycrdt import Doc, Text
 
 from trameo.core.pairs import Pairs, admit, replay
 from trameo.sync.hub import SyncHub
-from trameo.sync.protocol import SyncFrame, SyncStep, decode_frame
+from trameo.sync.protocol import SyncFrame, SyncStep, decode_frame, encode_var_uint
 from trameo.sync.store import LoadedDoc
 
 GRIN = "\U0001f600"
@@ -173,3 +173,22 @@ async def test_a_refused_change_leaves_the_document(case: tuple[list[bytes], str
     after = hub.loaded_doc("page")
     assert after is not None
     assert (_text(after), len(store.updates)) == (text, count)
+
+
+def test_updates_stored_out_of_order_are_read_the_same() -> None:
+    """As versions before 0.4.2 kept them: the second waits for the first."""
+    source = Doc[Any]()
+    text = source.get("t", type=Text)
+    updates = []
+    for part in ("a" + GRIN, GRIN):
+        before = source.get_state()
+        text.insert(len(str(text).encode()), part)
+        updates.append(source.get_update(before))
+    doc, pairs = Doc[Any](), Pairs()
+    for update in reversed(updates):
+        doc = replay(doc, pairs, update)
+    client = next(iter(pairs._low))
+    assert list(pairs._low[client]) == [2, 4]
+    # Its first emoji loses its second half.
+    cut = bytes([0, 1]) + bytes(encode_var_uint(client)) + bytes([1, 2, 1])
+    assert _text(replay(doc, pairs, cut)) == f"a\ufffd{GRIN}"

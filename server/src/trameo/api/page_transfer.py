@@ -69,6 +69,8 @@ if TYPE_CHECKING:
     from trameo.api.bootstrap import Services
 
 Mode = Literal["move", "copy"]
+# A document without anything, as an update.
+_NOTHING = b"\x00\x00"
 DATABASE = "database"
 # A bound on one request: the copy is done while the request waits.
 MAX_ITEMS = 2000
@@ -582,6 +584,108 @@ async def _own_synced(services: Services, source_ws: UUID, source_root: Doc[Any]
     return {str(i) for i in ids if owners.get(i) == source_ws}
 
 
+@dataclass(slots=True)
+class _Held:
+    """What the carried items hold, as read at one time."""
+
+    documents: dict[str, bytes]
+    comments: dict[str, bytes]
+    # Ids of the threads and of the comments.
+    comment_ids: set[str]
+    synced: dict[str, bytes]
+    row_databases: dict[UUID, Doc[Any]]
+    files: list[UUID]
+
+
+async def _gather(
+    services: Services, source_ws: UUID, source_root: Doc[Any], selection: Selection, mode: Mode
+) -> _Held:
+    documents: dict[str, bytes] = {}
+    cited: set[str] = set()
+    for item_id in [*selection.of_kind("page"), *selection.of_kind(DATABASE)]:
+        state = documents[str(item_id)] = await _state_of(services, str(item_id))
+        cited |= (await asyncio.to_thread(_seen, state)).cited
+    # Synced contents shown in the carried pages, and in those contents, recursively.
+    registered = await _own_synced(services, source_ws, source_root)
+    synced: dict[str, bytes] = {}
+    pending = cited & registered
+    while pending:
+        sync_id = pending.pop()
+        synced[sync_id] = await _state_of(services, sync_id)
+        found = (await asyncio.to_thread(_seen, synced[sync_id])).cited
+        cited |= found
+        pending |= (found & registered) - synced.keys()
+    # Comments follow a move; a copy starts without them, as a duplicate does (#44).
+    comments: dict[str, bytes] = {}
+    # Their ids change too: the comment index knows each by its id alone.
+    comment_ids: set[str] = set()
+    for item_id in selection.of_kind("page") if mode == "move" else ():
+        state = await _state_of(services, COMMENTS_PREFIX + str(item_id))
+        look = await asyncio.to_thread(_seen, state)
+        if not look.empty:
+            comments[str(item_id)] = state
+            cited |= look.cited
+            comment_ids |= {key.lower() for key in look.comments}
+    row_databases: dict[UUID, Doc[Any]] = {}
+    for db_id in set(selection.rows_alone.values()):
+        row_databases[db_id] = await _copy_of(services, str(db_id))
+    # Files of the source workspace cited anywhere in what is carried.
+    source_pages = _entries(source_root, PAGES)
+    for item_id in selection.ids:
+        entry = source_pages.get(str(item_id))
+        if entry is not None:
+            cited |= _ids_in(encode_value(entry))
+    for row_id, db_id in selection.rows_alone.items():
+        values = row_databases[db_id].get(PAGES, type=Map).get(str(row_id))
+        if isinstance(values, Map):
+            cited |= _ids_in(encode_value(values))
+    known = await services.files.get_many([UUID(i) for i in cited])
+    files = [f.id for f in known.values() if f.workspace_id == source_ws]
+    return _Held(documents, comments, comment_ids, synced, row_databases, files)
+
+
+def _later(
+    now: bytes, then: bytes, copy: bytes, ids: Mapping[str, str], rows: set[str] | None
+) -> bytes | None:
+    """What changed in a document since `then`, for its copy; None if nothing did."""
+    doc = _document(now)
+    before = _document(then)
+    if doc.get_update(before.get_state()) == before.get_update(before.get_state()):
+        return None
+    target = _document(copy)
+    start = target.get_state()
+    target.apply_update(doc.get_update(before.get_state()))
+    present = set(target.keys())
+    with target.transaction():
+        for name, kind in ROOT_TYPES.items():
+            if name in present:
+                remap_in_place(target.get(name, type=kind), ids)
+    if rows is not None:
+        keep_rows(target, rows)
+    return target.get_update(start)
+
+
+async def _catch_up(
+    services: Services,
+    user: Any,
+    source_id: str,
+    copy_id: str,
+    then: bytes,
+    ids: Mapping[str, str],
+    rows: set[str] | None = None,
+) -> None:
+    now = await _state_of(services, source_id)
+    if now == then:
+        return
+    if source_id.startswith(COMMENTS_PREFIX):
+        look = await asyncio.to_thread(_seen, now)
+        ids = {key.lower(): str(uuid4()) for key in look.comments} | dict(ids)
+    copy = await _state_of(services, copy_id)
+    await _apply(
+        services, copy_id, await asyncio.to_thread(_later, now, then, copy, ids, rows), user
+    )
+
+
 async def transfer(
     services: Services,
     user: Any,
@@ -609,71 +713,38 @@ async def transfer(
 
     pages = selection.of_kind("page")
     databases = selection.of_kind(DATABASE)
-    documents: dict[str, bytes] = {}
-    seen: dict[str, _Seen] = {}
-    for item_id in [*pages, *databases]:
-        state = documents[str(item_id)] = await _state_of(services, str(item_id))
-        seen[str(item_id)] = await asyncio.to_thread(_seen, state)
-    # Comments follow a move; a copy starts without them, as a duplicate does (#44).
-    comments: dict[str, bytes] = {}
-    commented: list[_Seen] = []
-    for item_id in pages if mode == "move" else ():
-        state = await _state_of(services, COMMENTS_PREFIX + str(item_id))
-        found_there = await asyncio.to_thread(_seen, state)
-        if not found_there.empty:
-            comments[str(item_id)] = state
-            commented.append(found_there)
-    row_databases: dict[UUID, Doc[Any]] = {}
-    for db_id in set(selection.rows_alone.values()):
-        row_databases[db_id] = await _copy_of(services, str(db_id))
-
-    # Synced contents shown in the carried pages, and in those contents, recursively.
-    registered = await _own_synced(services, source_ws, source_root)
-    synced: dict[str, bytes] = {}
-    pending = {i for look in seen.values() for i in look.cited} & registered
-    while pending:
-        sync_id = pending.pop()
-        synced[sync_id] = await _state_of(services, sync_id)
-        seen[sync_id] = await asyncio.to_thread(_seen, synced[sync_id])
-        pending |= (seen[sync_id].cited & registered) - synced.keys()
-
-    # Files of the source workspace cited anywhere in what is carried.
-    source_pages = _entries(source_root, PAGES)
-    cited: set[str] = set()
-    for look in [*seen.values(), *commented]:
-        cited |= look.cited
-    for item_id in selection.ids:
-        entry = source_pages.get(str(item_id))
-        if entry is not None:
-            cited |= _ids_in(encode_value(entry))
-    for row_id, db_id in selection.rows_alone.items():
-        values = row_databases[db_id].get(PAGES, type=Map).get(str(row_id))
-        if isinstance(values, Map):
-            cited |= _ids_in(encode_value(values))
-    found = await services.files.get_many([UUID(i) for i in cited])
-    files = [f for f in found.values() if f.workspace_id == source_ws]
-
     item_ids = {str(i): str(uuid4()) for i in selection.ids}
     ids = dict(item_ids)
-    ids.update({s: str(uuid4()) for s in synced})
-    ids.update({str(f.id): str(uuid4()) for f in files})
-    # Threads and comments too: the comment index knows each by its id alone.
-    for look in commented:
-        ids.update({key.lower(): str(uuid4()) for key in look.comments})
+    copied: set[UUID] = set()
+    while True:
+        # Read again once the files are copied, which may take minutes: what was written
+        # meanwhile goes along.
+        held = await _gather(services, source_ws, source_root, selection, mode)
+        files = [f for f in held.files if f not in copied]
+        for new in [*held.synced, *map(str, files), *held.comment_ids]:
+            ids.setdefault(new, str(uuid4()))
+        if not files:
+            break
+        for file_id in files:
+            await services.files.copy(file_id, dest_ws, UUID(ids[str(file_id)]), user_id)
+        copied.update(files)
+        source_root = await _copy_of(services, source_root_id)
+    documents, synced, row_databases = held.documents, held.synced, held.row_databases
+    dest_root = await _copy_of(services, dest_root_id)
 
-    for file in files:
-        await services.files.copy(file.id, dest_ws, UUID(ids[str(file.id)]), user_id)
+    def rows_of(doc_id: str) -> set[str] | None:
+        if UUID(doc_id) not in databases:
+            return None
+        return {ids[str(n.id)] for n in selection.items if n.parent_id == UUID(doc_id)}
+
     written: dict[UUID, frozenset[UUID]] = {}
     for doc_id, state in [*documents.items(), *synced.items()]:
-        carried_rows = None
-        if UUID(doc_id) in databases:
-            carried_rows = {ids[str(n.id)] for n in selection.items if n.parent_id == UUID(doc_id)}
-        copy, held = await asyncio.to_thread(
-            _copied, state, ids, carried_rows, services.references.extract
+        copy, cited = await asyncio.to_thread(
+            _copied, state, ids, rows_of(doc_id), services.references.extract
         )
         await services.hub.apply_server_update(ids[doc_id], copy, user)
-        written[UUID(ids[doc_id])] = held
-    for page_id, state in comments.items():
+        written[UUID(ids[doc_id])] = cited
+    for page_id, state in held.comments.items():
         copy, _ = await asyncio.to_thread(_copied, state, ids)
         await services.hub.apply_server_update(COMMENTS_PREFIX + ids[page_id], copy, user)
 
@@ -696,10 +767,22 @@ async def transfer(
     )
     await _apply(services, dest_root_id, update, user)
     await services.projector.flush()
-    for written_id, held in written.items():
-        services.references.notify(written_id, held, user_id)
+    for written_id, cited in written.items():
+        services.references.notify(written_id, cited, user_id)
 
     if mode == "move":
+        # What was written in the pages while they were copied.
+        for doc_id, state in [*documents.items(), *synced.items()]:
+            await _catch_up(services, user, doc_id, ids[doc_id], state, ids, rows_of(doc_id))
+        for page in map(str, pages):
+            await _catch_up(
+                services,
+                user,
+                COMMENTS_PREFIX + page,
+                COMMENTS_PREFIX + ids[page],
+                held.comments.get(page, _NOTHING),
+                ids,
+            )
         await _clear(services, user, source_ws, source_root, selection, item_ids)
     return Outcome(dest_ws, {top: UUID(item_ids[str(top)]) for top in selection.tops})
 

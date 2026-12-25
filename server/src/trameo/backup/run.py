@@ -349,11 +349,12 @@ def _seal_dump(config: BackupConfig, folder: Path, manifest: dict[str, Any]) -> 
         if sealer.seal_file(clear, target) != manifest.get("dump_sha256"):
             target.unlink(missing_ok=True)
             raise BackupError("dump changed while it was sealed")
+        manifest["dump_sealed_sha256"] = _sha256(target)
+        manifest["dump_sealed_size"] = target.stat().st_size
+        # Before the clear dump goes: a process stopped in between seals it again.
+        write_json(folder / MANIFEST, manifest)
     finally:
         clear.unlink(missing_ok=True)
-    manifest["dump_sealed_sha256"] = _sha256(target)
-    manifest["dump_sealed_size"] = target.stat().st_size
-    write_json(folder / MANIFEST, manifest)
 
 
 def _holder(config: BackupConfig, manifest: dict[str, Any]) -> Sealing:
@@ -424,11 +425,19 @@ def never_sealed(config: BackupConfig) -> list[str]:
                 manifest is not None
                 and sealed_key(manifest) is not None
                 and (folder / DUMP).is_file()
-                and not (folder / sealed_dump(manifest)).is_file()
+                and not _sealed(folder, manifest)
                 and _old(folder / DUMP)
             ):
                 found.append(name)
     return found
+
+
+def _sealed(folder: Path, manifest: dict[str, Any]) -> bool:
+    """Whether the dump was sealed to the end: the manifest then holds its digest."""
+    return (
+        manifest.get("dump_sealed_sha256") is not None
+        and (folder / sealed_dump(manifest)).is_file()
+    )
 
 
 def _old(path: Path) -> bool:
@@ -447,9 +456,10 @@ def _abandoned(place: Path) -> bool:
         return False
 
 
-def remove_clear_leftovers(config: BackupConfig) -> int:
+def remove_clear_leftovers(config: BackupConfig, *, alone: bool = False) -> int:
     """Removes the clear dumps that a process killed in the middle of its work left next to
-    sealed backups. Returns how many."""
+    sealed backups. Returns how many. `alone`: the caller holds the lock of the backups;
+    otherwise one may be in progress, whose dump waits in clear for its files."""
     layout = Layout(config.root)
     removed = 0
     for name in layout.names():
@@ -466,10 +476,12 @@ def remove_clear_leftovers(config: BackupConfig) -> int:
                     removed += 1
             clear = folder / DUMP
             manifest = read_json(folder / MANIFEST)
+            if manifest is None and not alone and layout.running() is not None:
+                continue
             sealed = config.sealer is not None if manifest is None else sealed_key(manifest)
             # Stopped before its dump was sealed. When it only misses its proof, see
             # `never_sealed`.
-            finished = manifest is None or (folder / sealed_dump(manifest)).is_file()
+            finished = manifest is None or _sealed(folder, manifest)
             if sealed and finished and clear.is_file() and _old(clear):
                 clear.unlink(missing_ok=True)
                 removed += 1

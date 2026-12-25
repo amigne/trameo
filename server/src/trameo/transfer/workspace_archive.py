@@ -18,6 +18,7 @@ Pure functions, no database: the export job and the import runner feed them docu
 """
 
 import json
+import logging
 import re
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
@@ -61,6 +62,8 @@ ROOT_TYPES: dict[str, type[Map[Any] | XmlFragment]] = {
     "blockViews": Map,
     "content": XmlFragment,
 }
+
+logger = logging.getLogger(__name__)
 
 _UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 
@@ -389,7 +392,11 @@ def _remap_text(value: Text | XmlText, ids: Mapping[str, str]) -> bool:
             changed = remap_in_place(chunk, ids) or changed
         if attrs:
             new_attrs = remap(attrs, ids)
-            if new_attrs != attrs and left:
+            if new_attrs != attrs:
+                if not left:
+                    # No editor writes such a text.
+                    logger.warning("a long text that holds elements keeps some of its links")
+                    break
                 left -= 1
                 # A formatting whose name held an id is removed, not left behind (#568).
                 removed = dict.fromkeys(attrs.keys() - new_attrs.keys())

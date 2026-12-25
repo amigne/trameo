@@ -111,7 +111,7 @@ class BackupService:
         name: str | None = None
         try:
             try:
-                await asyncio.to_thread(remove_clear_leftovers, self.settings.backup)
+                await asyncio.to_thread(remove_clear_leftovers, self.settings.backup, alone=True)
                 for interrupted in await asyncio.to_thread(never_sealed, self.settings.backup):
                     await verify_backup(self.settings.backup, interrupted)
                 name = await create_backup(self.settings.backup, kind)
