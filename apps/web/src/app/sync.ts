@@ -122,7 +122,7 @@ function sendUnsent(from: SyncClient, ids: readonly string[]): void {
       for (const off of offs) off();
       document.release();
     };
-    offs.push(document.onSynced((synced) => synced && done()));
+    offs.push(document.onSent(done));
     offs.push(document.onDenied((denied) => denied && done()));
   }
 }
