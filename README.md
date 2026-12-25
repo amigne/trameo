@@ -4,6 +4,7 @@ Application de notes et de connaissances **local-first** et auto-hébergée, sou
 
 - Guide d'utilisation (anglais et français) : [docs/users/](docs/users/README.md)
 - Signaler une faille de sécurité, en privé : [SECURITY.md](SECURITY.md) (en anglais)
+- Contribuer : [AGENTS.md](AGENTS.md) (en anglais)
 - Architecture : [docs/architecture.md](docs/architecture.md)
 - Décisions : [docs/adr/](docs/adr/)
 - Importer des notes (Obsidian, Notion — par archive ou par connexion —, Joplin, AFFiNE, Markdown) : [docs/import.md](docs/import.md)
@@ -26,14 +27,6 @@ Pour mettre à jour : lire les notes de la version (les [releases](https://githu
 Export PDF produit par le serveur (facultatif, environ 1 Go de mémoire pendant un rendu) : `docker compose --profile pdf up -d` démarre aussi le service de rendu (Gotenberg), puis choisir « Produit par le serveur » dans Administration → Export PDF. Sans lui, les pages s'impriment par le navigateur.
 
 Pour construire les images depuis les sources (une branche, un commit qui n'est pas publié) : `docker compose up -d --build`. Pour que la fenêtre « À propos » indique alors le commit déployé, le donner à la construction : `TRAMEO_BUILD_COMMIT=$(git rev-parse HEAD) docker compose up -d --build`.
-
-### Publier une version
-
-1. Écrire le numéro de version avec `node scripts/bump-version.mjs 0.2.0` (pour une préversion, `0.2.0-rc.1`, comme son étiquette `v0.2.0-rc.1`), et le fusionner dans `dev`, puis `dev` dans `master`. Le script le met dans tous les fichiers qui le portent (serveur, applications, client Windows, documents de l'API) et ajoute une version finale à la liste des versions du serveur, datée du jour ou de la date passée après le numéro, et à `.env.example`.
-2. Une fois la CI du commit de fusion de `master` réussie, poser l'étiquette sur ce commit : `git tag v0.2.0 <commit> && git push origin v0.2.0`.
-3. Le workflow `release.yml` vérifie que l'étiquette correspond à la version du serveur, que le commit est sur `master` et que sa CI a réussi. Il publie ensuite les images (`0.2.0`, `0.2` et `latest`) et crée la release GitHub. Ses notes sont celles de `docs/releases/v0.2.0.md`, à fusionner avant de poser l'étiquette ; sans ce fichier, elles sont tirées des pull requests fusionnées. Une préversion ne reçoit que sa propre étiquette d'image (`0.2.0-rc.1`) et est marquée comme telle sur GitHub.
-
-Après la toute première publication, rendre publics les deux paquets une fois pour toutes (GitHub, _Packages_, réglages de chaque paquet, _Change visibility_). Sinon, les serveurs doivent d'abord se connecter avec `docker login ghcr.io`.
 
 L'application répond sur `http://<hôte>/`. Pour activer le TLS automatique, il suffit de mettre un nom de domaine dans `TRAMEO_SITE_ADDRESS`.
 
@@ -58,11 +51,7 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres
 pnpm install && pnpm dev                                         # interface sur :5173
 ```
 
-| Partie              | Vérifications                                                                   |
-| ------------------- | ------------------------------------------------------------------------------- |
-| Serveur (`server/`) | `uv run ruff check .` · `uv run mypy` · `uv run lint-imports` · `uv run pytest` |
-| Frontend            | `pnpm lint` · `pnpm typecheck` · `pnpm test` · `pnpm build`                     |
-| Client d'API        | `pnpm api:generate` après toute modification de l'API                           |
+Règles de développement, tests, branches, publication d'une version et correctifs : [AGENTS.md](AGENTS.md).
 
 ## Structure
 

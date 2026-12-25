@@ -22,11 +22,14 @@ A workflow checks every night whether a dependency of Trameo, direct or transiti
 
 One issue per advisory, labelled `security` and a priority from its severity:
 
-| Severity                            | Label                |
-| ----------------------------------- | -------------------- |
-| critical, high                      | `priorité : haute`   |
-| moderate                            | `priorité : moyenne` |
-| low, unknown (pip-audit gives none) | `priorité : faible`  |
+| Severity                                 | Label               |
+| ---------------------------------------- | ------------------- |
+| critical                                 | `priority:critical` |
+| high                                     | `priority:high`     |
+| moderate, unknown (pip-audit gives none) | `priority:medium`   |
+| low                                      | `priority:low`      |
+
+An unknown severity counts as medium until someone reads the advisory and corrects the label.
 
 The issue names, for each affected ref, the lockfile, the package, its version and the fixed version, with the dependency paths when the tool gives them.
 
