@@ -16,6 +16,10 @@ The same page can be open on several devices, or by several members of a workspa
 
 If your server was restored from a backup, a device that holds changes the server no longer has shows the window **The instance was restored**. It lists the **Changed pages** and the files not sent yet. Click **Download (Markdown)** to keep a copy of those changes, then **Continue**; or **Continue without downloading**. The device then starts again from the restored server.
 
+## When the session ends
+
+If your session ends while this device holds changes not sent yet (it expired, or you closed it from another device), they stay on the device and the sign-in screen says so. Sign in with the same account to send them. **Erase these changes** deletes them; signing in with another account deletes them too.
+
 ## Limitations
 
 - A page never opened on this device is not available offline.

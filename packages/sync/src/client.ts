@@ -62,6 +62,11 @@ export interface SyncClientOptions {
    */
   onLocalTransaction?: (docId: string, doc: Y.Doc, transaction: Y.Transaction) => void;
   /**
+   * Called when a document holds changes of this device the server has not received
+   * (`true`), then once it was sent everything (`false`) (#860).
+   */
+  onUnsent?: (docId: string, unsent: boolean) => void;
+  /**
    * Native clients (ADR 0041): a single-use ticket fetched before each connection, added to
    * the URL. Resolves to null when the credentials are no longer valid (the client then
    * stops, `unauthorized`); a rejection is a network failure, retried like a closed socket.
@@ -95,9 +100,17 @@ interface Entry {
   syncedListeners: Set<(synced: boolean) => void>;
   denied: Denial | null;
   deniedListeners: Set<(denied: Denial | null) => void>;
+  /** When this device last changed the document (0: never). */
+  changedAt: number;
   refs: number;
   cleanup: () => void;
 }
+
+/**
+ * A change made this long (ms) before a connection drops may not have arrived: the browser
+ * can take that long to notice that the network is gone.
+ */
+const UNSURE = 120_000;
 
 /** A connection that stays up this long (ms) resets the reconnection backoff (#553). */
 export const STABLE_CONNECTION = 10_000;
@@ -106,10 +119,13 @@ export class SyncClient {
   readonly #options: Required<
     Omit<
       SyncClientOptions,
-      "persistence" | "generation" | "onGeneration" | "onLocalTransaction" | "ticket"
+      "persistence" | "generation" | "onGeneration" | "onLocalTransaction" | "onUnsent" | "ticket"
     >
   > &
-    Pick<SyncClientOptions, "persistence" | "onGeneration" | "onLocalTransaction" | "ticket">;
+    Pick<
+      SyncClientOptions,
+      "persistence" | "onGeneration" | "onLocalTransaction" | "onUnsent" | "ticket"
+    >;
   #generation: string | null;
   readonly #entries = new Map<string, Entry>();
   readonly #statusListeners = new Set<(status: ConnectionStatus) => void>();
@@ -229,7 +245,7 @@ export class SyncClient {
       ws.onclose = null;
       ws.close();
     }
-    this.#markAllUnsynced();
+    this.#markAllUnsynced(true);
     this.#setStatus("offline");
   }
 
@@ -313,11 +329,22 @@ export class SyncClient {
     const onTransaction = (transaction: Y.Transaction) => {
       if (transaction.local) this.#options.onLocalTransaction?.(id, doc, transaction);
     };
+    const onLocalUpdate = (
+      _update: Uint8Array,
+      _origin: unknown,
+      _doc: Y.Doc,
+      transaction: Y.Transaction,
+    ) => {
+      if (!transaction.local) return;
+      entry.changedAt = Date.now();
+      if (!entry.synced) this.#options.onUnsent?.(id, true);
+    };
     doc.on("update", onUpdate);
+    doc.on("update", onLocalUpdate);
     doc.on("afterTransaction", onTransaction);
     awareness.on("update", onAwareness);
 
-    return {
+    const entry: Entry = {
       id,
       doc,
       awareness,
@@ -327,9 +354,11 @@ export class SyncClient {
       syncedListeners: new Set(),
       denied: null,
       deniedListeners: new Set(),
+      changedAt: 0,
       refs: 0,
       cleanup: () => {
         doc.off("update", onUpdate);
+        doc.off("update", onLocalUpdate);
         doc.off("afterTransaction", onTransaction);
         // Before unsubscribing from it: the others learn that this client left (#88).
         awarenessProtocol.removeAwarenessStates(awareness, [doc.clientID], "release");
@@ -339,6 +368,7 @@ export class SyncClient {
         doc.destroy();
       },
     };
+    return entry;
   }
 
   #subscribe(entry: Entry): void {
@@ -366,6 +396,8 @@ export class SyncClient {
       const replyStart = encoding.length(reply);
       const kind = syncProtocol.readSyncMessage(decoder, reply, entry.doc, this);
       if (encoding.length(reply) > replyStart) this.#send(reply);
+      // The server said what it has: it was just sent everything else.
+      if (kind === syncProtocol.messageYjsSyncStep1) this.#options.onUnsent?.(docId, false);
       if (kind === syncProtocol.messageYjsSyncStep2) {
         // A completed exchange: the server works, the next drop starts again from the
         // shortest delay (#553).
@@ -377,6 +409,8 @@ export class SyncClient {
       if (decoding.readVarUint(decoder) === 0) {
         const reason = decoding.readVarString(decoder);
         this.#setDenied(entry, reason === "write" ? "write" : "read");
+        // Changes the server refuses will never be sent.
+        this.#options.onUnsent?.(docId, false);
       }
     } else if (messageType === MESSAGE_AWARENESS) {
       awarenessProtocol.applyAwarenessUpdate(
@@ -396,7 +430,8 @@ export class SyncClient {
     if (this.#ws !== ws) return;
     this.#ws = null;
     this.#clearStableTimer();
-    this.#markAllUnsynced();
+    // The server closed it for lack of a session: until then, it was receiving.
+    this.#markAllUnsynced(code !== CLOSE_UNAUTHORIZED);
     if (code === CLOSE_GENERATION) {
       // Local copies of another timeline: never push them; the application starts over.
       this.#setStatus("outdated");
@@ -425,8 +460,12 @@ export class SyncClient {
     this.#reconnectTimer = setTimeout(() => this.connect(), delay * (0.75 + Math.random() / 2));
   }
 
-  #markAllUnsynced(): void {
+  /** `unsure`: the last changes may have been sent into a connection already dead. */
+  #markAllUnsynced(unsure: boolean): void {
     for (const entry of this.#entries.values()) {
+      if (unsure && entry.synced && Date.now() - entry.changedAt < UNSURE) {
+        this.#options.onUnsent?.(entry.id, true);
+      }
       this.#setSynced(entry, false);
       // The others' cursors are no longer reliable without a connection.
       const others = [...entry.awareness.getStates().keys()].filter(

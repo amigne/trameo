@@ -20,6 +20,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Changes made offline are no longer erased when the session has ended: they are sent at the next sign-in with the same account (#860).
 - The title typed while a new page opens no longer ends up in the content of the page (#814).
 - The password suggested for the database no longer contains characters that prevent the server from starting (#855).
 - An image is offered as a cover or an icon as soon as a page uses it (#848).

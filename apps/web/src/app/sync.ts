@@ -10,6 +10,7 @@ import { isCommentsDocId, stampTransaction } from "@trameo/workspace";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type * as Y from "yjs";
 import { native, nativeServer, nativeSyncUrl, syncTicket } from "./native.ts";
+import { setUnsent, unsentDocuments } from "./unsent.ts";
 
 export function syncUrl(): string {
   const server = nativeServer();
@@ -86,6 +87,7 @@ export function startSync(accountId: string, holdLocal = false): SyncClient {
     ...(native ? { ticket: syncTicket } : {}),
     persistence: ready ? heldBack(local, ready) : local,
     onGeneration: (current) => onGeneration?.(current),
+    onUnsent: (docId, unsent) => setUnsent(accountId, docId, unsent),
     onLocalTransaction: (docId, doc, transaction) => {
       if (!stampRoot || isCommentsDocId(docId)) return;
       try {
@@ -108,6 +110,21 @@ export function connectSync(generation: string | null, whenOutdated: (current: s
   onGeneration = whenOutdated;
   if (generation) client.setGeneration(generation);
   client.connect();
+  if (account) sendUnsent(client, unsentDocuments(account));
+}
+
+/** Opens the documents changed offline until they are sent, shown or not (#860). */
+function sendUnsent(from: SyncClient, ids: readonly string[]): void {
+  for (const id of ids) {
+    const document = from.open(id);
+    const offs: (() => void)[] = [];
+    const done = () => {
+      for (const off of offs) off();
+      document.release();
+    };
+    offs.push(document.onSynced((synced) => synced && done()));
+    offs.push(document.onDenied((denied) => denied && done()));
+  }
 }
 
 export function stopSync(): void {
