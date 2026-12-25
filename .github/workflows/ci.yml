@@ -124,6 +124,30 @@ jobs:
       - name: Build
         run: pnpm build
 
+  dependencies:
+    name: Known vulnerabilities of the dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+      # The tools and the accepted advisories of the nightly audit (docs/security-audit.md).
+      - name: Medium severity or higher (#817)
+        env:
+          # Looks up the severities that the tools leave out.
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          scripts/security-audit/collect.sh . "$RUNNER_TEMP/reports/ci"
+          echo "$GITHUB_REF_NAME" > "$RUNNER_TEMP/reports/ci/ref.txt"
+          node scripts/security-audit/check.mjs "$RUNNER_TEMP/reports"
+
   desktop:
     name: Windows client (Tauri)
     runs-on: windows-latest

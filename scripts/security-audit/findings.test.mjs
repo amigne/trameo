@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
+  blocks,
   checkIgnoreList,
+  completeSeverities,
   filterIgnored,
   fromCargo,
   fromPip,
@@ -167,6 +169,35 @@ describe("issues", () => {
     assert.equal(priorityLabel("moderate"), "priority:medium");
     assert.equal(priorityLabel("low"), "priority:low");
     assert.equal(priorityLabel("unknown"), "priority:medium");
+  });
+
+  test("a severity left out is looked up, once per advisory (#817)", () => {
+    const asked = [];
+    const lookup = (id) => {
+      asked.push(id);
+      return { "GHSA-aaaa-bbbb-cccc": "medium", "CVE-2026-1": "critical" }[id] ?? null;
+    };
+    const finding = (ids, severity = "unknown") => ({ ids, severity });
+    const found = completeSeverities(
+      [
+        finding(["PYSEC-1", "GHSA-aaaa-bbbb-cccc"]),
+        finding(["GHSA-aaaa-bbbb-cccc"]),
+        finding(["RUSTSEC-1", "GHSA-none-none-none", "CVE-2026-1"]),
+        finding(["PYSEC-2", "GHSA-../../user"]),
+        finding(["GHSA-aaaa-bbbb-cccc"], "low"),
+      ],
+      lookup,
+    );
+    assert.deepEqual(
+      found.map((f) => f.severity),
+      ["moderate", "moderate", "critical", "unknown", "low"],
+    );
+    assert.deepEqual(asked, ["GHSA-aaaa-bbbb-cccc", "GHSA-none-none-none", "CVE-2026-1"]);
+  });
+
+  test("medium and higher fail the CI, and so does an unknown severity (#817)", () => {
+    const failing = ["critical", "high", "moderate", "low", "unknown"].filter(blocks);
+    assert.deepEqual(failing, ["critical", "high", "moderate", "unknown"]);
   });
 
   test("the body names the refs, the package, the fix, and carries the marker", () => {
