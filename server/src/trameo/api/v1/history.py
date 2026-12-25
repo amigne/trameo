@@ -27,6 +27,7 @@ from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, ServicesDep
 from trameo.api.v1.pages import page_access
+from trameo.core.pairs import Pairs, replay
 from trameo.documents.history import ContentChanges, blocks_of, entry_values, marks
 from trameo.identity import SessionUser
 from trameo.sync.history import Session, sessions_of
@@ -116,6 +117,7 @@ async def _content_changes(
     }
     found: dict[int, ContentChanges] = {}
     doc: Doc[Any] = Doc()
+    pairs = Pairs()
     current: Session | None = None
     before: list[Any] = []
     compared = 0
@@ -144,7 +146,7 @@ async def _content_changes(
             await close()
             current = session
         try:
-            doc.apply_update(data)
+            doc = replay(doc, pairs, data)
         except ValueError:
             continue
     await close()

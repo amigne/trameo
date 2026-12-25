@@ -93,8 +93,10 @@ function createButtonHost(
         params: { path: { workspace_id: workspaceId } },
       });
       if (data) {
-        // Only those acting with the clicker's rights (#467).
-        automations = data.filter((a) => a.button).map((a) => ({ id: a.id, name: a.name }));
+        // Only those acting with the clicker's rights (#467), that this person manages.
+        automations = data
+          .filter((a) => a.button && a.can_manage)
+          .map((a) => ({ id: a.id, name: a.name }));
         notify();
       }
     } catch {
@@ -183,6 +185,17 @@ function createButtonHost(
     },
     reload(blockId) {
       void load(blockId);
+    },
+    async link(blockId, automationId) {
+      try {
+        const { error } = await api.PUT("/api/v1/pages/{page_id}/buttons/{block_id}/automation", {
+          params: { path: { page_id: pageId, block_id: blockId } },
+          body: { automation_id: automationId },
+        });
+        return !error;
+      } catch {
+        return false;
+      }
     },
     async click(blockId) {
       if (!navigator.onLine) return clickOffline(blockId);

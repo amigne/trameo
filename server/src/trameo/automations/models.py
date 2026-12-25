@@ -121,6 +121,22 @@ class AutomationManager(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class AutomationButton(Base):
+    """A button that may run an automation, by its block: a copy of the button, in a page
+    made from a template for example, keeps its block's identifier, and still runs it."""
+
+    __tablename__ = "automation_buttons"
+
+    automation_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("automations.id", ondelete="CASCADE"), primary_key=True
+    )
+    block_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    # Who chose the automation; None for a button placed before this was recorded (0.4.3),
+    # accepted until the automation is edited.
+    linked_by: Mapped[UUID | None] = mapped_column(Uuid)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class AutomationHold(Base):
     """An instance administrator's switch: every automation of a workspace, or of the
     instance (`scope` = 'instance'), is held."""

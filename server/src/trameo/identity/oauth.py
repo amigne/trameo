@@ -54,6 +54,12 @@ _AUTHORITY = re.compile(
 _URI_CHARS = re.compile(r"[!-\[\]-~]+")
 
 
+def _root(refresh_token: str) -> str:
+    """The part every refresh token of a grant starts with: its first refresh token. The
+    ones that follow add a new secret to it, after a dot."""
+    return refresh_token.partition(".")[0]
+
+
 class OAuthError(IdentityError):
     code = "invalid_request"
 
@@ -468,12 +474,13 @@ class OAuthService:
 
     async def refresh(self, client: ClientInfo, refresh_token: str) -> tuple[Grant, bytes]:
         """A new token and refresh token for a refresh token, which is used up; and the
-        digest of the token replaced. A refresh token used twice revokes the grant: one of
-        the two holders stole it."""
+        digest of the token replaced. A refresh token already used, however long ago, revokes
+        the grant: one of the two holders stole it."""
         now = datetime.now(UTC)
         digest = token_hash(refresh_token)
         access = new_secret()
-        renewed = REFRESH_PREFIX + secrets.token_urlsafe(32)
+        root = _root(refresh_token)
+        renewed = f"{root}.{secrets.token_urlsafe(32)}"
         async with self._engine.begin() as conn:
             row = (
                 await conn.execute(
@@ -491,7 +498,7 @@ class OAuthService:
                 # Used before: whoever holds the current one may be the thief.
                 await conn.execute(
                     delete(ApiToken).where(
-                        ApiToken.previous_refresh_hash == digest,
+                        ApiToken.previous_refresh_hash.in_((digest, token_hash(root))),
                         ApiToken.oauth_client_id == client.id,
                     )
                 )
@@ -504,7 +511,7 @@ class OAuthService:
                         last_chars=access[-4:],
                         expires_at=now + ACCESS_LIFETIME,
                         refresh_hash=token_hash(renewed),
-                        previous_refresh_hash=digest,
+                        previous_refresh_hash=token_hash(root),
                         refresh_expires_at=now + REFRESH_LIFETIME,
                     )
                 )

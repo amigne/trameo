@@ -1,6 +1,8 @@
 """Updates, presence and comments that cost more than they look, or wait to take effect."""
 
 import time
+import tracemalloc
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -10,13 +12,18 @@ from tests.test_awareness import _hub_with_room
 from trameo.api.sync import _size
 from trameo.comments import document as comments
 from trameo.comments.document import CommentError, add_comment, check_body, review
+from trameo.core import update_shape
 from trameo.core.update_shape import UpdateIncomplete, UpdateRefused, _Reader, shape_of
 from trameo.documents.history import block_diff
 from trameo.sync import ProtocolError
+from trameo.sync import hub as sync_hub
 from trameo.sync.protocol import (
     AwarenessEntry,
     AwarenessFrame,
+    SyncFrame,
+    SyncStep,
     decode_awareness,
+    decode_frame,
     encode_awareness_update,
     encode_var_uint,
 )
@@ -166,3 +173,65 @@ def test_versions_of_a_few_repeated_blocks_are_compared_quickly(count: int, valu
     start = time.perf_counter()
     block_diff(before, after)
     assert time.perf_counter() - start < 1
+
+
+def _item(client: int, clock: int, origin: int) -> bytes:
+    # One text of one unit after another one of the same client.
+    return bytes([0x84]) + _uint(client) + _uint(origin) + _uint(1) + b"a"
+
+
+def test_a_large_update_is_looked_at_in_little_memory() -> None:
+    count = 200_000
+    items = b"".join(_item(9, i, i - 1) for i in range(1, count))
+    update = _uint(1) + _uint(count) + _uint(9) + _uint(0) + _text_item() + items + _uint(0)
+    tracemalloc.start()
+    try:
+        assert shape_of(update, b"\x00").depth == 0
+        assert tracemalloc.get_traced_memory()[1] < 8 * len(update)
+    finally:
+        tracemalloc.stop()
+
+
+def test_an_update_of_too_many_clients_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(update_shape, "MAX_CLIENTS", 3)
+    clients = [_uint(1) + _uint(client) + _uint(0) + _text_item() for client in range(1, 5)]
+    shape_of(_uint(3) + b"".join(clients[:3]) + _uint(0), b"\x00")
+    with pytest.raises(UpdateRefused):
+        shape_of(_uint(4) + b"".join(clients) + _uint(0), b"\x00")
+
+
+async def test_an_update_that_only_waits_is_not_stored(monkeypatch: pytest.MonkeyPatch) -> None:
+    hub, sender, other = _hub_with_room()
+    stored: list[bytes] = []
+
+    async def append(doc_id: str, payload: bytes, *args: Any) -> int:
+        stored.append(payload)
+        return len(stored)
+
+    async def allow(*args: Any) -> str:
+        return "allow"
+
+    slept: list[float] = []
+
+    async def pause(seconds: float) -> None:
+        slept.append(seconds)
+
+    monkeypatch.setattr(hub, "_store", SimpleNamespace(append=append))
+    monkeypatch.setattr(hub, "_authorize", allow)
+    monkeypatch.setattr(sync_hub, "INCOMPLETE_BURST", 2)
+    monkeypatch.setattr(sync_hub, "_pause", pause)
+    # A text after one the document does not have.
+    waiting = _uint(1) + _uint(1) + _uint(9) + _uint(1) + _item(9, 1, 0) + _uint(0)
+    for _ in range(3):
+        await hub._on_update(sender, SyncFrame("page", SyncStep.UPDATE, waiting))
+    assert (stored, other.received) == ([], [])
+    # The device is asked, once, for all it has.
+    asked = [decode_frame(data) for data in sender.received]
+    assert [f.step for f in asked if isinstance(f, SyncFrame)] == [SyncStep.STEP1]
+    # The third one comes after a pause.
+    assert slept == [1.0]
+    # What it waited for comes: the device sends both again, and they are kept.
+    whole = _uint(1) + _uint(2) + _uint(9) + _uint(0) + _text_item() + _item(9, 1, 0) + _uint(0)
+    await hub._on_update(sender, SyncFrame("page", SyncStep.UPDATE, whole))
+    assert stored == [whole]
+    assert len(other.received) == 1

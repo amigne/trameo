@@ -50,7 +50,7 @@ A **Toggle block** (`/toggle`) has a title that stays visible and a content that
 
 ## Code blocks
 
-A **Code** block (`/code`, or ` ``` ` at the start of a line) shows code with syntax highlighting. While the cursor is inside it, its toolbar offers:
+A **Code** block (`/code`, or ` ``` ` at the start of a line) shows code with syntax highlighting. Very long code is shown without colors. While the cursor is inside it, its toolbar offers:
 
 - the language (search it by name), or **Plain text**;
 - a title (**Title (optional)**);
@@ -73,7 +73,7 @@ Links and scripts written in the source are not kept in the diagram.
 
 Formulas are written in LaTeX.
 
-- **Formula** (`/math`, or `$$` then a space): an equation on its own line.
+- **Formula** (`/math`, or `$$` then a space): an equation on its own line. A formula of more than 5,000 characters is shown as its source.
 - **Inline formula** (`/math-inline`, or `$x^2$` in the text): an equation within a sentence.
 
 Click a formula to edit it. In a formula on its own line, <kbd>Ctrl</kbd> + <kbd>Enter</kbd> confirms and <kbd>Esc</kbd> cancels; in an inline formula, <kbd>Enter</kbd> confirms.

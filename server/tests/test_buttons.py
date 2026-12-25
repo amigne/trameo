@@ -19,6 +19,13 @@ pytestmark = pytest.mark.db
 
 
 async def _write_button(services: Any, page_id: str, automation_id: str, allow: str) -> None:
+    """A button chosen by the automation's author."""
+    automation = await services.automations.get(UUID(automation_id))
+    await services.automations.link_button(automation.id, "b1", automation.author_id)
+    await _place_button(services, page_id, automation_id, allow)
+
+
+async def _place_button(services: Any, page_id: str, automation_id: str, allow: str) -> None:
     source = await services.load_doc(page_id)
     doc: Doc[Any] = Doc()
     doc.apply_update(source.get_update())
@@ -274,3 +281,130 @@ def test_device_steps_leave_out_server_settings(app: FastAPI) -> None:
     assert steps[2]["then"][0]["config"] == {}
     assert steps[2]["else"][0]["config"] == {"x": 1}
     assert "T0K3N" not in str(steps)
+
+
+async def test_who_chose_the_automation_of_a_button(
+    app: FastAPI, client: httpx.AsyncClient, admin: Account, make_account: MakeAccount
+) -> None:
+    """A button runs the automation its author, or an owner of the workspace, chose for it;
+    not one written in the page by someone else."""
+    services = app.state.services
+    made = await client.post("/api/v1/workspaces", headers=admin.headers, json={"name": "L"})
+    workspace_id = made.json()["id"]
+    member = await make_account(workspace_id, "editor")
+    page_id = await attach_page(os.environ["TRAMEO_DATABASE_URL"], workspace_id)
+    await services.automations.set_manager(UUID(workspace_id), UUID(member.user_id), True)
+
+    async def automation(account: Account) -> str:
+        created = await client.post(
+            f"/api/v1/workspaces/{workspace_id}/automations",
+            headers=account.headers,
+            json={
+                "name": "Ping",
+                "trigger": {"type": "core.manual"},
+                "steps": [
+                    {
+                        "id": "n",
+                        "type": "action",
+                        "action": "core.notify",
+                        "config": {"to": ["trigger"], "title": "Hello"},
+                    }
+                ],
+            },
+        )
+        assert created.status_code == 201, created.text
+        return str(created.json()["id"])
+
+    owners, members = await automation(admin), await automation(member)
+    url = f"/api/v1/pages/{page_id}/buttons/b1"
+
+    async def link(account: Account, automation_id: str) -> int:
+        response = await client.put(
+            f"{url}/automation", headers=account.headers, json={"automation_id": automation_id}
+        )
+        return response.status_code
+
+    async def reason() -> Any:
+        return (await client.get(url, headers=admin.headers)).json()["reason"]
+
+    # Written in the page only: refused, whoever clicks.
+    await _place_button(services, page_id, owners, "editors")
+    assert await reason() == "not_linked"
+    assert (await client.post(f"{url}/run", headers=admin.headers)).status_code == 403
+    assert await link(member, owners) == 403
+    assert await reason() == "not_linked"
+    assert await link(admin, owners) == 204
+    assert await reason() is None
+    assert (await client.post(f"{url}/run", headers=member.headers)).status_code == 202
+
+    # Their own: the member chooses it, until they may no longer manage it.
+    await _place_button(services, page_id, members, "editors")
+    assert await link(member, members) == 204
+    assert await reason() is None
+    # A copy of the button in another page still works.
+    copy = await attach_page(os.environ["TRAMEO_DATABASE_URL"], workspace_id)
+    await _place_button(services, copy, members, "editors")
+    copied = await client.get(f"/api/v1/pages/{copy}/buttons/b1", headers=admin.headers)
+    assert copied.json()["reason"] is None
+    await services.automations.set_manager(UUID(workspace_id), UUID(member.user_id), False)
+    assert await reason() == "not_linked"
+
+    viewer = await make_account(workspace_id, "viewer")
+    assert await link(viewer, owners) == 404
+
+
+async def test_buttons_placed_before_are_listed_once(
+    app: FastAPI, client: httpx.AsyncClient, alice: Account
+) -> None:
+    """They keep working until their automation is edited; one written later does not."""
+    from sqlalchemy import text
+
+    from trameo.api.v1.buttons import list_placed_buttons
+
+    services = app.state.services
+    page_id = await attach_page(os.environ["TRAMEO_DATABASE_URL"], alice.workspace_id)
+    definition = {
+        "name": "Ping",
+        "trigger": {"type": "core.manual"},
+        "steps": [
+            {
+                "id": "n",
+                "type": "action",
+                "action": "core.notify",
+                "config": {"to": ["trigger"], "title": "Hello"},
+            }
+        ],
+    }
+
+    async def automation() -> str:
+        created = await client.post(
+            f"/api/v1/workspaces/{alice.workspace_id}/automations",
+            headers=alice.headers,
+            json=definition,
+        )
+        return str(created.json()["id"])
+
+    async def reason(page: str) -> Any:
+        url = f"/api/v1/pages/{page}/buttons/b1"
+        return (await client.get(url, headers=alice.headers)).json()["reason"]
+
+    old, new = await automation(), await automation()
+    await _place_button(services, page_id, old, "editors")
+    async with services.engine.begin() as conn:
+        await conn.execute(text("DELETE FROM automation_cursor WHERE name = 'buttons'"))
+    assert await reason(page_id) == "not_linked"
+    await list_placed_buttons(services)
+    assert await reason(page_id) is None
+
+    later = await attach_page(os.environ["TRAMEO_DATABASE_URL"], alice.workspace_id)
+    await _place_button(services, later, new, "editors")
+    await list_placed_buttons(services)
+    assert await reason(later) == "not_linked"
+
+    # A pause is not an edit.
+    await client.post(f"/api/v1/automations/{old}/pause", headers=alice.headers)
+    await client.post(f"/api/v1/automations/{old}/resume", headers=alice.headers)
+    assert await reason(page_id) is None
+    edited = await client.put(f"/api/v1/automations/{old}", headers=alice.headers, json=definition)
+    assert edited.status_code == 200, edited.text
+    assert await reason(page_id) == "not_linked"

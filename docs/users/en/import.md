@@ -60,6 +60,7 @@ Import a `.zip` of `.md` files from any other tool. Folders become folders, link
 - Importing needs the role of owner or editor in the workspace.
 - The size of an archive is limited by your server; the window shows the limit.
 - You can run at most two imports at a time.
+- An import runs for at most 12 hours: past that, it is stopped.
 - The files of an import count in your storage quota, when your server sets one. Once it is used up, the remaining files are left out, and the import report lists them.
 - A note larger than 20 MB is skipped, and listed in the report. A page of more than 5 MB of text is kept whole as Markdown, in an imported block.
 - An archive holds at most 50,000 files. Once uncompressed, its content is at most 5 GB, and at most ten times the size of the archive.

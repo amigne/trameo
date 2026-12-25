@@ -19,6 +19,7 @@ const MESSAGES: Record<string, (params: Params) => string> = {
           module: String(p.message ?? ""),
         })
       : t("This automation is not valid ({{where}}).", { where: String(p.where ?? "") }),
+  too_many_automations: () => t("This workspace holds too many automations: delete some first."),
   button_refused: () => t("This button cannot be used."),
   comment_not_own: () => t("Only its author may do this."),
   invalid_comment: (p) =>
@@ -120,6 +121,7 @@ const MESSAGES: Record<string, (params: Params) => string> = {
   import_interrupted: () => t("The server restarted during the import: send the archive again."),
   import_failed: () => t("Unexpected error during the import (see the log)."),
   import_expired: () => t("The import waited too long for an answer: send the archive again."),
+  import_too_long: () => t("The import took too long and was stopped."),
   import_not_waiting: () => t("This import does not wait for answers"),
   import_person_unknown: () => t("This person is not part of the import"),
   member_unknown: () => t("This account is not a member of the workspace"),

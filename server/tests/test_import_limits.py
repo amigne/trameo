@@ -11,18 +11,20 @@ from typing import Any
 
 import httpx
 import pytest
-from pycrdt import Doc, Map
+from pycrdt import Doc, Map, XmlElement, XmlFragment
 
 from trameo.ai.providers.base import ProviderError, read_body, read_lines
 from trameo.api import page_merge
 from trameo.api.page_merge import MergeError, merged_update
 from trameo.core.network import ACCEPT_ENCODING, AddressPolicy, body_pieces, client_for
 from trameo.transfer import archive as archive_module
+from trameo.transfer import workspace_archive
 from trameo.transfer.archive import Archive, ArchiveError
 from trameo.transfer.workspace_archive import (
     MAX_ARRAY,
     decode_doc,
     encode_doc,
+    read_document,
     remapped_update,
 )
 
@@ -220,3 +222,28 @@ def test_a_long_text_with_one_link_keeps_its_items() -> None:
     # Only the link is written, not the text: what points into it stays valid.
     assert update is not None
     assert len(update) < 1000 < size
+
+
+def test_a_text_that_holds_an_element_is_changed_in_bounded_time() -> None:
+    doc = _linked(8000, MERGED)
+    text = doc.get("content", type=XmlFragment).children[0].children[0]
+    text.insert_embed(0, XmlElement("mention"))
+    start = time.perf_counter()
+    assert remapped_update(doc.get_update(), {MERGED: KEPT}) is not None
+    assert time.perf_counter() - start < 3
+
+
+def test_a_document_of_empty_lists_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(workspace_archive, "MAX_CONTAINERS", 10)
+    data = _zip(
+        {
+            "documents/a.json": b'{"pages": {"map": {}}}',
+            "documents/b.json": b'{"pages": {"map": {"x": {"value": [' + b"[]," * 9 + b"[]]}}}}",
+        }
+    )
+    with Archive(_written(tmp_path, data)) as archive:
+        assert read_document(archive, "a") == {"pages": {"map": {}}}
+        with pytest.raises(ArchiveError):
+            read_document(archive, "b")

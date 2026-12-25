@@ -50,7 +50,7 @@ Un **Bloc repliable** (`/toggle`) a un titre toujours visible et un contenu qui 
 
 ## Blocs de code
 
-Un bloc **Code** (`/code`, ou ` ``` ` en début de ligne) affiche du code avec coloration syntaxique. Tant que le curseur est dedans, sa barre d'outils propose :
+Un bloc **Code** (`/code`, ou ` ``` ` en début de ligne) affiche du code avec coloration syntaxique. Un code très long est affiché sans couleurs. Tant que le curseur est dedans, sa barre d'outils propose :
 
 - le langage (à chercher par son nom), ou **Texte brut** ;
 - un titre (**Titre (facultatif)**) ;
@@ -73,7 +73,7 @@ Les liens et scripts écrits dans la source ne sont pas gardés dans le diagramm
 
 Les formules s'écrivent en LaTeX.
 
-- **Formule** (`/math`, ou `$$` puis une espace) : une équation sur sa propre ligne.
+- **Formule** (`/math`, ou `$$` puis une espace) : une équation sur sa propre ligne. Une formule de plus de 5 000 caractères est affichée sous sa forme source.
 - **Formule dans le texte** (`/math-inline`, ou `$x^2$` dans le texte) : une équation au fil d'une phrase.
 
 Cliquez sur une formule pour la modifier. Dans une formule sur sa propre ligne, <kbd>Ctrl</kbd> + <kbd>Entrée</kbd> valide et <kbd>Échap</kbd> annule ; dans une formule dans le texte, <kbd>Entrée</kbd> valide.

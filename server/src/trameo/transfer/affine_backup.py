@@ -33,6 +33,7 @@ from uuid import UUID
 from pycrdt import Array, Doc, Map, Text
 
 from trameo.core.i18n import tr
+from trameo.core.pairs import Pairs, replay
 from trameo.core.planned import PlannedCollection, PlannedRule, PlannedValue, date_value
 from trameo.core.update_shape import shape_of
 from trameo.transfer import affine
@@ -230,6 +231,7 @@ class Backup:
         if not parts or sum(map(len, parts)) > self._size:
             return None
         doc: Doc[Any] = Doc()
+        pairs = Pairs()
         try:
             deep = 0
             for part in parts:
@@ -238,7 +240,7 @@ class Backup:
                 deep += depth if depth > _DEEP_PART else 0
                 if deep > _MAX_DEEP:
                     return None
-                doc.apply_update(part)
+                doc = replay(doc, pairs, part)
         except Exception:
             return None
         return doc

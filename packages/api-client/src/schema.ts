@@ -2888,6 +2888,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pages/{page_id}/buttons/{block_id}/automation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Link Button
+         * @description Chooses the automation a button runs, among those the person manages. The device
+         *     then writes it in the page.
+         */
+        put: operations["linkButton"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pages/{page_id}/buttons/{block_id}/run": {
         parameters: {
             query?: never;
@@ -3432,6 +3453,14 @@ export interface components {
             updated_at: string;
             /** Local Actions */
             local_actions: string[];
+        };
+        /** ButtonLinkIn */
+        ButtonLinkIn: {
+            /**
+             * Automation Id
+             * Format: uuid
+             */
+            automation_id: string;
         };
         /** ButtonOut */
         ButtonOut: {
@@ -12730,6 +12759,40 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ButtonOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    linkButton: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+                block_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ButtonLinkIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

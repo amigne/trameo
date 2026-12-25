@@ -240,7 +240,7 @@ Un propriétaire de l'espace peut cocher **Désactiver l'IA dans cet espace, que
 Toute personne qui peut modifier un dossier, une page ou une base de données peut choisir quels modèles peuvent la lire : ouvrez son menu **Actions sur le dossier**, **Actions sur la page** ou **Actions sur la base**, puis le sous-menu IA :
 
 - **Tous les modèles** : par défaut.
-- **Modèles locaux seulement** : seul un modèle auto-hébergé dont le serveur est sur la même machine que Trameo ou sur votre réseau local peut la lire. L'assistant n'y propose que de telles clés.
+- **Modèles locaux seulement** : seul un modèle auto-hébergé dont le serveur est sur la même machine que Trameo ou sur votre réseau local peut la lire. L'assistant n'y propose que de telles clés. Une conversation dans laquelle un modèle local a répondu ne peut ensuite être poursuivie qu'avec un modèle local. De même, dès qu'un modèle local a travaillé dans une automatisation, les étapes suivantes ne peuvent utiliser que des modèles locaux.
 - **Désactivée** : aucun modèle ne la lit, et l'assistant ne peut pas y être utilisé.
 
 ![Choisir quels modèles peuvent lire un dossier](images/ai-access.png)

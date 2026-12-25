@@ -8022,6 +8022,64 @@
         }
       }
     },
+    "/api/v1/pages/{page_id}/buttons/{block_id}/automation": {
+      "put": {
+        "tags": [
+          "automations"
+        ],
+        "summary": "Link Button",
+        "description": "Chooses the automation a button runs, among those the person manages. The device\nthen writes it in the page.",
+        "operationId": "linkButton",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          },
+          {
+            "name": "block_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "title": "Block Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ButtonLinkIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/pages/{page_id}/buttons/{block_id}/run": {
       "post": {
         "tags": [
@@ -9481,6 +9539,20 @@
         ],
         "title": "ButtonDefinition",
         "description": "What a device needs to run the automation without a network (#246): its steps,\nsecrets left out, and the actions it can run itself."
+      },
+      "ButtonLinkIn": {
+        "properties": {
+          "automation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Automation Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "automation_id"
+        ],
+        "title": "ButtonLinkIn"
       },
       "ButtonOut": {
         "properties": {

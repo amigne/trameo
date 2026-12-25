@@ -4,6 +4,7 @@ The backups are built here, with the layout of AFFiNE 0.27's desktop "Full Backu
 real backups hold personal data and never enter the repository.
 """
 
+import asyncio
 import sqlite3
 import time
 from pathlib import Path
@@ -728,3 +729,26 @@ async def test_too_many_waiting_imports_are_refused(
         client, alice, (await client.post(url, headers=alice.headers, content=data)).json()["id"]
     )
     assert (job["status"], job["error_code"]) == ("failed", "import_too_many_waiting"), job
+
+
+async def test_an_import_that_takes_too_long_is_stopped(
+    client: httpx.AsyncClient,
+    alice: Account,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from trameo.api import importer
+
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+
+    async def forever(*args: Any) -> None:
+        await asyncio.sleep(60)
+
+    monkeypatch.setattr(importer, "MAX_SECONDS", 0.2)
+    monkeypatch.setattr(services.importer, "_run", forever)
+    data = rich_sample(tmp_path, ("user-1", "user-2")).read_bytes()
+    url = f"/api/v1/workspaces/{alice.workspace_id}/imports?source=affine&name=Long.affine"
+    job = await _wait(
+        client, alice, (await client.post(url, headers=alice.headers, content=data)).json()["id"]
+    )
+    assert (job["status"], job["error_code"]) == ("failed", "import_too_long"), job

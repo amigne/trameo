@@ -39,6 +39,8 @@ function reasonText(reason: string | null): string {
       return t("No automation is linked to this button.");
     case "not_a_button":
       return t("Its automation cannot be started by a button.");
+    case "not_linked":
+      return t("Its automation must be chosen again in the button settings.");
     case "offline":
       return t("This button needs the network.");
     default:
@@ -62,7 +64,13 @@ function ButtonView({ node, editor, updateAttributes, selected }: NodeViewProps)
   const editable = editor.isEditable;
   const disabled = !host || !state?.canClick || outcome?.state === "running";
   const why = state && !state.canClick ? reasonText(state.reason) : "";
-  const automations = host?.automations() ?? [];
+  const offered = host?.automations() ?? [];
+  const [linkFailed, setLinkFailed] = useState(false);
+  // The one it runs now, even when this person may not choose it.
+  const automations =
+    automationAttr && !offered.some((a) => a.id === automationAttr)
+      ? [{ id: automationAttr, name: state?.name || t("Another automation") }, ...offered]
+      : offered;
   // New settings: the state is read again once they had time to reach the server.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the settings are the trigger.
   useEffect(() => {
@@ -72,6 +80,18 @@ function ButtonView({ node, editor, updateAttributes, selected }: NodeViewProps)
       for (const timer of timers) clearTimeout(timer);
     };
   }, [host, blockId, automationAttr, allowAttr]);
+
+  const choose = async (automation: string) => {
+    // A button copied in its own page has no identifier of its own yet.
+    const id = blockId || newBlockId();
+    if (automation) {
+      const linked = host ? await host.link(id, automation) : false;
+      setLinkFailed(!linked);
+      if (!linked) return;
+    }
+    updateAttributes({ [BLOCK_ID_ATTR]: id, automation: automation || null });
+    host?.reload(id);
+  };
 
   const click = async () => {
     if (!host || disabled) return;
@@ -166,8 +186,8 @@ function ButtonView({ node, editor, updateAttributes, selected }: NodeViewProps)
             <span>{t("Automation")}</span>
             <select
               className="trameo-button-field"
-              value={typeof node.attrs.automation === "string" ? node.attrs.automation : ""}
-              onChange={(e) => updateAttributes({ automation: e.target.value || null })}
+              value={automationAttr}
+              onChange={(e) => void choose(e.target.value)}
             >
               <option value="">{t("Choose…")}</option>
               {automations.map((a) => (
@@ -188,7 +208,21 @@ function ButtonView({ node, editor, updateAttributes, selected }: NodeViewProps)
               <option value="readers">{t("Everyone who can read the page")}</option>
             </select>
           </label>
-          {automations.length === 0 && (
+          {state?.reason === "not_linked" && offered.some((a) => a.id === automationAttr) && (
+            <button
+              type="button"
+              className="trameo-button-log"
+              onClick={() => void choose(automationAttr)}
+            >
+              {t("Choose this automation again")}
+            </button>
+          )}
+          {linkFailed && (
+            <p className="trameo-button-hint" role="alert">
+              {t("The automation could not be chosen. Check the network, then try again.")}
+            </p>
+          )}
+          {offered.length === 0 && (
             <p className="trameo-button-hint">
               {t("Only the owner of the workspace can choose the automation.")}
             </p>

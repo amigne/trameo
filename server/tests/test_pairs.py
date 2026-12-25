@@ -1,0 +1,194 @@
+"""Characters of two UTF-16 units cut by a change (`core/pairs.py`): the server holds the
+same text as Yjs. The updates below come from Yjs 13.6.33, with the text it ends with."""
+
+from typing import Any
+
+import pytest
+from pycrdt import Doc, Text
+
+from trameo.core.pairs import Pairs, admit, replay
+from trameo.sync.hub import SyncHub
+from trameo.sync.protocol import SyncFrame, SyncStep, decode_frame, encode_var_uint
+from trameo.sync.store import LoadedDoc
+
+GRIN = "\U0001f600"
+CASES = {
+    "second half deleted": (["010101000401017404f09f988000", "000101010101"], "\ufffd"),
+    "first half deleted": (["010101000401017404f09f988000", "000101010001"], "\ufffd"),
+    "text put inside": (
+        ["010102000401017404f09f988000", "01010202c402000201015800"],
+        "\ufffdX\ufffd",
+    ),
+    "emoji put inside by another device": (
+        ["010102000401017404f09f988000", "01010100c40200020104f09f988000"],
+        f"\ufffd{GRIN}\ufffd",
+    ),
+    "first of two": (
+        ["010101000401017408f09f9880f09f988000", "01010200c401000101015800"],
+        f"\ufffdX\ufffd{GRIN}",
+    ),
+    "deleted once followed": (
+        ["010101000401017404f09f988000", "01010200840101015800", "000101010001"],
+        "\ufffdX",
+    ),
+    "deleted, then written before": (
+        ["010101000401017404f09f988000", "000101010001", "01010102c401000101015800"],
+        "X\ufffd",
+    ),
+}
+
+
+def _text(doc: Doc[Any]) -> str:
+    return str(doc.get("t", type=Text))
+
+
+@pytest.fixture(params=CASES.values(), ids=CASES.keys())
+def case(request: pytest.FixtureRequest) -> tuple[list[bytes], str]:
+    updates, text = request.param
+    return [bytes.fromhex(update) for update in updates], text
+
+
+def test_same_text_as_yjs(case: tuple[list[bytes], str]) -> None:
+    updates, text = case
+    doc, pairs = Doc[Any](), Pairs()
+    for update in updates:
+        doc = replay(doc, pairs, update)
+    assert _text(doc) == text
+
+
+def test_same_text_from_a_snapshot(case: tuple[list[bytes], str]) -> None:
+    """The document written and read again between two updates."""
+    updates, text = case
+    state = Doc[Any]().get_update()
+    for update in updates:
+        doc = Doc[Any]()
+        doc.apply_update(state)
+        state = replay(doc, Pairs(state), update).get_update()
+    doc = Doc[Any]()
+    doc.apply_update(state)
+    assert _text(doc) == text
+
+
+def test_whole_characters_are_left_alone() -> None:
+    source = Doc[Any]()
+    text = source.get("t", type=Text)
+    states = [source.get_state()]
+    updates = []
+    for at, part in ((0, f"é{GRIN}b"), (0, "a"), (len(f"aé{GRIN}".encode()), GRIN)):
+        text.insert(at, part)
+        updates.append(source.get_update(states[-1]))
+        states.append(source.get_state())
+    doc, pairs = Doc[Any](), Pairs()
+    for update in updates:
+        same, ready = admit(doc, pairs, update)
+        assert same is doc
+        assert ready == update
+        doc.apply_update(ready)
+    assert _text(doc) == _text(source) == f"aé{GRIN}{GRIN}b"
+
+
+class _Peer:
+    def __init__(self) -> None:
+        self.principal = "alice"
+        self.received: list[bytes] = []
+
+    def send(self, data: bytes) -> None:
+        self.received.append(data)
+
+    def close(self) -> None:
+        pass
+
+
+class _Store:
+    def __init__(self) -> None:
+        self.updates: list[bytes] = []
+
+    async def load(self, doc_id: str) -> LoadedDoc:
+        doc, pairs = Doc[Any](), Pairs()
+        for update in self.updates:
+            doc = replay(doc, pairs, update)
+        return LoadedDoc(doc, len(self.updates), 0, pairs)
+
+    async def append(self, doc_id: str, payload: bytes, *args: Any) -> int:
+        self.updates.append(payload)
+        return len(self.updates)
+
+    async def snapshot(self, *args: Any) -> None:
+        pass
+
+
+async def _allow(principal: object, doc_id: str, action: str) -> str:
+    return "allow"
+
+
+async def test_devices_and_server_agree(case: tuple[list[bytes], str]) -> None:
+    """What the hub holds, stores, sends to the others and to a newcomer."""
+    updates, text = case
+    store = _Store()
+    hub = SyncHub(store=store, authorize=_allow)  # type: ignore[arg-type]
+    writer, reader = _Peer(), _Peer()
+    for peer in (writer, reader):
+        hub.connect(peer)
+        await hub.handle(peer, SyncFrame("page", SyncStep.STEP1, b"\x00"))
+    reader.received.clear()
+    for update in updates:
+        await hub.handle(writer, SyncFrame("page", SyncStep.UPDATE, update))
+    loaded = hub.loaded_doc("page")
+    assert loaded is not None
+    assert _text(loaded) == text
+    assert _text((await store.load("page")).doc) == text
+
+    received = [decode_frame(message) for message in reader.received]
+    assert [f.payload for f in received if isinstance(f, SyncFrame)] == store.updates
+
+    late = _Peer()
+    hub.connect(late)
+    await hub.handle(late, SyncFrame("page", SyncStep.STEP1, b"\x00"))
+    first = decode_frame(late.received[0])
+    assert isinstance(first, SyncFrame)
+    doc = Doc[Any]()
+    doc.apply_update(first.payload)
+    assert _text(doc) == text
+
+
+async def test_a_refused_change_leaves_the_document(case: tuple[list[bytes], str]) -> None:
+    updates, _ = case
+    refuse = False
+
+    async def check(principal: object, doc_id: str, doc: Doc[Any], update: bytes) -> bytes | None:
+        return None if refuse else update
+
+    store = _Store()
+    hub = SyncHub(store, _allow, check=check)  # type: ignore[arg-type]
+    peer = _Peer()
+    hub.connect(peer)
+    await hub.handle(peer, SyncFrame("page", SyncStep.STEP1, b"\x00"))
+    for update in updates[:-1]:
+        await hub.handle(peer, SyncFrame("page", SyncStep.UPDATE, update))
+    before = hub.loaded_doc("page")
+    assert before is not None
+    text, count = _text(before), len(store.updates)
+    refuse = True
+    await hub.handle(peer, SyncFrame("page", SyncStep.UPDATE, updates[-1]))
+    after = hub.loaded_doc("page")
+    assert after is not None
+    assert (_text(after), len(store.updates)) == (text, count)
+
+
+def test_updates_stored_out_of_order_are_read_the_same() -> None:
+    """As versions before 0.4.2 kept them: the second waits for the first."""
+    source = Doc[Any]()
+    text = source.get("t", type=Text)
+    updates = []
+    for part in ("a" + GRIN, GRIN):
+        before = source.get_state()
+        text.insert(len(str(text).encode()), part)
+        updates.append(source.get_update(before))
+    doc, pairs = Doc[Any](), Pairs()
+    for update in reversed(updates):
+        doc = replay(doc, pairs, update)
+    client = next(iter(pairs._low))
+    assert list(pairs._low[client]) == [2, 4]
+    # Its first emoji loses its second half.
+    cut = bytes([0, 1]) + bytes(encode_var_uint(client)) + bytes([1, 2, 1])
+    assert _text(replay(doc, pairs, cut)) == f"a\ufffd{GRIN}"

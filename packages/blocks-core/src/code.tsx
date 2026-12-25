@@ -295,12 +295,20 @@ function spansOf(
   return out;
 }
 
+/**
+ * Highlighting is work for the browser of everyone who opens the page: a longer block, and
+ * those past the total of the page, are shown without colors.
+ */
+export const MAX_HIGHLIGHTED = 50_000;
+const MAX_HIGHLIGHTED_PAGE = 300_000;
+
 /** Cache per node: an unchanged block (same ProseMirror object) is not highlighted again. */
 const cache = new WeakMap<PMNode, { language: string; spans: readonly Span[] }>();
 
 function blockSpans(node: PMNode): readonly Span[] {
   const language = languageOf(node.attrs.language);
   if (!language?.load || !lowlight.registered(language.id)) return [];
+  if (node.content.size > MAX_HIGHLIGHTED) return [];
   const cached = cache.get(node);
   if (cached?.language === language.id) return cached.spans;
   let spans: readonly Span[] = [];
@@ -315,8 +323,11 @@ function blockSpans(node: PMNode): readonly Span[] {
 
 function decorate(doc: PMNode, type: string): DecorationSet {
   const decorations: Decoration[] = [];
+  let left = MAX_HIGHLIGHTED_PAGE;
   doc.descendants((node, pos) => {
     if (node.type.name !== type) return true;
+    if (node.content.size > left) return false;
+    if (node.content.size <= MAX_HIGHLIGHTED) left -= node.content.size;
     for (const [from, to, className] of blockSpans(node)) {
       decorations.push(Decoration.inline(pos + 1 + from, pos + 1 + to, { class: className }));
     }

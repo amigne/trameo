@@ -523,3 +523,57 @@ def test_ai_access_goes_along() -> None:
         assert entries[ids[page]]["aiAccess"] == "off"
         assert entries[ids[sub]]["aiAccess"] == "off"
         assert "aiAccess" not in entries[ids[free]]
+
+
+@pytest.mark.db
+async def test_what_is_written_during_a_move_goes_along(
+    client: httpx.AsyncClient, alice: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    team = await _shared(client, alice)
+    home = alice.workspace_id
+    plan, file_id = _id(), _id()
+    assert (await _upload(client, alice, file_id=file_id)).status_code in (200, 201)
+    await _apply(services, root_doc_id(UUID(home)), lambda doc: _page(doc, plan, None, "Plan"))
+
+    def image(doc: Doc[Any]) -> None:
+        fragment = doc.get("content", type=XmlFragment)
+        fragment.children.append(XmlElement("image", {"fileId": file_id}))
+
+    await _apply(services, plan, image)
+    await services.projector.flush()
+    copy_file, flush = services.files.copy, services.projector.flush
+    flushed = 0
+
+    async def copying(*args: Any) -> Any:
+        await _apply(services, plan, lambda doc: _content(doc, "while files", pageId=plan))
+        return await copy_file(*args)
+
+    async def flushing() -> None:
+        nonlocal flushed
+        flushed += 1
+        if flushed == 1:
+            await _apply(services, plan, lambda doc: _content(doc, "while pages", pageId=plan))
+            await _apply(
+                services,
+                f"comments-{plan}",
+                lambda doc: doc.get("threads", type=Map).__setitem__(_id(), Map({"page": plan})),
+            )
+        await flush()
+
+    monkeypatch.setattr(services.files, "copy", copying)
+    monkeypatch.setattr(services.projector, "flush", flushing)
+    moved = await client.post(
+        f"/api/v1/workspaces/{home}/transfers",
+        headers=alice.headers,
+        json={"page_ids": [plan], "destination_workspace_id": team},
+    )
+    assert moved.status_code == 200, moved.text
+    new = moved.json()["ids"][plan]
+    content = str((await services.load_doc(new)).get("content", type=XmlFragment))
+    assert content.count("while files") == 1
+    assert content.count("while pages") == 1
+    assert plan not in content
+    assert file_id not in content
+    threads = (await services.load_doc(f"comments-{new}")).get("threads", type=Map)
+    assert [t["page"] for t in threads.values()] == [new]
