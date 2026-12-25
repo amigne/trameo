@@ -141,6 +141,13 @@ async def test_public_url_required(client: httpx.AsyncClient, admin: Account) ->
     assert unauthorized.status_code == 401
     assert "resource_metadata" not in unauthorized.headers["www-authenticate"]
 
+    # The administration says why (#815).
+    view = (await client.get("/api/v1/admin/oauth", headers=admin.headers)).json()
+    assert view["public_url_set"] is False
+    services.settings.public_url = "http://test"
+    view = (await client.get("/api/v1/admin/oauth", headers=admin.headers)).json()
+    assert view["public_url_set"] is True
+
 
 async def test_the_whole_flow(client: httpx.AsyncClient, admin: Account, alice: Account) -> None:
     await _policy(client, admin, "open")

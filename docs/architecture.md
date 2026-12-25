@@ -61,7 +61,7 @@ flowchart LR
 Three processes run from the same Docker image:
 
 - `api`: the REST API (accounts, workspaces, page tree, files, search, AI, administration) and the sync WebSocket gateway, served by Uvicorn. It also computes the projections (section 3.5), writes the Yjs snapshots and runs the imports.
-- `worker`: the procrastinate jobs (section 4.2): semantic indexing, workspace exports, backups, cleanup of files, deleted workspaces, sessions and export archives, retention of AI conversations.
+- `worker`: the procrastinate jobs (section 4.2): semantic indexing, workspace exports, backups, cleanup of files, deleted workspaces, sessions, export archives and finished jobs (kept 7 days), retention of AI conversations.
 - `caddy`: it serves the frontend's static files, handles TLS and forwards `/api`, `/sync` and the OAuth discovery documents (`/.well-known/oauth-*`, #498) to the `api` process.
 
 The optional `gotenberg` service (Compose profile `pdf`) renders PDFs on the server (ADR 0038).

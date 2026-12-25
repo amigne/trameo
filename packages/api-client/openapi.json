@@ -14281,6 +14281,10 @@
             "type": "array",
             "title": "Hosts"
           },
+          "public_url_set": {
+            "type": "boolean",
+            "title": "Public Url Set"
+          },
           "clients": {
             "items": {
               "$ref": "#/components/schemas/OAuthClientOut"
@@ -14293,6 +14297,7 @@
         "required": [
           "policy",
           "hosts",
+          "public_url_set",
           "clients"
         ],
         "title": "OAuthSettingsOut"

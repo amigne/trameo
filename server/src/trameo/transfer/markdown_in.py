@@ -29,6 +29,8 @@ from trameo.core.i18n import tr
 type Node = dict[str, Any]
 
 MAX_TEXT = 5 * 1024 * 1024
+# HTML elements converted inside one another; deeper ones are kept as imported blocks.
+MAX_NESTING = 20
 
 
 @dataclass(frozen=True, slots=True)
@@ -314,6 +316,8 @@ _MARK_TAGS = {
     "em": "italic",
     "code": "code",
 }
+_SUMMARY = re.compile(r"<summary\b[^<>]*>", re.I)
+_SUMMARY_END = re.compile(r"</summary>", re.I)
 _SCHEME = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 _ATTR_HREF = re.compile(r"""\bhref\s*=\s*["']([^"']*)["']""", re.I)
 _ATTR_SRC = re.compile(r"""\bsrc\s*=\s*["']([^"']*)["']""", re.I)
@@ -338,6 +342,8 @@ class _Converter:
         self._tags_seen: set[str] = set()
         self.footnotes: dict[int, str] = {}
         self.lines: list[str] = []
+        self.nesting = 0
+        self.html_ends: dict[tuple[int, str], dict[int, int]] = {}
 
     # Entry points ------------------------------------------------------------------------
 
@@ -660,22 +666,32 @@ class _Converter:
     ) -> tuple[int, str | None]:
         """Source of an HTML element that may span several Markdown blocks (the content of
         a `<details>` is Markdown): read again from the original lines."""
+        if (end, tag) not in self.html_ends:
+            self.html_ends[end, tag] = self._html_ends(tokens, start, end, tag)
+        last = self.html_ends[end, tag].get(start)
+        if last is None or self.nesting >= MAX_NESTING:
+            return 1, None
+        if last == start:
+            return 1, tokens[start].content
+        lines, ending = tokens[start].map, tokens[last].map
+        if lines is None or ending is None or tokens[start].level > 0:
+            return 1, None
+        return last - start + 1, "\n".join(self.lines[lines[0] : ending[1]])
+
+    def _html_ends(self, tokens: list[Token], start: int, end: int, tag: str) -> dict[int, int]:
+        """The HTML block that closes the element each one opens, found in a single pass."""
+        ends: dict[int, int] = {}
+        opened: list[tuple[int, int]] = []
         depth = 0
         for j in range(start, end):
-            token = tokens[j]
-            if token.type != "html_block":
+            if tokens[j].type != "html_block":
                 continue
-            lowered = token.content.lower()
+            opened.append((j, depth))
+            lowered = tokens[j].content.lower()
             depth += lowered.count(f"<{tag}") - lowered.count(f"</{tag}>")
-            if depth > 0:
-                continue
-            if j == start:
-                return 1, token.content
-            first, last = tokens[start].map, token.map
-            if first is None or last is None or tokens[start].level > 0:
-                return 1, None
-            return j - start + 1, "\n".join(self.lines[first[0] : last[1]])
-        return 1, None
+            while opened and depth <= opened[-1][1]:
+                ends[opened.pop()[0]] = j
+        return ends
 
     def _aside(self, source: str) -> Node:
         inner = re.sub(r"^\s*<aside[^>]*>|</aside>\s*$", "", source.strip(), flags=re.I).strip()
@@ -691,11 +707,12 @@ class _Converter:
         return {"type": "callout", "attrs": attrs, "content": content.doc["content"]}
 
     def _details(self, source: str) -> Node:
-        summary_match = re.search(r"<summary[^>]*>(.*?)</summary>", source, re.S | re.I)
-        summary = summary_match.group(1).strip() if summary_match else ""
-        inner = source
-        if summary_match:
-            inner = inner[summary_match.end() :]
+        summary, inner = "", source
+        opening = _SUMMARY.search(source)
+        closing = _SUMMARY_END.search(source, opening.end()) if opening else None
+        if opening and closing:
+            summary = source[opening.end() : closing.start()].strip()
+            inner = source[closing.end() :]
         inner = re.sub(r"^\s*(<details[^>]*>)?", "", inner, flags=re.I)
         inner = re.sub(r"</details>\s*$", "", inner.strip(), flags=re.I).strip()
         summary_doc = self._sub(summary)
@@ -715,6 +732,7 @@ class _Converter:
     def _sub(self, text: str) -> Outcome:
         """Markdown held in an HTML element, converted with the same settings."""
         sub = _Converter(self.resolver, self.options)
+        sub.nesting = self.nesting + 1
         sub.footnotes = self.footnotes
         outcome = sub.document(text)
         self._absorb(outcome)
