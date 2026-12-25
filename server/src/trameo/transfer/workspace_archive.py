@@ -39,6 +39,8 @@ MAX_MANIFEST = 50 * 1024**2
 MAX_DOCUMENT = 64 * 1024**2
 # Items of one array of a document: those Trameo writes are short.
 MAX_ARRAY = 10_000
+# Lists and objects of one document: a page takes about three for each of its blocks.
+MAX_CONTAINERS = 4_000_000
 
 # The shared types at the top of Trameo's documents, by name (the schema of
 # `packages/workspace/src`): the root document (pages, tags, properties, collections,
@@ -378,13 +380,17 @@ def _remap_text(value: Text | XmlText, ids: Mapping[str, str]) -> bool:
         del value[0:end]
         _insert_runs(value, new_runs)
         return True
+    # With shared types among the runs, it is not written again: as many are changed as a
+    # text of that length allows.
+    left = max(1, _MAX_CHANGING // max(1, len(runs)))
     for chunk, attrs in runs:
         length = _text_length(chunk)
         if isinstance(chunk, XmlElement):
             changed = remap_in_place(chunk, ids) or changed
         if attrs:
             new_attrs = remap(attrs, ids)
-            if new_attrs != attrs:
+            if new_attrs != attrs and left:
+                left -= 1
                 # A formatting whose name held an id is removed, not left behind (#568).
                 removed = dict.fromkeys(attrs.keys() - new_attrs.keys())
                 value.format(offset, offset + length, {**removed, **new_attrs})
@@ -552,8 +558,12 @@ def read_document(archive: Archive, doc_id: str) -> dict[str, Any] | None:
         return None
     if entry.size > MAX_DOCUMENT:
         raise _bad()
+    raw = entry.read()
+    # Lists and objects, however empty, take many times their size once read.
+    if raw.count(b"[") + raw.count(b"{") > MAX_CONTAINERS:
+        raise _bad()
     try:
-        data = json.loads(entry.read())
+        data = json.loads(raw)
     except ValueError:
         raise _bad() from None
     if not isinstance(data, dict):

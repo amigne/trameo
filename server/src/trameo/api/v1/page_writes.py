@@ -253,14 +253,14 @@ async def create(
     root = await _copy(services, root_id)
     if for_model() and body.template_id is not None:
         # The template and those it inherits from (#432): a model reads them all (#712).
-        for template in template_chain(root, body.template_id):
-            found = await services.documents.get_page(template)
-            if found is None or found.ai_access != "all":
-                raise ApiError(
-                    status.HTTP_403_FORBIDDEN,
-                    "ai_access_restricted",
-                    "AI may not read a template this one inherits from",
-                )
+        chain = template_chain(root, body.template_id)
+        known = await services.documents.get_pages(chain)
+        if any(i not in known or known[i].ai_access != "all" for i in chain):
+            raise ApiError(
+                status.HTTP_403_FORBIDDEN,
+                "ai_access_restricted",
+                "AI may not read a template this one inherits from",
+            )
     try:
         page_id, title, update = create_page(
             root,

@@ -966,3 +966,21 @@ async def test_members_allowed_to_manage_their_automations(
     assert editor.user_id not in {
         str(u) for u in await services.automations.managers(UUID(workspace_id))
     }
+
+
+async def test_a_workspace_holds_so_many_automations(
+    client: httpx.AsyncClient, alice: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from trameo.automations import service
+
+    monkeypatch.setattr(service, "MAX_AUTOMATIONS", 1)
+    url = f"/api/v1/workspaces/{alice.workspace_id}/automations"
+    body = {"name": "One", "trigger": {"type": "core.manual"}, "steps": []}
+    first = await client.post(url, headers=alice.headers, json=body)
+    assert first.status_code == 201, first.text
+    second = await client.post(url, headers=alice.headers, json=body)
+    assert (second.status_code, second.json()["code"]) == (409, "too_many_automations")
+    # Deleting one makes room.
+    one = f"/api/v1/automations/{first.json()['id']}"
+    assert (await client.delete(one, headers=alice.headers)).status_code == 204
+    assert (await client.post(url, headers=alice.headers, json=body)).status_code == 201

@@ -164,6 +164,7 @@ Une automatisation ne modifie que des pages de son propre espace.
 
 ## Limites
 
+- Un espace contient au plus 500 automatisations.
 - Une automatisation ne se redémarre pas elle-même par ses propres modifications, et des automatisations qui se démarrent les unes les autres s'arrêtent au bout de quelques niveaux.
 - Une automatisation exécutée trop souvent est refusée, puis suspendue. Les clics d'un bouton sont comptés pour chaque personne séparément : une personne qui clique beaucoup n'est pas refusée pour les autres et ne la suspend pas.
 - Une exécution trop longue est arrêtée.

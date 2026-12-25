@@ -10,11 +10,13 @@ It runs in the API process, which holds the documents being edited (the sync hub
 worker would write beside them.
 """
 
+import asyncio
 import logging
 import time
 from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
+from uuid import UUID
 
 from pycrdt import Doc
 
@@ -32,6 +34,12 @@ PERIOD = 3600.0
 FIRST_DELAY = 300.0
 
 
+def _marked(state: bytes, content_ids: list[UUID], now_ms: float) -> bytes:
+    copy: Doc[Any] = Doc()
+    copy.apply_update(state)
+    return mark_synced_removed(copy, content_ids, now_ms)
+
+
 async def remove_orphans(services: Services, grace: timedelta) -> int:
     """Removes the synced contents orphaned for longer than `grace`; returns how many."""
     search = services.search
@@ -40,10 +48,8 @@ async def remove_orphans(services: Services, grace: timedelta) -> int:
     removed = 0
     for workspace_id, content_ids in (await search.expired_orphans(grace)).items():
         doc_id = root_doc_id(workspace_id)
-        live: Doc[Any] = await services.load_doc(doc_id)
-        copy: Doc[Any] = Doc()
-        copy.apply_update(live.get_update())
-        update = mark_synced_removed(copy, content_ids, time.time() * 1000)
+        state = (await services.load_doc(doc_id)).get_update()
+        update = await asyncio.to_thread(_marked, state, content_ids, time.time() * 1000)
         if update:
             await services.hub.apply_server_update(doc_id, update)
         await services.store.erase([str(content_id) for content_id in content_ids])

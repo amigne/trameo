@@ -429,6 +429,7 @@ class SyncHub:
                 self._incomplete.add(peer)
             payload, extends = looked
             if not payload:
+                logger.warning("sync: update of %s waits for changes it lacks", room.doc_id)
                 return True
             # Kept for the room only once the update is accepted.
             pairs, room.pairs = room.pairs, None

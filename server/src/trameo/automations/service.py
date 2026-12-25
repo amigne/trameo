@@ -64,6 +64,8 @@ LOOK_AGAIN = 1.0
 MAX_RESUMED = 3
 # Characters of the trigger and steps of an automation, written as JSON.
 MAX_DEFINITION = 500_000
+# Automations of a workspace: each change of a page looks at all of them.
+MAX_AUTOMATIONS = 500
 FINISHED = ("succeeded", "failed", "stopped", "refused")
 # Secrets of incoming webhook URLs (#215).
 HOOK_PREFIX = "th_"
@@ -499,6 +501,21 @@ class AutomationService:
     async def create(self, workspace_id: UUID, author_id: UUID, draft: Draft) -> AutomationInfo:
         self._check(draft)
         async with self._engine.begin() as conn:
+            # One at a time for a workspace, so that each counts the others.
+            await conn.execute(
+                text("SELECT pg_advisory_xact_lock(hashtextextended(CAST(:id AS text), 249))"),
+                {"id": str(workspace_id)},
+            )
+            count = await conn.scalar(
+                select(func.count())
+                .select_from(Automation)
+                .where(Automation.workspace_id == workspace_id)
+            )
+            if (count or 0) >= MAX_AUTOMATIONS:
+                raise Refused(
+                    "too_many_automations",
+                    f"A workspace holds {MAX_AUTOMATIONS} automations at most: delete some.",
+                )
             automation_id = (await conn.execute(text("SELECT uuidv7()"))).scalar_one()
             trigger, steps = self._seal(automation_id, draft, None)
             row = (
