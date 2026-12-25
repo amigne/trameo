@@ -14,10 +14,10 @@ This page is for the person who runs a Trameo server. The server needs only [Doc
    curl -fsSL -o .env https://raw.githubusercontent.com/amigne/trameo/master/.env.example
    ```
 
-2. Open `.env` and fill in `POSTGRES_PASSWORD`, the password of the database. It has no default, and nothing starts while it is empty. Choose a long random one, for example with:
+2. Open `.env` and fill in `POSTGRES_PASSWORD`, the password of the database. It has no default, and nothing starts while it is empty. Choose a long random one, with letters and digits only: characters such as `/`, `@` or `#` prevent Trameo from starting. For example:
 
    ```bash
-   openssl rand -base64 24
+   openssl rand -hex 24
    ```
 
 3. Check `TRAMEO_VERSION`, the version of Trameo that will run.

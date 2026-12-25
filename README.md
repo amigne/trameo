@@ -15,7 +15,7 @@ You only need Docker. In an empty folder:
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/amigne/trameo/master/docker-compose.yml
 curl -fsSL -o .env https://raw.githubusercontent.com/amigne/trameo/master/.env.example
-# In .env, choose POSTGRES_PASSWORD (required), for example with: openssl rand -base64 24
+# In .env, choose POSTGRES_PASSWORD (required), for example with: openssl rand -hex 24
 docker compose pull
 docker compose up -d
 docker compose logs api | grep -i "setup code"

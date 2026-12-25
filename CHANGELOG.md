@@ -21,6 +21,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 
 - The title typed while a new page opens no longer ends up in the content of the page (#814).
+- The password suggested for the database no longer contains characters that prevent the server from starting (#855).
 - An image is offered as a cover or an icon as soon as a page uses it (#848).
 - **Administration › Connected applications** warns when no application can connect because `TRAMEO_PUBLIC_URL` is not set; the guide and the notes of 0.4.1 explain this requirement (#815).
 
