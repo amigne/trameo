@@ -3,6 +3,7 @@ events (ADR 0032)."""
 
 import base64
 import binascii
+import codecs
 import json
 import re
 from collections.abc import AsyncIterator
@@ -10,6 +11,8 @@ from dataclasses import dataclass, field
 from typing import Any, Final, Literal, get_args
 
 import httpx
+
+from trameo.core.network import body_pieces
 
 Provider = Literal["anthropic", "openai", "gemini", "mistral", "deepseek", "voyage", "custom"]
 PROVIDERS: Final[tuple[Provider, ...]] = get_args(Provider)
@@ -271,7 +274,7 @@ async def read_body(response: httpx.Response, limit: int) -> bytes:
     if length.isdigit() and int(length) > limit:
         raise ProviderError("provider_response_too_large")
     body = bytearray()
-    async for chunk in response.aiter_bytes():
+    async for chunk in body_pieces(response):
         body += chunk
         if len(body) > limit:
             raise ProviderError("provider_response_too_large")
@@ -294,7 +297,9 @@ async def read_lines(response: httpx.Response) -> AsyncIterator[str]:
     """The lines of a streamed response, none longer than `MAX_EVENT`, `MAX_ANSWER` in all."""
     pending = ""
     total = 0
-    async for text in response.aiter_text():
+    decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+    async for chunk in body_pieces(response):
+        text = decoder.decode(chunk)
         total += len(text)
         if total > MAX_ANSWER:
             raise ProviderError("provider_response_too_large")

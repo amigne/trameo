@@ -188,16 +188,20 @@ async def test_a_page_merges_with_the_one_above_it(
     for index, page in enumerate(chain):
         items.append(NewItem(page, "page", f"P{index}", parent_id=(top, *chain)[index]))
     add_items(root, items, None)
+    other, kept = chain[0], chain[-1]
+    root.get("pages", type=Map)[str(other)]["aiAccess"] = "off"
     services = app.state.services
     await services.hub.apply_server_update(root_id, root.get_update())
     await services.projector.flush()
-    other, kept = chain[0], chain[-1]
     merged = await client.post(
         f"/api/v1/pages/{kept}/merge", headers=admin.headers, json={"page_id": str(other)}
     )
     assert merged.status_code == 204, merged.text
     pages = {n.id: n for n in read_tree(await services.load_doc(root_id))}
     assert pages[kept].parent_id == top
+    # What the page above kept from assistants, it still does once out of it.
+    entries = (await services.load_doc(root_id)).get("pages", type=Map)
+    assert entries[str(kept)]["aiAccess"] == "off"
     if depth == 2:
         assert pages[chain[1]].parent_id == kept
     moved = await client.post(

@@ -114,6 +114,12 @@ class WebSocketPeer:
             self.gone()
 
 
+def _size(message: MutableMapping[str, Any]) -> int:
+    """What a message received takes, text frames included: they are refused when their
+    turn comes, and wait in memory until then."""
+    return len(message.get("bytes") or b"") + len(message.get("text") or "")
+
+
 class Inbox:
     """What the client sent, read while the server still answers what came before: the
     connection notices the client leaving and stays alive, however long the answers take."""
@@ -134,20 +140,22 @@ class Inbox:
                 message = await self._ws.receive()
                 if message["type"] == "websocket.disconnect":
                     break
-                self._bytes += len(message.get("bytes") or b"")
+                self._bytes += _size(message)
                 if self._bytes > MAX_READ_BYTES:
                     self._room.clear()
                 await self._messages.put(message)
         except RuntimeError, WebSocketDisconnect:  # already closed
             message = {"type": "websocket.disconnect"}
-        self._peer.gone()
-        await self._messages.put(message)
+        finally:
+            # Whatever ended the reading, the connection is told: it would wait for ever.
+            self._peer.gone()
+            await self._messages.put(message)
 
     async def next(self) -> MutableMapping[str, Any]:
         """The next message, once little is left to send to the client."""
         message = await self._messages.get()
         await self._peer.drained()
-        self._bytes -= len(message.get("bytes") or b"")
+        self._bytes -= _size(message)
         if self._bytes <= MAX_READ_BYTES:
             self._room.set()
         return message

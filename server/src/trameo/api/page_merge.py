@@ -127,6 +127,11 @@ async def merge_pages(
         if isinstance(kept_entry, Map) and above == other_id:
             place = parents[other_id]
             kept_entry["parent"] = str(place) if place is not None else None
+            # What it had from the pages it leaves, it keeps as its own.
+            had = max(stricter, levels.get(kept_id, "all"), key=lambda v: strictness.get(v, 0))
+            there = levels.get(place, "all") if place is not None else "all"
+            if strictness.get(had, 0) > strictness.get(there, 0):
+                kept_entry[AI_ACCESS] = had
         for key, entry in list(entries.items()):
             if key != str(other_id) and isinstance(entry, Map):
                 remap_in_place(entry, ids)

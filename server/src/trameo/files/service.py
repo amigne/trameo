@@ -276,9 +276,15 @@ class FileService:
     async def get_many(self, ids: Collection[UUID]) -> dict[UUID, AttachmentInfo]:
         if not ids:
             return {}
+        found: dict[UUID, AttachmentInfo] = {}
+        wanted = list(ids)
         async with self._engine.connect() as conn:
-            rows = await conn.execute(select(Attachment).where(Attachment.id.in_(list(ids))))
-            return {row.id: _info(row) for row in rows}
+            for start in range(0, len(wanted), _BATCH):
+                rows = await conn.execute(
+                    select(Attachment).where(Attachment.id.in_(wanted[start : start + _BATCH]))
+                )
+                found.update((row.id, _info(row)) for row in rows)
+        return found
 
     async def images(
         self, workspace_id: UUID, query: str = "", offset: int = 0, limit: int = 40
@@ -364,14 +370,16 @@ class FileService:
                     ],
                 )
                 # The cleanup may have marked them before their use was recorded.
-                await conn.execute(
-                    update(Attachment)
-                    .where(
-                        Attachment.id.in_(list(attachment_ids)),
-                        Attachment.released_at.is_not(None),
+                cited = list(attachment_ids)
+                for start in range(0, len(cited), _BATCH):
+                    await conn.execute(
+                        update(Attachment)
+                        .where(
+                            Attachment.id.in_(cited[start : start + _BATCH]),
+                            Attachment.released_at.is_not(None),
+                        )
+                        .values(released_at=None)
                     )
-                    .values(released_at=None)
-                )
                 # Kept while the page exists: its past versions show these files (#87).
                 await conn.execute(
                     insert(AttachmentHistoryRef).on_conflict_do_nothing(),

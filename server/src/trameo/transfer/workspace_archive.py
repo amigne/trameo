@@ -36,7 +36,9 @@ ROOT = "root"
 # A manifest is small; this bounds what is read before anything else is checked.
 MAX_MANIFEST = 50 * 1024**2
 # A document is read whole to be rebuilt.
-MAX_DOCUMENT = 200 * 1024**2
+MAX_DOCUMENT = 32 * 1024**2
+# Items of one array of a document: those Trameo writes are short.
+MAX_ARRAY = 10_000
 
 # The shared types at the top of Trameo's documents, by name (the schema of
 # `packages/workspace/src`): the root document (pages, tags, properties, collections,
@@ -191,9 +193,12 @@ def _fill(target: Any, value: dict[str, Any]) -> None:
         items = value.get("array")
         if not isinstance(items, list):
             raise _bad()
-        for item in items:
-            target.append(_prelim(item))
-            _fill_attached(target[len(target) - 1], item)
+        if len(items) > MAX_ARRAY:
+            raise _bad()
+        # From the last one, each put first: appending costs as much as what is there.
+        for item in reversed(items):
+            target.insert(0, _prelim(item))
+            _fill_attached(target[0], item)
     elif isinstance(target, Text | XmlText):
         _insert_runs(target, value.get("text", value.get("xmltext")))
     elif isinstance(target, XmlElement | XmlFragment):

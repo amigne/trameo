@@ -21,7 +21,8 @@ _GC, _DELETED, _JSON, _BINARY, _STRING, _EMBED, _FORMAT, _TYPE, _ANY, _DOC, _SKI
 # Shared types that carry a name: XML elements and hooks.
 _NAMED_TYPES = (3, 5)
 _KNOWN_TYPES = 7
-_JSON_TOKEN = re.compile(r'"(?:[^"\\]|\\.)*"|[\[{]|[\]}]', re.S)
+# A string is read to its end even when nothing closes it: no place is read twice.
+_JSON_TOKEN = re.compile(rb'"[^"\\]*+(?:\\.[^"\\]*+)*+"?|[\[{]|[\]}]', re.S)
 
 type _Id = tuple[int, int]
 
@@ -91,12 +92,12 @@ class _Reader:
         if raw.count(b"[") + raw.count(b"{") <= MAX_VALUE_DEPTH:
             return
         depth = 0
-        for token in _JSON_TOKEN.finditer(raw.decode("utf-8")):
-            if token[0] in ("[", "{"):
+        for token in _JSON_TOKEN.finditer(raw):
+            if token[0] in (b"[", b"{"):
                 depth += 1
                 if depth > MAX_VALUE_DEPTH:
                     raise UpdateRefused("value nested too deep")
-            elif token[0] in ("]", "}"):
+            elif token[0] in (b"]", b"}"):
                 depth -= 1
 
     def any(self) -> None:
@@ -151,10 +152,22 @@ class _Structs:
         self.within: dict[int, list[tuple[_Id, bool] | None]] = {}
         self.types: list[_Id] = []
         self.needs: set[_Id] = set()
+        # The ranges an update leaves out between its items: (client, first clock, end).
+        self.gaps: list[tuple[int, int, int]] = []
+        self._left_out: dict[int, set[int]] = {}
+
+    def gap(self, client: int, start: int, end: int) -> None:
+        self.gaps.append((client, start, end))
+        self._left_out.setdefault(client, set()).add(start)
 
     def holds(self, item: _Id) -> bool:
         starts = self.starts.get(item[0])
-        return bool(starts) and starts[0] <= item[1] < self.ends[item[0]]  # type: ignore[index]
+        if not starts or not starts[0] <= item[1] < self.ends[item[0]]:
+            return False
+        left_out = self._left_out.get(item[0])
+        if not left_out:
+            return True
+        return starts[bisect_right(starts, item[1]) - 1] not in left_out
 
     def shape(self) -> Shape:
         """How deep its shared types go, starting from those it does not hold."""
@@ -245,6 +258,17 @@ def _state(encoded: bytes) -> dict[int, int]:
     return dict(reader.id() for _ in range(reader.uint()))
 
 
+def _deleted(reader: _Reader) -> list[tuple[int, int]]:
+    """By client, the clock after each range the update deletes."""
+    ends: list[tuple[int, int]] = []
+    for _ in range(reader.uint()):
+        client = reader.uint()
+        for _ in range(reader.uint()):
+            clock = reader.uint()
+            ends.append((client, clock + reader.uint()))
+    return ends
+
+
 def shape_of(
     update: bytes, state: bytes | None = None, roots: Collection[str] | None = None
 ) -> Shape:
@@ -268,10 +292,15 @@ def shape_of(
                 starts.append(clock)
                 if info & 31 in (_GC, _SKIP):
                     found.within[client].append(None)
-                    clock += reader.uint()
+                    length = reader.uint()
+                    if info & 31 == _SKIP:
+                        found.gap(client, clock, clock + length)
+                    clock += length
                 else:
                     clock += found.item(reader, info, (client, clock), roots)
             found.ends[client] = clock
+        # What it deletes, read only to tell an update that is whole from one that is not.
+        deleted = [] if state is None else _deleted(reader)
     except (IndexError, UnicodeDecodeError) as exc:
         raise UpdateMalformed("truncated or malformed update") from exc
     shape = found.shape()
@@ -279,8 +308,18 @@ def shape_of(
         raise UpdateRefused("shared types nested too deep")
     if state is not None:
         known = _state(state)
-        if any(clock > known.get(client, 0) for client, clock in first.items()) or any(
-            item[1] >= known.get(item[0], 0) and not found.holds(item) for item in found.needs
+        if (
+            any(clock > known.get(client, 0) for client, clock in first.items())
+            or any(
+                item[1] >= known.get(item[0], 0) and not found.holds(item) for item in found.needs
+            )
+            # Left out and not in the document either: what follows would wait for it.
+            or any(end > known.get(client, 0) for client, _, end in found.gaps)
+            # Deleting what nobody wrote yet would wait as well, and delete it on arrival.
+            or any(
+                end > max(known.get(client, 0), found.ends.get(client, 0))
+                for client, end in deleted
+            )
         ):
             raise UpdateIncomplete("changes are missing before these")
     return shape

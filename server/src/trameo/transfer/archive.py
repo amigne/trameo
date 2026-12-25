@@ -15,6 +15,7 @@ import bz2
 import io
 import lzma
 import posixpath
+import re
 import tarfile
 import tempfile
 import unicodedata
@@ -150,6 +151,19 @@ class _Zip:
             raise _too_many()
         if end[zipfile._ECD_SIZE] > MAX_DIRECTORY:  # type: ignore[attr-defined]
             raise _too_large()
+        # The directory itself, before it is read: the count above is only what it says.
+        file.seek(max(0, end[zipfile._ECD_OFFSET]))  # type: ignore[attr-defined]
+        left = end[zipfile._ECD_SIZE]  # type: ignore[attr-defined]
+        records, tail = 0, b""
+        while left > 0:
+            piece = file.read(min(left, _CHUNK))
+            if not piece:
+                break
+            left -= len(piece)
+            records += (tail + piece).count(b"PK\x01\x02")
+            tail = piece[-3:]
+            if records > MAX_MEMBERS:
+                raise _too_many()
         file.seek(0)
         self.zip = zipfile.ZipFile(file)
 
@@ -179,6 +193,13 @@ def _decompressor(head: bytes) -> Any:
     return None
 
 
+_LONGEST_MAGIC = b"\xfd7zXZ\x00"
+_NOT_ZERO = re.compile(rb"[^\0]")
+_FEED = 16 * 1024
+# Streams of one compressed tar: far more than a tool that compresses in parallel makes.
+_MAX_STREAMS = 100_000
+
+
 def _uncompressed(file: IO[bytes], out: IO[bytes], limit: int) -> bool:
     """Writes a compressed tar to `out` uncompressed, within `limit` bytes; False for a file
     that is not compressed. Its entries are then read in any order without starting over."""
@@ -187,18 +208,40 @@ def _uncompressed(file: IO[bytes], out: IO[bytes], limit: int) -> bool:
     if machine is None:
         return False
     written = 0
+    streams = 1
+    # What was read from the file, and how far it was given: by small pieces, since what a
+    # stream leaves at its end is copied.
+    pending, at = b"", 0
     data = b""
     try:
         while True:
             if machine.eof:
                 # A file may hold several streams, one after the other (pbzip2, `cat`).
-                rest = (machine.unused_data + file.read(_CHUNK)).lstrip(b"\0")
-                machine = _decompressor(rest)
+                streams += 1
+                if streams > _MAX_STREAMS:
+                    raise _too_large()
+                at -= len(machine.unused_data)
+                data = b""
+                while True:
+                    if len(pending) - at < len(_LONGEST_MAGIC):
+                        pending, at = pending[at:] + file.read(_CHUNK), 0
+                    filled = _NOT_ZERO.search(pending, at)
+                    if filled is not None or not pending:
+                        break
+                    pending, at = b"", 0
+                if filled is None:
+                    break
+                at = filled.start()
+                if len(pending) - at < len(_LONGEST_MAGIC):
+                    pending, at = pending[at:] + file.read(_CHUNK), 0
+                machine = _decompressor(pending[at : at + len(_LONGEST_MAGIC)])
                 if machine is None:
                     break
-                data = rest
             if not data and getattr(machine, "needs_input", True):
-                data = file.read(_CHUNK)
+                if at >= len(pending):
+                    pending, at = file.read(_CHUNK), 0
+                data = pending[at : at + _FEED]
+                at += len(data)
                 if not data:
                     if hasattr(machine, "flush"):  # what zlib still holds
                         out.write(machine.flush())
@@ -280,9 +323,12 @@ class Archive:
             self.close()
             raise
 
-    def _add(self, file: IO[bytes], prefix: str) -> None:
+    def _add(self, file: IO[bytes], prefix: str, *, part: bool = False) -> None:
         source: _Zip | _Tar
         members: Iterator[tuple[str, int, bool]]
+        if part and not zipfile.is_zipfile(file):
+            # A part is a zip: a tar would be written out again, each within the whole budget.
+            raise zipfile.BadZipFile("part that is not a zip")
         if zipfile.is_zipfile(file):
             file.seek(0)
             zipped = _Zip(file)
@@ -338,7 +384,7 @@ class Archive:
                 )
             spool = self._spool(entry)
             try:
-                self._add(spool, prefix="")
+                self._add(spool, prefix="", part=True)
             except (zipfile.BadZipFile, tarfile.TarError) as exc:
                 raise ArchiveError(
                     f"Unreadable part: {entry.name}", code="archive_unreadable"

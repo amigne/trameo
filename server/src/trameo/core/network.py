@@ -16,8 +16,9 @@ import os
 import socket
 import threading
 import time
+import zlib
 from collections import OrderedDict
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import AsyncIterator, Iterable, Iterator, Sequence
 from contextlib import contextmanager, suppress
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -212,6 +213,38 @@ class GuardedTransport(httpx.AsyncHTTPTransport):
         )
 
 
+# What a reply may be compressed with: what `body_pieces` uncompresses within bounds.
+ACCEPT_ENCODING = "gzip, deflate"
+_PIECE = 64 * 1024
+
+
+async def body_pieces(response: httpx.Response) -> AsyncIterator[bytes]:
+    """The body of a streamed reply, piece by piece, none larger than a few tens of KiB once
+    uncompressed: the caller stops at its own limit before more is uncompressed. A reply
+    compressed several times, or in a way not asked for, is refused (`httpx.DecodingError`):
+    it would be uncompressed whole before any limit applies."""
+    encoding = response.headers.get("content-encoding", "identity").strip().lower()
+    if encoding in ("", "identity"):
+        async for chunk in response.aiter_bytes():
+            yield chunk
+        return
+    if encoding not in ("gzip", "x-gzip", "deflate"):
+        raise httpx.DecodingError("unsupported content encoding")
+    machine = zlib.decompressobj(wbits=47)  # gzip or zlib
+    async for chunk in response.aiter_raw():
+        data = chunk
+        while data:
+            try:
+                piece = machine.decompress(data, _PIECE)
+            except zlib.error as exc:
+                raise httpx.DecodingError("invalid compressed reply") from exc
+            data = machine.unconsumed_tail
+            if piece:
+                yield piece
+            elif not data:
+                break
+
+
 def client_for(
     policy: AddressPolicy, transport: httpx.AsyncBaseTransport | None = None
 ) -> httpx.AsyncClient:
@@ -222,7 +255,11 @@ def client_for(
     # Proxies of the environment only for administrator URLs: a proxy would connect to an
     # address that was not checked.
     return httpx.AsyncClient(
-        transport=transport, timeout=TIMEOUT, follow_redirects=False, trust_env=policy.open
+        transport=transport,
+        timeout=TIMEOUT,
+        follow_redirects=False,
+        trust_env=policy.open,
+        headers={"Accept-Encoding": ACCEPT_ENCODING},
     )
 
 

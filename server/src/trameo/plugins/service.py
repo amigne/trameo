@@ -28,7 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from trameo.blocks.registry import installed_modules as built_in_block_modules
 from trameo.core.lru import Lru
 from trameo.core.modules import parse_manifest
-from trameo.core.network import AddressPolicy, client_for
+from trameo.core.network import AddressPolicy, body_pieces, client_for
 from trameo.plugins.loader import (
     ACTIVATION,
     PACKAGES,
@@ -174,7 +174,7 @@ class ExtensionService:
                     )
                 size = 0
                 with target.open("wb") as handle:
-                    async for chunk in response.aiter_bytes():
+                    async for chunk in body_pieces(response):
                         size += len(chunk)
                         if size > limit:
                             raise ExtensionError(

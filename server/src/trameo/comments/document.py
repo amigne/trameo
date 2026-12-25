@@ -33,6 +33,9 @@ MAX_ID_CHARS: Final = 64
 MAX_ANCHOR_CHARS: Final = 4_000
 MAX_COMMENTS: Final = 10_000
 MAX_THREADS: Final = 10_000
+# Size of all the comments of a page, as their document is stored: each change is checked
+# against the whole of it.
+MAX_DOCUMENT_BYTES: Final = 8 * 2**20
 # Instants, in milliseconds: those a date can hold.
 MAX_TIME_MS: Final = 253_402_300_799_000.0  # the end of 9999
 
@@ -235,20 +238,34 @@ def body_from_text(text: str) -> dict[str, Any]:
     return {"type": "doc", "content": paragraphs}
 
 
+def _kind(node: dict[str, Any], kinds: frozenset[str]) -> bool:
+    kind = node.get("type")
+    return isinstance(kind, str) and kind in kinds
+
+
+def _is(value: object, kind: type) -> bool:
+    """Absent, or of its kind: an empty value of another kind is not one."""
+    return value is None or isinstance(value, kind)
+
+
 def _check_inline(node: object) -> None:
     if (
         not isinstance(node, dict)
-        or node.get("type") not in INLINE_NODES
+        or not _kind(node, INLINE_NODES)
         or "content" in node
-        or not isinstance(node.get("attrs") or {}, dict)
-        or not isinstance(node.get("marks") or [], list)
+        or not _is(node.get("attrs"), dict)
+        or not _is(node.get("marks"), list)
     ):
         raise CommentError("Unsupported content in a comment")
     if node["type"] == "text":
         if not isinstance(node.get("text"), str) or not node["text"]:
             raise CommentError("Unsupported content in a comment")
         for mark in node.get("marks") or []:
-            if not isinstance(mark, dict) or mark.get("type") not in MARKS:
+            if (
+                not isinstance(mark, dict)
+                or not _kind(mark, MARKS)
+                or not _is(mark.get("attrs"), dict)
+            ):
                 raise CommentError("Unsupported content in a comment")
     if node["type"] == "mention":
         attrs = node.get("attrs")
@@ -264,14 +281,19 @@ def _check_nodes(body: object) -> dict[str, Any]:
     if not isinstance(blocks, list) or not blocks:
         raise CommentError("A comment cannot be empty")
     for block in blocks:
-        if not isinstance(block, dict) or block.get("type") not in BLOCK_NODES:
+        if not isinstance(block, dict) or not _kind(block, BLOCK_NODES):
             raise CommentError("Unsupported content in a comment")
-        content = block.get("content") or []
-        if not isinstance(content, list):
+        if not _is(block.get("content"), list):
             raise CommentError("Unsupported content in a comment")
-        for node in content:
+        for node in block.get("content") or []:
             _check_inline(node)
-    if len(json.dumps(body)) > MAX_BODY_CHARS:
+    try:
+        written = json.dumps(body)
+        # Half a surrogate pair cannot be stored.
+        json.dumps(body, ensure_ascii=False).encode("utf-8")
+    except (TypeError, ValueError, RecursionError) as exc:
+        raise CommentError("Unsupported content in a comment") from exc
+    if len(written) > MAX_BODY_CHARS:
         raise CommentError("This comment is too long", max=MAX_BODY_CHARS)
     return body
 
@@ -292,7 +314,12 @@ def _same(before: Mapping[str, Any], after: Mapping[str, Any], *keys: str) -> bo
 
 
 def _id(value: object) -> bool:
-    return isinstance(value, str) and 0 < len(value) <= MAX_ID_CHARS and "\x00" not in value
+    return (
+        isinstance(value, str)
+        and 0 < len(value) <= MAX_ID_CHARS
+        and "\x00" not in value
+        and value.isprintable()
+    )
 
 
 def _instant(value: object, *, optional: bool = False) -> bool:
@@ -418,10 +445,21 @@ def review(doc: Doc[Any], update: bytes, actor: str, may_manage: bool) -> tuple[
     """`refusal`, and the update to apply when it is accepted: what the check has seen, and
     nothing else. A part that waits for changes not received yet is left out, since it would
     take effect later without a check; the device sends it again when it reconnects."""
-    copy = whole(doc)
+    stored = doc.get_update()
+    copy: Doc[Any] = Doc()
+    copy.apply_update(stored)
     before = copy.get_state()
     reason = _refusal(copy, update, actor, may_manage)
+    if reason is None and _outgrown(copy, len(stored)):
+        reason = "too many comments"
     return reason, b"" if reason is not None else copy.get_update(before)
+
+
+def _outgrown(doc: Doc[Any], size_before: int) -> bool:
+    """Whether the comments take more than a page may hold, and more than they did: what
+    makes room is always accepted."""
+    size = len(doc.get_update())
+    return size > MAX_DOCUMENT_BYTES and size > size_before
 
 
 def whole(doc: Doc[Any]) -> Doc[Any]:
@@ -465,11 +503,15 @@ def _now() -> float:
     return float(int(time.time() * 1000))
 
 
-def _write(doc: Doc[Any], change: Any) -> bytes:
-    """Applies `change` to `doc` and returns the update it made."""
+def _write(doc: Doc[Any], change: Any, *, adds: bool = False) -> bytes:
+    """Applies `change` to `doc` and returns the update it made. `adds`: the change may be
+    refused for want of room (`CommentError`)."""
     before = doc.get_state()
+    size = len(doc.get_update()) if adds else 0
     with doc.transaction():
         change()
+    if adds and (len(_entries(doc, COMMENTS)) > MAX_COMMENTS or _outgrown(doc, size)):
+        raise CommentError("This page has too many comments", max=MAX_COMMENTS)
     return doc.get_update(before)
 
 
@@ -501,7 +543,7 @@ def add_comment(
             "body": body,
         }
 
-    return thread, _write(doc, change)
+    return thread, _write(doc, change, adds=True)
 
 
 def edit_comment(doc: Doc[Any], comment: Comment, body: dict[str, Any]) -> bytes:
@@ -514,7 +556,7 @@ def edit_comment(doc: Doc[Any], comment: Comment, body: dict[str, Any]) -> bytes
             "body": body,
         }
 
-    return _write(doc, change)
+    return _write(doc, change, adds=True)
 
 
 def remove_comment(doc: Doc[Any], comment: Comment) -> bytes:

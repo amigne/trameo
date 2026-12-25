@@ -177,14 +177,15 @@ def expand_template(
             if budget <= 0:
                 break
             budget -= 1
-            if block.get("type") == "paragraph" and PARENT_MACRO.match(_plain(block)):
-                if parent is not None and parent not in seen:
-                    out.extend(walk(parent, seen | {parent}))
-                continue
+            # Counted before it is read, the line that stands for the parent as well.
             room -= _size(block)
             if room < 0:
                 budget = 0
                 break
+            if block.get("type") == "paragraph" and PARENT_MACRO.match(_plain(block)):
+                if parent is not None and parent not in seen:
+                    out.extend(walk(parent, seen | {parent}))
+                continue
             out.append(copy.deepcopy(block))
         return out
 

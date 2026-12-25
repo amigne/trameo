@@ -17,7 +17,13 @@ from pydantic import BaseModel
 
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, RateLimiter, attempt, client_ip
-from trameo.core.network import AddressPolicy, BlockedAddress, GuardedTransport
+from trameo.core.network import (
+    ACCEPT_ENCODING,
+    AddressPolicy,
+    BlockedAddress,
+    GuardedTransport,
+    body_pieces,
+)
 from trameo.core.planned import MAX_COVER_URL, is_cover_url
 from trameo.documents.cover_gallery import GALLERY, gallery_path
 
@@ -72,7 +78,7 @@ async def external_cover(
         timeout=TIMEOUT,
         follow_redirects=False,
         trust_env=False,
-        headers={"Accept": ", ".join(sorted(IMAGE_TYPES))},
+        headers={"Accept": ", ".join(sorted(IMAGE_TYPES)), "Accept-Encoding": ACCEPT_ENCODING},
     ) as client:
         try:
             for _hop in range(MAX_REDIRECTS + 1):
@@ -89,7 +95,7 @@ async def external_cover(
                     if response.status_code != 200 or kind.lower() not in IMAGE_TYPES:
                         raise _unavailable()
                     body = bytearray()
-                    async for chunk in response.aiter_bytes():
+                    async for chunk in body_pieces(response):
                         body += chunk
                         if len(body) > MAX_COVER_IMAGE:
                             raise _unavailable()

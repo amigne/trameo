@@ -573,7 +573,10 @@ class SyncHub:
                 if not _is_cursor(value.get("cursor")):
                     value["cursor"] = None
             # Written again: what Python reads and browsers do not (NaN) goes no further.
-            return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+            written = json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+            # Half a surrogate pair cannot be sent: refused here, not when it is passed on.
+            written.encode("utf-8")
+            return written
         except (ValueError, RecursionError) as exc:
             raise ProtocolError("invalid awareness state") from exc
 

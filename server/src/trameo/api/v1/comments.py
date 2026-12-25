@@ -183,7 +183,10 @@ async def add_page_comment(
     doc = await _comments(services, page)
     if body.thread_id is not None:
         _thread_or_404(doc, body.thread_id)
-    thread_id, update = add_comment(doc, str(user.user.id), content, body.thread_id)
+    try:
+        thread_id, update = add_comment(doc, str(user.user.id), content, body.thread_id)
+    except CommentError as exc:
+        raise ApiError.of(status.HTTP_422_UNPROCESSABLE_CONTENT, exc) from exc
     await _write(services, page, update, user)
     return ThreadOut.of(_thread_or_404(doc, thread_id))
 
@@ -239,7 +242,11 @@ async def update_comment(
     page = await _page(services, user, page_id, "comment")
     content = _content(body)
     doc, comment = await _own_comment(services, user, page, comment_id, manage=False)
-    await _write(services, page, edit_comment(doc, comment, content), user)
+    try:
+        update = edit_comment(doc, comment, content)
+    except CommentError as exc:
+        raise ApiError.of(status.HTTP_422_UNPROCESSABLE_CONTENT, exc) from exc
+    await _write(services, page, update, user)
     return CommentOut.of(find_comment(doc, comment_id) or comment)
 
 

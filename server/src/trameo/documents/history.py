@@ -23,7 +23,7 @@ from trameo.documents.tree import PAGES
 
 Mark = Literal["added", "edited"]
 # Pairs of equal blocks looked at when two versions are compared.
-MAX_MATCHES = 200_000
+MAX_MATCHES = 20_000
 # Blocks of one version times those of the other, once what is the same around them is left
 # out.
 MAX_PAIRS = 10_000_000

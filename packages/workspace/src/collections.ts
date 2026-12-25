@@ -280,7 +280,9 @@ export function collectionPages(
   const todo = [...tree.children(null)].reverse();
   for (let record = todo.pop(); record !== undefined; record = todo.pop()) {
     all.push(record);
-    todo.push(...[...tree.children(record.id)].reverse());
+    // One by one: a page may have more subpages than a call takes arguments.
+    const children = [...tree.children(record.id)];
+    for (let i = children.length - 1; i >= 0; i--) todo.push(children[i] as PageRecord);
   }
   const shown = all.filter((page) => {
     if (page.kind !== "page" || page.isTemplate || tree.isInTrash(page.id)) return false;

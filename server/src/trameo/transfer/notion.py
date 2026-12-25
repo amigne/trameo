@@ -42,7 +42,13 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import httpx
 
 from trameo.core.i18n import tr
-from trameo.core.network import AddressPolicy, BlockedAddress, GuardedTransport
+from trameo.core.network import (
+    ACCEPT_ENCODING,
+    AddressPolicy,
+    BlockedAddress,
+    GuardedTransport,
+    body_pieces,
+)
 from trameo.core.planned import Cover, PlannedColumn, PlannedPerson, PlannedValue, is_cover_url
 from trameo.core.rollup_types import RollupError, rollup_type, value_type
 from trameo.transfer.archive import MAX_ENTRIES, MAX_TOTAL, ArchiveError
@@ -501,6 +507,7 @@ class NotionClient:
             timeout=timeout,
             follow_redirects=False,
             trust_env=False,
+            headers={"Accept-Encoding": ACCEPT_ENCODING},
         )
 
     async def close(self) -> None:
@@ -597,7 +604,7 @@ class NotionClient:
                         raise _Missing(url)
                     out = await asyncio.to_thread(target.open, "wb")
                     try:
-                        async for chunk in response.aiter_bytes():
+                        async for chunk in body_pieces(response):
                             size += len(chunk)
                             if limit is not None and size > limit:
                                 raise _TooBig
