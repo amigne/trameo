@@ -137,12 +137,14 @@ Un bloc **Bouton** (`/button` dans une page) exécute une automatisation quand o
 La roue dentée à côté du bouton ouvre ses réglages :
 
 - **Libellé**, **Icône** et **Style** (**Plein** ou **Contour**). Sans libellé, le bouton affiche le nom de son automatisation.
-- **Automatisation** : celle qu'il exécute. Seul le propriétaire de l'espace peut la choisir, parmi les automatisations lancées par une personne : **Exécution manuelle** et déclencheurs de page, pas les planifications, les dates ni les webhooks entrants.
+- **Automatisation** : celle qu'il exécute. La choisir demande le réseau. Le propriétaire de l'espace peut choisir n'importe laquelle des automatisations lancées par une personne, et un membre qui gère ses propres automatisations l'une des siennes : **Exécution manuelle** et déclencheurs de page, pas les planifications, les dates ni les webhooks entrants.
 - **Qui peut cliquer** : **Les éditeurs de la page** (par défaut), ou **Toute personne qui peut lire la page**.
 
 L'exécution agit avec les droits de la personne qui clique, et la page est sa donnée de déclenchement. Après un clic, le bouton indique si l'exécution est en cours, faite ou en échec ; le propriétaire de l'espace a un lien vers le journal.
 
-Un bouton est désactivé, avec la raison au survol, quand vous ne pouvez pas l'utiliser, quand son automatisation est en pause, suspendue ou supprimée, quand son automatisation est une planification, une date ou un webhook entrant, ou, sans réseau, quand cet appareil ne l'a jamais affiché en ligne.
+Un bouton est désactivé, avec la raison au survol, quand vous ne pouvez pas l'utiliser, quand son automatisation est en pause, suspendue ou supprimée, quand son automatisation est une planification, une date ou un webhook entrant, quand son automatisation doit être choisie de nouveau, ou, sans réseau, quand cet appareil ne l'a jamais affiché en ligne.
+
+Une automatisation doit être choisie de nouveau dans les réglages de son bouton quand la personne qui l'a choisie ne la gère plus. Les boutons placés avant la version 0.4.3 fonctionnent jusqu'à la modification de leur automatisation : choisissez-la alors de nouveau, avec **Choisir de nouveau cette automatisation**. La copie d'un bouton, par exemple dans une page créée depuis un modèle, fonctionne comme l'original.
 
 Dans un export Markdown, un bouton devient son libellé.
 

@@ -9,11 +9,12 @@ state of the button, a click, and the outcome of the run it started.
 from __future__ import annotations
 
 import json
+import logging
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Path, status
 from pycrdt import XmlFragment
 from pydantic import BaseModel, Field, field_validator
 
@@ -26,6 +27,8 @@ from trameo.blocks.content import fragment_to_json
 from trameo.documents.tree import CONTENT
 
 router = APIRouter(tags=["automations"])
+
+logger = logging.getLogger(__name__)
 
 BUTTON = "automationButton"
 # The log and the variables a device may send for one run.
@@ -53,7 +56,8 @@ class ButtonOut(BaseModel):
     # Whether the automation can run without a network (#246).
     offline: bool
     can_click: bool
-    # Why the person cannot click: no_right, paused, suspended, missing.
+    # Why the person cannot click: no_right, paused, suspended, missing, not_a_button,
+    # not_linked (its automation is to be chosen again).
     reason: str | None
     can_see_log: bool
     # For a person who can click (#246).
@@ -188,6 +192,8 @@ async def _button(
     elif not services.automations.personal(automation):
         # Its runs would act with its author's rights, not the clicker's (#467).
         reason = "not_a_button"
+    elif not await services.automations.button_linked(automation, block_id):
+        reason = "not_linked"
     elif not allowed_here:
         reason = "no_right"
     elif automation.state != "active":
@@ -227,6 +233,77 @@ async def get_button(
 ) -> ButtonOut:
     """What a button shows to this person: its automation, whether they can click."""
     return (await _button(services, user.user.id, page_id, block_id))[1]
+
+
+class ButtonLinkIn(BaseModel):
+    automation_id: UUID
+
+
+@router.put(
+    "/pages/{page_id}/buttons/{block_id}/automation",
+    operation_id="linkButton",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def link_button(
+    page_id: UUID,
+    block_id: Annotated[str, Path(min_length=1, max_length=64)],
+    body: ButtonLinkIn,
+    services: ServicesDep,
+    user: CurrentUser,
+) -> None:
+    """Chooses the automation a button runs, among those the person manages. The device
+    then writes it in the page."""
+    rights = services.automations.rights
+    page = await services.documents.get_page(page_id)
+    if page is None or not await rights.can(user.user.id, page_id, "write"):
+        raise _not_found()
+    try:
+        automation = await services.automations.get(body.automation_id)
+    except NotFound:
+        raise _not_found() from None
+    if automation.workspace_id != page.workspace_id:
+        raise _not_found()
+    scope = await services.automations.scope(user.user.id, automation.workspace_id)
+    if scope is None or (scope == "own" and automation.author_id != user.user.id):
+        raise ApiError(
+            status.HTTP_403_FORBIDDEN,
+            "automation_not_yours",
+            "You can only change the automations you are the author of",
+        )
+    await services.automations.link_button(automation.id, block_id, user.user.id)
+
+
+async def list_placed_buttons(services: Services) -> None:
+    """The buttons already in the pages when the instance gets 0.4.3, recorded once: they
+    keep working until their automation is edited."""
+    if await services.automations.buttons_listed():
+        return
+    automations = {str(i) for i in await services.automations.ids()}
+    found: set[tuple[UUID, str]] = set()
+    if automations:
+        stored = await services.store.stored_doc_ids()
+        for doc_id in await services.store.mentioning(stored, sorted(automations)):
+            try:
+                doc = (await services.store.load(doc_id)).doc
+                nodes: list[Any] = [fragment_to_json(doc.get(CONTENT, type=XmlFragment))]
+            except Exception:
+                logger.exception("buttons of %s cannot be listed", doc_id)
+                continue
+            while nodes:
+                node = nodes.pop()
+                attrs = node.get("attrs") or {}
+                block, target = attrs.get("blockId"), attrs.get("automation")
+                if (
+                    node.get("type") == BUTTON
+                    and target in automations
+                    and isinstance(block, str)
+                    and 0 < len(block) <= 64
+                ):
+                    found.add((UUID(target), block))
+                nodes.extend(c for c in node.get("content") or [] if isinstance(c, dict))
+    await services.automations.list_buttons(found)
+    if found:
+        logger.info("%d button(s) recorded with their automation", len(found))
 
 
 @router.post(

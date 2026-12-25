@@ -137,12 +137,14 @@ A **Button** block (`/button` in a page) runs an automation when someone clicks 
 The gear next to the button opens its settings:
 
 - **Label**, **Icon** and **Style** (**Filled** or **Outlined**). Without a label, the button shows the name of its automation.
-- **Automation**: the automation it runs. Only the owner of the workspace can choose it, among the automations started by a person: **Run manually** and page triggers, not schedules, dates or incoming webhooks.
+- **Automation**: the automation it runs. Choosing it needs the network. The owner of the workspace can choose any of the automations started by a person, and a member who manages their own automations one of theirs: **Run manually** and page triggers, not schedules, dates or incoming webhooks.
 - **Who can click**: **Editors of the page** (the default), or **Everyone who can read the page**.
 
 The run acts with the rights of the person who clicks, and its trigger data is the page. After a click, the button says whether the run is going, done or failed; the owner of the workspace gets a link to the run log.
 
-A button is disabled, with the reason on hover, when you cannot use it, when its automation is paused, suspended or deleted, when its automation is a schedule, a date or an incoming webhook, or, without a network, when this device has never shown it online.
+A button is disabled, with the reason on hover, when you cannot use it, when its automation is paused, suspended or deleted, when its automation is a schedule, a date or an incoming webhook, when its automation must be chosen again, or, without a network, when this device has never shown it online.
+
+An automation must be chosen again in the settings of its button when the person who chose it no longer manages it. The buttons placed before version 0.4.3 keep working until their automation is edited: choose it again then, with **Choose this automation again**. A copy of a button, for example in a page made from a template, works like the original.
 
 In a Markdown export, a button becomes its label.
 

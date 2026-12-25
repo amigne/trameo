@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from trameo.automations.models import (
     Automation,
+    AutomationButton,
     AutomationCursor,
     AutomationHold,
     AutomationManager,
@@ -331,6 +332,18 @@ def _frames(cursor: Sequence[Any]) -> list[tuple[list[Any], int]] | None:
     return out
 
 
+# Name of the cursor set once the buttons placed before 0.4.3 are recorded.
+BUTTONS_LISTED = "buttons"
+
+
+def _unattributed(automation_id: UUID) -> Any:
+    """Once its automation is edited, a button nobody is known to have placed is to be
+    chosen again."""
+    return delete(AutomationButton).where(
+        AutomationButton.automation_id == automation_id, AutomationButton.linked_by.is_(None)
+    )
+
+
 def _without_device_values(variables: Mapping[str, Any]) -> dict[str, Any]:
     """The variables without the outputs a device sent (#359)."""
     device = set(variables.get(DEVICE_STEPS) or ())
@@ -529,6 +542,7 @@ class AutomationService:
                     .returning(*Automation.__table__.c)
                 )
             ).first()
+            await conn.execute(_unattributed(automation_id))
         if row is None:
             raise NotFound(automation_id)
         return _info(row)
@@ -599,6 +613,8 @@ class AutomationService:
 
     async def reassign(self, automation_id: UUID, author_id: UUID) -> AutomationInfo:
         """The new author is the manager who reassigns; the automation is active again."""
+        async with self._engine.begin() as conn:
+            await conn.execute(_unattributed(automation_id))
         return await self._set_state(
             automation_id,
             author_id=author_id,
@@ -657,6 +673,67 @@ class AutomationService:
                 )
         if not granted:
             await self.suspend_authors_who_left(workspace_id, user_id)
+
+    # Buttons
+
+    async def link_button(self, automation_id: UUID, block_id: str, by: UUID) -> None:
+        """Records who chose the automation a button runs (checked by the caller)."""
+        async with self._engine.begin() as conn:
+            await conn.execute(
+                insert(AutomationButton)
+                .values(automation_id=automation_id, block_id=block_id, linked_by=by)
+                .on_conflict_do_update(
+                    index_elements=["automation_id", "block_id"], set_={"linked_by": by}
+                )
+            )
+
+    async def button_linked(self, automation: AutomationInfo, block_id: str) -> bool:
+        """Whether a button may run the automation: chosen by its author, or by someone who
+        manages all the automations, and who still does."""
+        async with self._engine.connect() as conn:
+            found = (
+                await conn.execute(
+                    select(AutomationButton.linked_by).where(
+                        AutomationButton.automation_id == automation.id,
+                        AutomationButton.block_id == block_id,
+                    )
+                )
+            ).first()
+        if found is None:
+            return False
+        if found.linked_by is None:
+            return True
+        scope = await self.scope(found.linked_by, automation.workspace_id)
+        return scope == "all" or (scope == "own" and found.linked_by == automation.author_id)
+
+    async def buttons_listed(self) -> bool:
+        async with self._engine.connect() as conn:
+            found = await conn.scalar(
+                select(AutomationCursor.name).where(AutomationCursor.name == BUTTONS_LISTED)
+            )
+        return found is not None
+
+    async def list_buttons(self, buttons: Collection[tuple[UUID, str]]) -> None:
+        """Records the buttons placed before 0.4.3, once."""
+        async with self._engine.begin() as conn:
+            first = await conn.execute(
+                insert(AutomationCursor)
+                .values(name=BUTTONS_LISTED, position=0)
+                .on_conflict_do_nothing()
+            )
+            if not first.rowcount:
+                return
+            for automation_id, block_id in buttons:
+                await conn.execute(
+                    insert(AutomationButton)
+                    .values(automation_id=automation_id, block_id=block_id)
+                    .on_conflict_do_nothing()
+                )
+
+    async def ids(self) -> list[UUID]:
+        """Every automation of the instance."""
+        async with self._engine.connect() as conn:
+            return list((await conn.execute(select(Automation.id))).scalars())
 
     # Holds (instance administrators)
 
