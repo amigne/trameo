@@ -189,7 +189,14 @@ def _uncompressed(file: IO[bytes], out: IO[bytes], limit: int) -> bool:
     written = 0
     data = b""
     try:
-        while not machine.eof:
+        while True:
+            if machine.eof:
+                # A file may hold several streams, one after the other (pbzip2, `cat`).
+                rest = (machine.unused_data + file.read(_CHUNK)).lstrip(b"\0")
+                machine = _decompressor(rest)
+                if machine is None:
+                    break
+                data = rest
             if not data and getattr(machine, "needs_input", True):
                 data = file.read(_CHUNK)
                 if not data:

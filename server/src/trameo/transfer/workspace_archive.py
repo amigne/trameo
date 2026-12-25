@@ -86,7 +86,10 @@ def _encode(value: Any) -> dict[str, Any]:
         return {"map": {str(k): _encode(v) for k, v in value.items()}}
     if isinstance(value, Array):
         if len(value) > _LONG_ARRAY:
-            return {"array": [{"value": v} for v in value.to_py() or []]}
+            # `to_py` reads one item at a time too.
+            with value.doc.transaction() as txn:
+                items = json.loads(value.integrated.to_json(txn._txn))
+            return {"array": [{"value": v} for v in items]}
         return {"array": [_encode(v) for v in value]}
     if isinstance(value, Text):
         return {"text": _diff(value)}

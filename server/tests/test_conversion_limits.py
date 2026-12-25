@@ -1,8 +1,12 @@
 """What converting, writing and exporting content costs, whatever it holds."""
 
+import bz2
+import gzip
 import io
 import json
+import lzma
 import sqlite3
+import tarfile
 import time
 import zipfile
 from pathlib import Path
@@ -21,6 +25,7 @@ from trameo.documents.row_template import (
     render_row_template,
 )
 from trameo.documents.tree import CONTENT
+from trameo.transfer import archive as archive_module
 from trameo.transfer.affine import Context, Snapshot
 from trameo.transfer.affine_backup import Backup
 from trameo.transfer.archive import Archive, ArchiveError
@@ -294,3 +299,19 @@ def test_a_backup_holds_what_it_says(tmp_path: Path, computed: bool) -> None:
             Backup(path)
     else:
         Backup(path).close()
+
+
+@pytest.mark.parametrize("compress", [gzip.compress, bz2.compress, lzma.compress])
+def test_a_tar_compressed_in_several_streams_is_read_whole(compress: Any) -> None:
+    plain = io.BytesIO()
+    with tarfile.open(fileobj=plain, mode="w") as tar:
+        for name in ("a.md", "b.md"):
+            info = tarfile.TarInfo(name)
+            info.size = 70_000
+            tar.addfile(info, io.BytesIO(name.encode() * 17_500))
+    data = plain.getvalue()
+    for cut in (len(data), 50_000):
+        packed = compress(data[:cut]) + (compress(data[cut:]) if cut < len(data) else b"")
+        out = io.BytesIO()
+        assert archive_module._uncompressed(io.BytesIO(packed), out, 10_000_000)
+        assert out.getvalue() == data

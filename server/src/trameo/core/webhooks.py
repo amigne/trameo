@@ -11,6 +11,7 @@ import hashlib
 import hmac
 import json
 import time
+import zlib
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -180,13 +181,21 @@ async def send_json(
 
 
 async def _read(response: httpx.Response) -> bytes:
-    """The start of the reply, one byte more than what is kept when it is longer. Nothing of a
-    reply compressed all the same."""
-    if response.headers.get("content-encoding", "identity").strip().lower() != "identity":
+    """The start of the reply, one byte more than what is kept when it is longer. A reply
+    compressed all the same is uncompressed up to there; nothing of an unknown compression."""
+    encoding = response.headers.get("content-encoding", "identity").strip().lower()
+    if encoding not in ("identity", "gzip", "x-gzip", "deflate"):
         return b""
+    machine = None if encoding == "identity" else zlib.decompressobj(wbits=47)  # gzip or zlib
     content = bytearray()
-    async for chunk in response.aiter_bytes():
-        content += chunk
+    async for chunk in response.aiter_raw():
+        if machine is None:
+            content += chunk
+        else:
+            try:
+                content += machine.decompress(chunk, MAX_REPLY + 1 - len(content))
+            except zlib.error:
+                return b""
         if len(content) > MAX_REPLY:
             break
     return bytes(content[: MAX_REPLY + 1])

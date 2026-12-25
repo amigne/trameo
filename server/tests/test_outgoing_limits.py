@@ -5,9 +5,11 @@ import contextlib
 import gzip
 import threading
 import time
+import zlib
 from collections.abc import AsyncIterator, Callable, Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -134,7 +136,7 @@ async def test_a_webhook_reply_is_limited(serve: Callable[[Answer], int]) -> Non
     reply = await webhooks.send_json(
         "POST", f"http://127.0.0.1:{serve(_compressed)}/", {}, policy=LOCAL
     )
-    assert reply.body == ""
+    assert reply.body == "x" * webhooks.MAX_REPLY
 
 
 async def test_a_webhook_is_limited_in_time(
@@ -184,3 +186,20 @@ async def test_a_streamed_answer_is_limited() -> None:
         async for _ in base.read_lines(httpx.Response(200, stream=body)):
             pass
     assert body.read <= base.MAX_ANSWER + 2 * 1024 * 1024
+
+
+async def test_a_compressed_webhook_reply_is_read_up_to_the_limit() -> None:
+    def reply(content: bytes, encoding: str = "gzip") -> httpx.MockTransport:
+        headers = {"Content-Encoding": encoding, "Content-Type": "application/json"}
+        return httpx.MockTransport(
+            lambda _: httpx.Response(200, headers=headers, stream=httpx.ByteStream(content))
+        )
+
+    async def body(transport: httpx.MockTransport) -> Any:
+        url = "https://example.org/hook"
+        return (await webhooks.send_json("POST", url, {}, policy=LOCAL, transport=transport)).body
+
+    assert await body(reply(gzip.compress(b'{"id": 42}'))) == {"id": 42}
+    assert await body(reply(zlib.compress(b'{"id": 42}'), "deflate")) == {"id": 42}
+    assert len(await body(reply(gzip.compress(b"x" * 10_000_000)))) == webhooks.MAX_REPLY
+    assert await body(reply(b"not compressed")) == ""
