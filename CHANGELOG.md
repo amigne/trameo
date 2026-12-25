@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-25
+
+A consolidation release, with no new feature. [Notes](docs/releases/v0.4.2.md)
+
 ### Added
 
 - A [security policy](SECURITY.md) says how to report a vulnerability in private (#820).
@@ -16,6 +20,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The Debian base image of the server is updated (#828).
 - PostgreSQL uses pgvector 1.0. An existing database keeps working, with no manual step (#830).
 - The PDF service uses Gotenberg 9. If an instance uses this service, download `docker-compose.yml` again when updating (#830).
+- When several columns of a database have the same name, the server reads the first one, as the application does: values read through the API or exported can change.
+- A rollup that lists values shows at most 10,000 characters.
+- Zip files compressed with bzip2 or LZMA are refused at import, and so is the merge of two very long pages.
 - The administration guides, installation included, are in the user documentation, in English and in French (#826).
 
 ### Fixed
@@ -25,6 +32,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The password suggested for the database no longer contains characters that prevent the server from starting (#855).
 - An image is offered as a cover or an icon as soon as a page uses it (#848).
 - **Administration › Connected applications** warns when no application can connect because `TRAMEO_PUBLIC_URL` is not set; the guide and the notes of 0.4.1 explain this requirement (#815).
+- A note whose properties cannot be read no longer stops an import.
+
+### Security
+
+- Imports, documents, comments, templates, automations and the replies of outside services have limits on the time and memory they take.
+- Changes received from a device and notification channels are checked more strictly.
 
 ## [0.4.1] - 2026-12-24
 
@@ -113,7 +126,8 @@ The first release. [Notes](docs/releases/v0.1.0.md)
 - Block editor, nested pages, folders, tags, properties, templates, databases, search, comments, AI assistant.
 - Workspaces with members and roles, imports and exports, offline work, administration, proven backups.
 
-[Unreleased]: https://github.com/amigne/trameo/compare/v0.4.1...dev
+[Unreleased]: https://github.com/amigne/trameo/compare/v0.4.2...dev
+[0.4.2]: https://github.com/amigne/trameo/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/amigne/trameo/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/amigne/trameo/compare/v0.3.6...v0.4.0
 [0.3.6]: https://github.com/amigne/trameo/compare/v0.3.5...v0.3.6
