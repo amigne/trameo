@@ -24,6 +24,7 @@ import { t } from "./i18n.ts";
 import { disconnectNative, native, nativeServer } from "./native.ts";
 import { forgetPush } from "./push.ts";
 import { startSync, stopSync } from "./sync.ts";
+import { hasEnded, hasUnsent, keysOfEndedSession, markEnded } from "./unsent.ts";
 
 export type User = Schemas["UserOut"];
 
@@ -75,7 +76,6 @@ async function removePushChannels(hash: string): Promise<void> {
   }
 }
 
-/** Erases everything Trameo keeps on the device: documents, account, workspace preferences. */
 /**
  * Stops this browser's push subscription, which may still send another account's
  * notifications (#525): after a session that ended without "Sign out" (expired, closed
@@ -86,6 +86,36 @@ async function stopPreviousPush(): Promise<void> {
   if (!native) await forgetPush(async () => undefined);
 }
 
+/**
+ * After a session that ended without "Sign out": erases the device, unless it holds changes
+ * the server has not received. Those stay, with the account they belong to, until it signs
+ * in again (#860).
+ */
+async function endSession(account: string): Promise<void> {
+  markEnded(true);
+  if (!(await hasUnsent(account))) {
+    // Signed in again meanwhile, here or in another tab: its copies are in use.
+    if (hasEnded()) await forgetDevice();
+    return;
+  }
+  if (!hasEnded()) return;
+  await stopPreviousPush();
+  try {
+    for (const key of keysOfEndedSession(Object.keys(localStorage), account, USER_KEY)) {
+      localStorage.removeItem(key);
+    }
+  } catch {
+    // Storage unavailable (private browsing): do without.
+  }
+}
+
+/** The name of the account whose changes wait on this device for its next sign-in. */
+export async function waitingAccount(): Promise<string | null> {
+  const user = cachedUser();
+  return user && (await hasUnsent(user.id)) ? user.name : null;
+}
+
+/** Erases everything Trameo keeps on the device: documents, account, workspace preferences. */
 export async function forgetDevice(): Promise<void> {
   stopSync();
   forgetGenerationCheck();
@@ -140,8 +170,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       return fresh.setup_required ? { kind: "setup" } : { kind: "anonymous" };
     }
     if (query.isError) {
-      // Server unreachable: go on with the last account known on this device.
-      const user = cachedUser();
+      // Server unreachable: go on with the last account known on this device, unless its
+      // session has ended.
+      const user = hasEnded() ? null : cachedUser();
       return user ? { kind: "user", user, offline: true } : { kind: "anonymous" };
     }
     return { kind: "loading" };
@@ -157,6 +188,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       shown.current = freshUser.id;
       const previous = cachedUser();
       remember(freshUser);
+      markEnded(false);
       if (previous && previous.id !== freshUser.id) {
         // Another account than the device's: their local copies are not mixed. Only the
         // previous account's are erased: this account's sync has already started.
@@ -169,11 +201,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       stopSync();
       stopFiles();
       forgetGenerationCheck();
-      // The device is erased only while it remembers the account this tab showed, or when
+      // The device is erased (`endSession`) only while it remembers the account this tab showed, or when
       // this tab showed none (a session that expired while it was closed). When it remembers
       // another one, another tab has signed that one in since: its local copies are in use.
       const cached = cachedUser();
-      if (cached && (shown.current === null || cached.id === shown.current)) void forgetDevice();
+      if (cached && (shown.current === null || cached.id === shown.current))
+        void endSession(cached.id);
       shown.current = null;
       // The application forgets the refused token, and asks for a server and a sign-in.
       if (native && nativeServer()) void disconnectNative();
