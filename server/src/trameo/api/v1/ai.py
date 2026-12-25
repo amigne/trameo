@@ -1788,7 +1788,8 @@ async def answer_to_blocks(
     if database is not None:
         return AnswerBlocksOut(blocks=[], database=database)
     every = await services.documents.list_pages(body.workspace_id)
-    return AnswerBlocksOut(blocks=[dict(block) for block in answer_blocks(body.markdown, every)])
+    blocks = await asyncio.to_thread(answer_blocks, body.markdown, every)
+    return AnswerBlocksOut(blocks=[dict(block) for block in blocks])
 
 
 def _formula_columns(source: str) -> list[str]:
@@ -2037,7 +2038,7 @@ async def _blocks_stream(
             {
                 "input_tokens": in_tokens,
                 "output_tokens": out_tokens,
-                "blocks": answer_blocks(text, every),
+                "blocks": await asyncio.to_thread(answer_blocks, text, every),
             },
         )
 

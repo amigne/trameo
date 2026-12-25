@@ -131,6 +131,7 @@ FR: dict[str, str] = {
     "{count} document(s) of the AFFiNE trash not imported": "{count} document(s) de la corbeille d'AFFiNE non importé(s)",
     "{path}: AFFiNE tags not kept (the snapshot does not give their names)": "{path} : tags AFFiNE non repris (l'instantané ne donne pas leur nom)",
     "{path}: cover image not found ({target})": "{path} : image de couverture introuvable ({target})",
+    "{path}: database too large, kept as CSV": "{path} : base trop grande, gardée en CSV",
     "{path}: database of more than {max} rows kept as CSV": "{path} : base de plus de {max} lignes gardée en CSV",
     "{path}: not a snapshot of an AFFiNE document": "{path} : ce n'est pas un instantané de document AFFiNE",
     "{path}: placed in several AFFiNE folders, kept in the first": "{path} : rangé dans plusieurs dossiers d'AFFiNE, gardé dans le premier",

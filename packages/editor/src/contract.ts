@@ -49,6 +49,11 @@ export interface MarkdownContext {
   pageTitle(id: string): string | null;
   /** Other names of a page (#4), or null when not known. */
   pageAliases(id: string): readonly string[] | null;
+  /**
+   * What `write` gives for the whole document, computed once however many blocks show it;
+   * empty outside a document conversion, or when the conversion has added too much text.
+   */
+  ofDocument(write: (doc: BlockNode) => string): string;
   /** Whole document being converted (null outside a document conversion). */
   readonly root: BlockNode | null;
 }

@@ -121,12 +121,22 @@ export function reverseView(
   }
   const values = new Map<string, Record<string, string[]>>();
   const named: PropertyRecord[] = [];
+  // Read once for the columns that show the same relation.
+  const links = new Map<string, Map<string, string[]>>();
+  const shownBy = new Map<string, number>();
+  for (const column of shown) {
+    const database = column.reverseOf?.database ?? "";
+    shownBy.set(database, (shownBy.get(database) ?? 0) + 1);
+  }
   for (const column of shown) {
     const of = column.reverseOf as NonNullable<PropertyRecord["reverseOf"]>;
     const source = sources.get(of.database) as ReverseSource;
-    const siblings = shown.filter((c) => c.reverseOf?.database === of.database).length;
-    named.push({ ...column, name: reverseName(column, tree, source.columns, siblings > 1) });
-    for (const [row, ids] of reverseLinks(tree, of.database, source.doc, of.property)) {
+    const several = (shownBy.get(of.database) ?? 0) > 1;
+    named.push({ ...column, name: reverseName(column, tree, source.columns, several) });
+    const key = `${of.database} ${of.property}`;
+    const found = links.get(key) ?? reverseLinks(tree, of.database, source.doc, of.property);
+    links.set(key, found);
+    for (const [row, ids] of found) {
       const entry = values.get(row) ?? {};
       entry[column.id] = ids;
       values.set(row, entry);

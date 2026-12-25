@@ -2,17 +2,21 @@ name: CI
 
 on:
   push:
-    branches: [master, dev, dev-0.3.1, dev-0.4.0]
+    # The version branches (dev-X.Y.Z) and the issue branches (issue/<number>-<description>).
+    branches: [master, dev, "dev-*", "issue/**"]
   pull_request:
   # Run again by hand, e.g. when GitHub lost the push event: the release workflow needs a
   # successful CI run on the tagged commit.
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
-  # Only pull requests (#575): a branch keeps the run of each commit, since a release tag
-  # needs a successful run on its commit.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # A newer push replaces the run of a pull request (#575) or of an issue branch. Each run of
+  # the other branches has a group of its own: a release tag needs a successful run on its
+  # commit, and GitHub also cancels the runs that wait in a shared group.
+  group: >-
+    ci-${{ github.ref }}-${{ (github.event_name == 'pull_request'
+    || startsWith(github.ref, 'refs/heads/issue/')) && 'latest' || github.run_id }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -36,6 +40,18 @@ jobs:
           docker run --rm -v "$PWD:/repo:ro" -w /repo
           koalaman/shellcheck-alpine:v0.12.0@sha256:6c27438a73fe4eefccc8ec6043f212f3fa13c29d7588abc24338ecd11c4245dd
           sh -c 'shellcheck scripts/*.sh scripts/*/*.sh'
+
+  secrets:
+    name: Secrets in the history
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Every commit of the branch: a secret removed later is still published.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Gitleaks (#819)
+        run: scripts/scan-secrets.sh
 
   server:
     name: Server (Python 3.15, uv)
@@ -113,10 +129,36 @@ jobs:
         run: pnpm test
       - name: Reports of the nightly dependency audit (#512)
         run: node --test scripts/security-audit/findings.test.mjs
+      - name: Every file carries the version of VERSION (#821)
+        run: node scripts/bump-version.mjs --check
       - name: Version bump script (#572)
         run: node --test scripts/bump-version.test.mjs
       - name: Build
         run: pnpm build
+
+  dependencies:
+    name: Known vulnerabilities of the dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+      # The tools and the accepted advisories of the nightly audit (docs/security-audit.md).
+      - name: Medium severity or higher (#817)
+        env:
+          # Looks up the severities that the tools leave out.
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          scripts/security-audit/collect.sh . "$RUNNER_TEMP/reports/ci"
+          echo "$GITHUB_REF_NAME" > "$RUNNER_TEMP/reports/ci/ref.txt"
+          node scripts/security-audit/check.mjs "$RUNNER_TEMP/reports"
 
   desktop:
     name: Windows client (Tauri)
@@ -231,6 +273,7 @@ jobs:
           # The runner images ship Chrome's libraries; --with-deps fails on Ubuntu 26.04 (fonts).
           pnpm exec playwright-core install chromium
           node scripts/e2e/multi-tab-signout.mjs
+          node scripts/e2e/unsent-changes.mjs
       - name: Personal access tokens, created in the interface and used through Caddy (#212)
         run: node scripts/e2e/api-tokens.mjs
       - name: Image icons in Chromium, Firefox and WebKit (#22)

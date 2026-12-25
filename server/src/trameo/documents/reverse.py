@@ -12,6 +12,7 @@ which); `documents.linked.load_linked` loads them and gives the columns with the
 (#417), which can read a reverse relation.
 """
 
+from collections import Counter
 from collections.abc import Awaitable, Callable, Mapping
 from typing import Any
 from uuid import UUID
@@ -108,9 +109,10 @@ def reverse_columns(
         valid.append((prop, source, relation))
 
     names: dict[str, str] = {}
+    shown = Counter(source for _, source, _ in valid)
     for prop, source, relation in valid:
         title = clean_property_name(live[source].title)
-        siblings = sum(1 for _, other, _ in valid if other == source)
+        siblings = shown[source]
         if not title:
             names[prop.id] = prop.name
         elif siblings > 1 and relation.name:
@@ -121,19 +123,23 @@ def reverse_columns(
     targets = {str(row.id) for row in database_rows(root, database_id)}
     values: dict[str, dict[str, list[str]]] = {}
     rows_of: dict[UUID, list[PageNode]] = {}
+    # Read once for the columns that show the same relation.
+    links_of: dict[tuple[UUID, str], dict[str, list[str]]] = {}
     for prop, source, relation in valid:
-        if source not in rows_of:
-            rows_of[source] = database_rows(root, source)
-        entries = sources[source].get(PAGES, type=Map)
-        for row in rows_of[source]:
-            entry = entries.get(str(row.id))
-            if not isinstance(entry, Map):
-                continue
-            linked = normalize_value(relation, entry.get(PROP_PREFIX + relation.id)) or []
-            for target in linked:
-                if target not in targets:
+        links = links_of.get((source, relation.id))
+        if links is None:
+            links = links_of[(source, relation.id)] = {}
+            if source not in rows_of:
+                rows_of[source] = database_rows(root, source)
+            entries = sources[source].get(PAGES, type=Map)
+            for row in rows_of[source]:
+                entry = entries.get(str(row.id))
+                if not isinstance(entry, Map):
                     continue
-                found = values.setdefault(target, {}).setdefault(prop.id, [])
-                if len(found) < MAX_MULTI and str(row.id) not in found:
-                    found.append(str(row.id))
+                for target in normalize_value(relation, entry.get(PROP_PREFIX + relation.id)) or []:
+                    found = links.setdefault(target, []) if target in targets else None
+                    if found is not None and len(found) < MAX_MULTI:
+                        found.append(str(row.id))
+        for target, found in links.items():
+            values.setdefault(target, {})[prop.id] = found
     return LinkedColumns(names, values)

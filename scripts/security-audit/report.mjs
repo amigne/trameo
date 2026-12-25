@@ -10,15 +10,7 @@
  * Uses the `gh` command, with GH_TOKEN and GH_REPO from the environment.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import {
-  checkIgnoreList,
-  filterIgnored,
-  fromCargo,
-  fromPip,
-  fromPnpm,
   groupByAdvisory,
   issueBody,
   issueTitle,
@@ -26,31 +18,13 @@ import {
   priorityLabel,
   severityOf,
 } from "./findings.mjs";
+import { readFindings } from "./reports.mjs";
 
 const [dir, ...flags] = process.argv.slice(2);
 if (!dir) throw new Error("usage: report.mjs <reports-dir> [--dry-run]");
 const dryRun = flags.includes("--dry-run");
 
-function readJson(path) {
-  return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null;
-}
-
-const findings = [];
-for (const name of readdirSync(dir).sort()) {
-  const folder = join(dir, name);
-  if (!existsSync(join(folder, "ref.txt"))) continue;
-  const ref = readFileSync(join(folder, "ref.txt"), "utf8").trim();
-  findings.push(
-    ...fromPnpm(readJson(join(folder, "pnpm.json")), ref),
-    ...fromPip(readJson(join(folder, "pip.json")), ref),
-    ...fromCargo(readJson(join(folder, "cargo.json")), ref),
-  );
-}
-
-const IGNORE_LIST = new URL("../../.github/security-audit-ignore.json", import.meta.url);
-const ignored = checkIgnoreList(readJson(fileURLToPath(IGNORE_LIST)) ?? []);
-const today = new Date().toISOString().slice(0, 10);
-const { reported, accepted } = filterIgnored(findings, ignored, today);
+const { findings, today, reported, accepted } = readFindings(dir);
 console.log(
   `${findings.length} findings, ${accepted.length} accepted, ${reported.length} to report`,
 );

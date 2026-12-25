@@ -1,13 +1,13 @@
 /**
  * The user guide (docs/users, #46) as pages of the GitHub wiki of the repository.
  *
- *   node scripts/user-wiki.mjs <wiki checkout>
+ *   node scripts/user-wiki.mjs <wiki checkout> <tag>
  *
  * The wiki is flat: each page gets a name made of its language and its title
  * ("EN-Getting-started", "FR-Prise-en-main"). Links between pages, anchors kept, point
  * to these names; images point to their copy in the wiki; other files of the repository
- * point to GitHub. Pages and images of the wiki that no longer exist are removed: the
- * wiki is only written from here.
+ * point to GitHub, at the tag of the release the guide describes (#825). Pages and images
+ * of the wiki that no longer exist are removed: the wiki is only written from here.
  */
 import {
   copyFileSync,
@@ -25,7 +25,6 @@ import { fileURLToPath } from "node:url";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DOCS = join(ROOT, "docs/users");
 export const REPOSITORY = "amigne/trameo";
-const BRANCH = "dev";
 const LANGUAGES = { en: "English", fr: "Français" };
 
 function walk(dir, base = dir) {
@@ -66,8 +65,8 @@ export function pageNames(docs) {
   return names;
 }
 
-/** Rewrites the relative links and images of a page of `docs/users/<path>`. */
-export function convertLinks(text, path, names) {
+/** Rewrites the relative links and images of a page of `docs/users/<path>`, at `ref`. */
+export function convertLinks(text, path, names, ref) {
   let fence = false;
   return text
     .split("\n")
@@ -84,7 +83,7 @@ export function convertLinks(text, path, names) {
           if (names.has(resolved)) url = names.get(resolved);
           else if (resolved.startsWith("../")) {
             const repoPath = posix.normalize(posix.join("docs/users", resolved));
-            url = `https://github.com/${REPOSITORY}/blob/${BRANCH}/${repoPath}`;
+            url = `https://github.com/${REPOSITORY}/blob/${ref}/${repoPath}`;
           } else if (bang) {
             url = `https://raw.githubusercontent.com/wiki/${REPOSITORY}/${resolved}`;
           } else throw new Error(`${path}: link to ${target} has no page`);
@@ -95,7 +94,9 @@ export function convertLinks(text, path, names) {
     .join("\n");
 }
 
-const FOOTER = `This wiki is generated from [docs/users](https://github.com/${REPOSITORY}/tree/${BRANCH}/docs/users) in the repository: change the guide there. · Ce wiki est généré depuis [docs/users](https://github.com/${REPOSITORY}/tree/${BRANCH}/docs/users) dans le dépôt : modifiez le guide là-bas.
+const footer = (
+  ref,
+) => `This wiki is generated from [docs/users](https://github.com/${REPOSITORY}/tree/${ref}/docs/users) in the repository: change the guide there. · Ce wiki est généré depuis [docs/users](https://github.com/${REPOSITORY}/tree/${ref}/docs/users) dans le dépôt : modifiez le guide là-bas.
 `;
 
 /** Files linked from a page, in their order, as paths under docs/users. */
@@ -142,8 +143,8 @@ function home(names) {
 `;
 }
 
-/** Writes the whole wiki into `out` (a checkout of the wiki repository). */
-export function buildWiki(out, docs = DOCS) {
+/** Writes the whole wiki into `out` (a checkout of the wiki repository), for the tag `ref`. */
+export function buildWiki(out, ref, docs = DOCS) {
   const names = pageNames(docs);
   for (const name of readdirSync(out)) {
     if (name === ".git") continue;
@@ -156,7 +157,7 @@ export function buildWiki(out, docs = DOCS) {
       .map((other) => [other, names.get(`${other}/${rest.join("/")}`)])
       .filter(([, page]) => page)
       .map(([other, page]) => `[${LANGUAGES[other]}](${page})`);
-    const text = convertLinks(readFileSync(join(docs, file), "utf8"), file, names);
+    const text = convertLinks(readFileSync(join(docs, file), "utf8"), file, names, ref);
     const switcher = counterpart.length ? `_${counterpart.join(" · ")}_\n\n` : "";
     writeFileSync(join(out, `${name}.md`), switcher + text);
   }
@@ -170,16 +171,16 @@ export function buildWiki(out, docs = DOCS) {
   }
   writeFileSync(join(out, "Home.md"), home(names));
   writeFileSync(join(out, "_Sidebar.md"), sidebar(names, docs));
-  writeFileSync(join(out, "_Footer.md"), FOOTER);
+  writeFileSync(join(out, "_Footer.md"), footer(ref));
   return names;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const out = process.argv[2];
-  if (!out || !existsSync(out)) {
-    console.error("usage: node scripts/user-wiki.mjs <wiki checkout>");
+  const [out, ref] = process.argv.slice(2);
+  if (!out || !ref || !existsSync(out)) {
+    console.error("usage: node scripts/user-wiki.mjs <wiki checkout> <tag>");
     process.exit(2);
   }
-  const names = buildWiki(resolve(out));
+  const names = buildWiki(resolve(out), ref);
   console.log(`${names.size} pages written to ${out}`);
 }

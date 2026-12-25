@@ -6,6 +6,9 @@ a reader, without waiting for an editor to open the page.
 
 import struct
 
+# Segments read before the one that gives the size of a JPEG.
+MAX_SEGMENTS = 2000
+
 
 def image_size(data: bytes) -> tuple[int, int] | None:
     try:
@@ -45,7 +48,10 @@ def _webp(data: bytes) -> tuple[int, int] | None:
 
 def _jpeg(data: bytes) -> tuple[int, int] | None:
     i = 2
-    while i + 9 < len(data):
+    # A file made of empty segments would be walked byte by byte (#536).
+    for _ in range(MAX_SEGMENTS):
+        if i + 9 >= len(data):
+            return None
         if data[i] != 0xFF:
             return None
         marker = data[i + 1]

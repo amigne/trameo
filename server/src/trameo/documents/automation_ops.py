@@ -19,8 +19,7 @@ from uuid import UUID
 
 from pycrdt import Doc, Map, Text, XmlElement, XmlFragment, XmlText
 
-from trameo.blocks.content import Node as BlockNode
-from trameo.blocks.content import build_element, fragment_to_json, write_fragment, write_runs
+from trameo.blocks.content import fragment_to_json, insert_nodes, write_fragment
 from trameo.documents.properties import (
     PROP_PREFIX,
     PropertyWriter,
@@ -38,6 +37,7 @@ from trameo.documents.tree import (
     TAG_PREFIX,
     TAGS,
     clean_tag_name,
+    effective_parents,
     order_after,
     read_tags,
     read_tree,
@@ -115,12 +115,30 @@ def _plain(node: Node) -> str:
     return "".join(_plain(child) for child in node.get("content", []))
 
 
-def _fill(node: Node, variables: Mapping[str, str]) -> Node:
-    if node.get("type") == "text":
-        return {**node, "text": fill_text(str(node.get("text", "")), variables)}
-    if "content" in node:
-        return {**node, "content": [_fill(c, variables) for c in node["content"]]}
-    return node
+# Characters the variables may add to a template: those after that stay as written. Same
+# bound in TS (`template-content.ts`).
+MAX_FILLED = 1_000_000
+
+
+def _fill_all(blocks: Sequence[Node], variables: Mapping[str, str]) -> list[Node]:
+    filled_in = 0
+
+    def replace(match: re.Match[str]) -> str:
+        nonlocal filled_in
+        value = variables.get(match.group(1).lower(), "")
+        if filled_in + len(value) > MAX_FILLED:
+            return match.group(0)
+        filled_in += len(value)
+        return value
+
+    def fill(node: Node) -> Node:
+        if node.get("type") == "text":
+            return {**node, "text": VARIABLE.sub(replace, str(node.get("text", "")))}
+        if "content" in node:
+            return {**node, "content": [fill(c) for c in node["content"]]}
+        return node
+
+    return [fill(block) for block in blocks]
 
 
 # Blocks an expansion may go through, `{{PARENT}}` lines included (#456): beyond them,
@@ -159,14 +177,15 @@ def expand_template(
             if budget <= 0:
                 break
             budget -= 1
-            if block.get("type") == "paragraph" and PARENT_MACRO.match(_plain(block)):
-                if parent is not None and parent not in seen:
-                    out.extend(walk(parent, seen | {parent}))
-                continue
+            # Counted before it is read, the line that stands for the parent as well.
             room -= _size(block)
             if room < 0:
                 budget = 0
                 break
+            if block.get("type") == "paragraph" and PARENT_MACRO.match(_plain(block)):
+                if parent is not None and parent not in seen:
+                    out.extend(walk(parent, seen | {parent}))
+                continue
             out.append(copy.deepcopy(block))
         return out
 
@@ -181,9 +200,7 @@ def render_template(
 ) -> list[Node]:
     """The blocks of a template: `{{PARENT}}` replaced by the parent's blocks, recursively
     (a cycle or a missing parent drops it), variables filled."""
-    return [
-        _fill(block, variables) for block in expand_template(template_id, content_of, parent_of)
-    ]
+    return _fill_all(expand_template(template_id, content_of, parent_of), variables)
 
 
 def content_json(doc: Doc[Any]) -> Node:
@@ -279,8 +296,7 @@ def replace_content(page: Doc[Any], blocks: Sequence[Node]) -> bytes | None:
     fragment = page.get(CONTENT, type=XmlFragment)
 
     def change() -> None:
-        while len(fragment.children):
-            del fragment.children[0]
+        del fragment.children[:]
         write_fragment(fragment, {"content": list(blocks)})
 
     _, update = _changes(page, change)
@@ -340,10 +356,7 @@ def insert_blocks(
         index = len(fragment.children)
 
     def change() -> None:
-        pending: list[tuple[XmlText, list[BlockNode]]] = []
-        for offset, block in enumerate(blocks):
-            fragment.children.insert(index + offset, build_element(block, pending))
-        write_runs(pending)
+        insert_nodes(fragment, index, blocks)
 
     _, update = _changes(page, change)
     return update
@@ -355,12 +368,8 @@ def replace_section(page: Doc[Any], heading: str, blocks: Sequence[Node]) -> byt
     start, end = section(fragment, heading)
 
     def change() -> None:
-        for _ in range(end - start):
-            del fragment.children[start]
-        pending: list[tuple[XmlText, list[BlockNode]]] = []
-        for offset, block in enumerate(blocks):
-            fragment.children.insert(start + offset, build_element(block, pending))
-        write_runs(pending)
+        del fragment.children[start:end]
+        insert_nodes(fragment, start, blocks)
 
     _, update = _changes(page, change)
     return update
@@ -485,11 +494,13 @@ def move_page(root: Doc[Any], page_id: UUID, parent: UUID | None) -> bytes | Non
         # Only a real page or folder is a parent, not a template or synced content (#689).
         if nodes[parent].template or nodes[parent].kind == SYNCED_KIND:
             raise OperationError("A page can only go under a page or folder.")
+        # Two moves at once may have formed a cycle: these parents have none.
+        parents = effective_parents(list(nodes.values()))
         ancestor: UUID | None = parent
         while ancestor is not None:
             if ancestor == page_id:
                 raise OperationError("A page cannot go under itself.")
-            ancestor = nodes[ancestor].parent_id if ancestor in nodes else None
+            ancestor = parents[ancestor]
     last = max(
         (
             n.order

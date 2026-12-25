@@ -131,7 +131,7 @@ export function parseNumber(text: string, settings: FormatSettings): number | nu
   const loneDot = !cleaned.includes(",") && cleaned.split(".").length === 2;
   if (decimal === "," && !loneDot) cleaned = cleaned.replace(/\./g, "").replace(",", ".");
   else cleaned = cleaned.replace(/,/g, "");
-  if (cleaned === "" || !/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(cleaned)) return null;
+  if (cleaned === "" || !/^[-+]?(\d+(\.\d*)?|\.\d+)(e[-+]?\d+)?$/i.test(cleaned)) return null;
   const n = Number(cleaned);
   return Number.isFinite(n) ? n : null;
 }

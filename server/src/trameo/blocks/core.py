@@ -7,7 +7,7 @@ from typing import Any
 
 from trameo.blocks.content import Node
 from trameo.blocks.files import export_path, file_id
-from trameo.blocks.markdown import escape_line_start
+from trameo.blocks.markdown import escape_line_start, escape_markdown
 from trameo.blocks.registry import (
     Attrs,
     BlockConverter,
@@ -69,7 +69,8 @@ def _bullet_list(node: Node, ctx: MarkdownContext) -> str:
 
 
 def _ordered_list(node: Node, ctx: MarkdownContext) -> str:
-    start = _int(_attr(node, "start", 1), 1)
+    # At most nine digits, like CommonMark.
+    start = min(max(_int(_attr(node, "start", 1), 1), 0), 999_999_999)
     lines = []
     for i, item in enumerate(_items(node)):
         marker = f"{start + i}. "
@@ -125,11 +126,14 @@ def _blockquote(node: Node, ctx: MarkdownContext) -> str:
     return ctx.indent(ctx.blocks(node.get("content")), "> ")
 
 
+def _fence(text: str) -> str:
+    """The fence of a code block: longer than any run of backticks in it."""
+    return "`" * max([3, *(len(run) + 1 for run in re.findall(r"`{3,}", text))])
+
+
 def _code_block(node: Node, ctx: MarkdownContext) -> str:
     code = ctx.text(node)
-    fence = "```"
-    while fence in code:
-        fence += "`"
+    fence = _fence(code)
     language = str(_attr(node, "language", ""))
     title = _attr(node, "title", None)
     info = language
@@ -161,6 +165,11 @@ def _callout_text(node: Node, ctx: MarkdownContext) -> str:
     return f"{title}\n{body}" if title else body
 
 
+# Cells a table is written with at most, those added for merged cells and short rows
+# included (same limit in TS). A larger one is written without them.
+MAX_TABLE_CELLS = 100_000
+
+
 def _span(cell: Node) -> int:
     value = _attr(cell, "colspan", 1)
     if isinstance(value, bool) or not isinstance(value, int | float) or value != int(value):
@@ -173,12 +182,15 @@ def _cell(cell: Node, ctx: MarkdownContext) -> str:
     return text.replace("\\\n", "<br>").replace("\n", "<br>")
 
 
-def _row_cells(row: Node, ctx: MarkdownContext, width: int) -> list[str]:
+def _row_cells(row: Node, ctx: MarkdownContext, width: int, fill: bool) -> list[str]:
     cells: list[str] = []
     for cell in row.get("content") or []:
         cells.append(_cell(cell, ctx))
+        if not fill:
+            continue
         cells.extend("" for _ in range(1, _span(cell)))
-    cells.extend("" for _ in range(len(cells), width))
+    if fill:
+        cells.extend("" for _ in range(len(cells), width))
     return cells
 
 
@@ -192,12 +204,16 @@ def _table(node: Node, ctx: MarkdownContext) -> str:
     if not rows:
         return ""
     width = max(1, *(sum(_span(c) for c in row.get("content") or []) for row in rows))
+    fill = width * len(rows) <= MAX_TABLE_CELLS
+    if not fill:
+        width = max(1, *(len(row.get("content") or []) for row in rows))
     first = rows[0].get("content") or []
     has_header = bool(first) and all(c.get("type") == "tableHeader" for c in first)
     body = rows[1:] if has_header else rows
-    head = _row_cells(rows[0], ctx, width) if has_header else [""] * width
+    head = _row_cells(rows[0], ctx, width, fill) if has_header else []
+    head += [""] * (width - len(head))
     lines = [_line(head), _line(["---"] * width)]
-    lines.extend(_line(_row_cells(row, ctx, width)) for row in body)
+    lines.extend(_line(_row_cells(row, ctx, width, fill)) for row in body)
     return "\n".join(lines)
 
 
@@ -339,9 +355,7 @@ def _imported(node: Node, _ctx: MarkdownContext) -> str:
     if fmt in _RAW_FORMATS:
         return source
     language = fmt if _LANGUAGE.match(fmt) else ""
-    fence = "```"
-    while fence in source:
-        fence += "`"
+    fence = _fence(source)
     return f"{fence}{language}\n{source}\n{fence}"
 
 
@@ -421,7 +435,8 @@ def headings_of(doc: Node) -> list[tuple[str, int, str]]:
             if node.get("type") == "heading":
                 text = _plain(node).strip()
                 if text:
-                    out.append((text, _int(_attr(node, "level", 1), 1), anchor_of(text)))
+                    level = min(max(_int(_attr(node, "level", 1), 1), 1), 6)
+                    out.append((text, level, anchor_of(text)))
             else:
                 walk(node.get("content"))
 
@@ -430,13 +445,17 @@ def headings_of(doc: Node) -> list[tuple[str, int, str]]:
 
 
 def _toc(_node: Node, ctx: MarkdownContext) -> str:
+    return ctx.of_document(_contents)
+
+
+def _contents(doc: Node) -> str:
     """Table of contents: a list of links to the anchors, indented from the highest heading."""
-    entries = headings_of(ctx.root) if ctx.root is not None else []
+    entries = headings_of(doc)
     if not entries:
         return ""
     top = min(level for _, level, _ in entries)
     lines = (
-        f"{'  ' * (level - top)}- [{ctx.escape(text)}](#{anchor})"
+        f"{'  ' * (level - top)}- [{escape_markdown(text)}](#{anchor})"
         for text, level, anchor in entries
     )
     return "\n".join(lines)

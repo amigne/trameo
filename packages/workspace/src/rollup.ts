@@ -18,6 +18,7 @@ import {
   type FileValue,
   type FormulaOptions,
   normalizeValue,
+  optionNames,
   type PropertyRecord,
   type PropertySnapshot,
   type PropertyValue,
@@ -100,6 +101,13 @@ function itemKey(item: unknown): string {
 }
 
 /**
+ * Characters of a list, and of all those of a database: a few linked pages with long titles
+ * would otherwise be written again in every row.
+ */
+const MAX_LIST = 10_000;
+const MAX_LISTED = 50_000_000;
+
+/**
  * Result of `fn` over the values of the linked rows (one per row, undefined when empty),
  * for a column compared as `valueType`; `text` gives the readable items of a value (for
  * `list`). Undefined when there is nothing to compute; call `rollupType` first.
@@ -141,7 +149,8 @@ export function runRollup(
       if (valueType === "number") {
         const numbers = filled.filter((v): v is number => typeof v === "number");
         if (numbers.length === 0) return undefined;
-        return fn === "min" ? Math.min(...numbers) : Math.max(...numbers);
+        // Not spread: there may be more numbers than a call takes arguments.
+        return numbers.reduce((a, b) => (fn === "min" ? Math.min(a, b) : Math.max(a, b)));
       }
       const starts = dates(filled).map((d) => d.start);
       if (starts.length === 0) return undefined;
@@ -158,7 +167,20 @@ export function runRollup(
       return end === start ? { start } : { start, end };
     }
     case "list": {
-      const out = filled.flatMap((v) => text(v)).filter((t) => t !== "");
+      const out: string[] = [];
+      let left = MAX_LIST;
+      for (const value of filled) {
+        for (const item of text(value)) {
+          if (item === "") continue;
+          if (item.length > left) {
+            // The start of the item, never half of a character.
+            const cut = item.slice(0, left).replace(/[\uD800-\uDBFF]$/, "");
+            return [...out, `${cut}…`].join(", ");
+          }
+          left = Math.max(left - item.length - 2, 0);
+          out.push(item);
+        }
+      }
       return out.length > 0 ? out.join(", ") : undefined;
     }
     default:
@@ -188,11 +210,9 @@ export function rollupText(
 ): string[] {
   switch (columnValueType(property)) {
     case "select":
-      return [property.options.find((o) => o.id === value)?.name ?? ""];
+      return [optionNames(property.options).get(value as string) ?? ""];
     case "multiSelect":
-      return (value as readonly string[]).map(
-        (id) => property.options.find((o) => o.id === id)?.name ?? "",
-      );
+      return (value as readonly string[]).map((id) => optionNames(property.options).get(id) ?? "");
     case "person":
       return (value as readonly string[]).map(names);
     case "relation":
@@ -261,24 +281,22 @@ export function rollupTargets(columns: PropertySnapshot): string[] {
 }
 
 /** Whether a column of the linked database reads a rollup: itself, or a formula that does. */
-function readsRollup(
-  column: PropertyRecord,
-  columns: PropertySnapshot,
-  seen = new Set<string>(),
-): boolean {
-  if (column.type === "rollup") return true;
-  if (column.type !== "formula" || seen.has(column.id)) return false;
-  seen.add(column.id);
-  let names: string[];
-  try {
-    names = formulaProperties(parseFormula(column.formula));
-  } catch {
-    return false;
+function readsRollup(column: PropertyRecord, columns: PropertySnapshot): boolean {
+  // Grows with the columns read, each looked at once.
+  const waiting = new Set([column]);
+  for (const current of waiting) {
+    if (current.type === "rollup") return true;
+    if (current.type !== "formula") continue;
+    try {
+      for (const name of formulaProperties(parseFormula(current.formula))) {
+        const target = columns.byName(cleanPropertyName(name));
+        if (target !== undefined) waiting.add(target);
+      }
+    } catch {
+      // Not a formula: it reads nothing.
+    }
   }
-  return names.some((name): boolean => {
-    const target = columns.byName(cleanPropertyName(name));
-    return target !== undefined && readsRollup(target, columns, seen);
-  });
+  return false;
 }
 
 export interface RollupInput {
@@ -314,6 +332,9 @@ export function rollupView(input: RollupInput): RollupView {
   const linkedCache = new Map<string, Map<string, ReadonlyMap<string, PropertyValue>>>();
   // The columns of each linked database, read once (#569).
   const columnsCache = new Map<Y.Doc, PropertySnapshot>();
+  // Linked rows of each row by relation, read once however many rollups read it.
+  const idsOf = new Map<string, Map<string, readonly string[]>>();
+  let listed = 0;
   for (const column of columns.properties) {
     if (column.type !== "rollup") continue;
     const fail = (error: RollupErrorCode) =>
@@ -375,10 +396,21 @@ export function rollupView(input: RollupInput): RollupView {
       linkedCache.set(target, linked);
     }
     const text = (value: PropertyValue) => rollupText(read, value, input.names, input.titles);
+    let lists = idsOf.get(relation.id);
+    if (!lists) {
+      lists = new Map();
+      for (const row of rows) {
+        const ids = normalizeValue(relation, input.values.get(row.id)?.[relation.id]);
+        lists.set(
+          row.id,
+          Array.isArray(ids) ? (ids as string[]).filter((id) => linked.has(id)) : [],
+        );
+      }
+      idsOf.set(relation.id, lists);
+    }
     for (const row of rows) {
-      const raw = input.values.get(row.id) ?? {};
-      const ids = normalizeValue(relation, raw[relation.id]);
-      const list = Array.isArray(ids) ? (ids as string[]).filter((id) => linked.has(id)) : [];
+      if (listed > MAX_LISTED) break;
+      const list = lists.get(row.id) ?? [];
       const result = runRollup(
         column.rollup.fn,
         valueType,
@@ -386,6 +418,7 @@ export function rollupView(input: RollupInput): RollupView {
         text,
       );
       if (result === undefined) continue;
+      if (column.rollup.fn === "list" && typeof result === "string") listed += result.length;
       const entry = values.get(row.id) ?? {};
       entry[column.id] = result;
       values.set(row.id, entry);

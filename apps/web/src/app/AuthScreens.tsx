@@ -9,7 +9,7 @@ import { t } from "./i18n.ts";
 import { NewPasswordFields } from "./NewPasswordFields.tsx";
 import { connectNative, native } from "./native.ts";
 import { navigate } from "./navigation.ts";
-import { errorMessage, useSession } from "./session.tsx";
+import { errorMessage, forgetDevice, useSession, waitingAccount } from "./session.tsx";
 
 export function AuthCard({
   title,
@@ -95,6 +95,51 @@ function PasswordField({
   );
 }
 
+/** Changes made offline before the session ended (#860): kept for the same account. */
+function WaitingChanges() {
+  const [name, setName] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void waitingAccount().then((found) => {
+      if (active) setName(found);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+  if (name === null) return null;
+  const erase = async () => {
+    await forgetDevice();
+    setName(null);
+  };
+  return (
+    <section
+      aria-label={t("Changes not sent")}
+      className="mb-4 rounded-lg border border-border bg-bg-subtle p-3 text-[13px]"
+    >
+      <p>
+        {t(
+          "This device holds changes of {{name}} that were not sent. Sign in with this account to send them. They are erased if another account signs in.",
+          { name },
+        )}
+      </p>
+      <div className="mt-2 flex justify-end gap-2">
+        {confirming ? (
+          <>
+            <Button onClick={() => setConfirming(false)}>{t("Cancel")}</Button>
+            <Button variant="primary" onClick={() => void erase()}>
+              {t("Erase for good")}
+            </Button>
+          </>
+        ) : (
+          <Button onClick={() => setConfirming(true)}>{t("Erase these changes")}</Button>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export function LoginScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -103,6 +148,7 @@ export function LoginScreen() {
   );
   return (
     <AuthCard title={t("Sign-in")}>
+      <WaitingChanges />
       <form className="flex flex-col gap-3.5" onSubmit={submit}>
         <Field label={t("Email address")}>
           {(props) => (
@@ -146,6 +192,7 @@ export function ConnectScreen() {
       pullable={native?.platform === "android"}
     >
       <FirstWeave />
+      <WaitingChanges />
       <form className="flex flex-col gap-3.5" onSubmit={submit}>
         <Field label={t("Server address")}>
           {(props) => (

@@ -88,16 +88,17 @@ export function expandTemplate(
       if (!(node instanceof Y.XmlElement || node instanceof Y.XmlText)) continue;
       if (budget <= 0) break;
       budget -= 1;
+      // Counted before it is read, the line that stands for the parent as well.
+      room -= node.toJSON().length;
+      if (room < 0) {
+        budget = 0;
+        break;
+      }
       if (isParentMacro(node)) {
         if (parent !== null && !seen.has(parent)) {
           out.push(...walk(parent, new Set([...seen, parent])));
         }
         continue;
-      }
-      room -= node.toJSON().length;
-      if (room < 0) {
-        budget = 0;
-        break;
       }
       out.push(node.clone());
     }
@@ -124,7 +125,13 @@ export function fillText(text: string, vars: TemplateVariables): string {
   return text.replace(VARIABLE, (_match, name: string) => variableValue(name, vars));
 }
 
-function fillXmlText(text: Y.XmlText, vars: TemplateVariables): void {
+/**
+ * Characters the variables may add to a template: those after that stay as written. Same
+ * bound in Python (`automation_ops.MAX_FILLED`).
+ */
+export const MAX_TEMPLATE_FILLED = 1_000_000;
+
+function fillXmlText(text: Y.XmlText, vars: TemplateVariables, room: { left: number }): void {
   const edits: Array<{ at: number; length: number; value: string; attributes: object }> = [];
   let offset = 0;
   for (const op of text.toDelta() as Array<{ insert: unknown; attributes?: object }>) {
@@ -133,10 +140,13 @@ function fillXmlText(text: Y.XmlText, vars: TemplateVariables): void {
       continue;
     }
     for (const match of op.insert.matchAll(VARIABLE)) {
+      const value = variableValue(match[1] ?? "", vars);
+      if (value.length > room.left) continue;
+      room.left -= value.length;
       edits.push({
         at: offset + (match.index ?? 0),
         length: match[0].length,
-        value: variableValue(match[1] ?? "", vars),
+        value,
         attributes: op.attributes ?? {},
       });
     }
@@ -154,9 +164,10 @@ export function fillVariables(
   fragment: Y.XmlFragment | Y.XmlElement,
   vars: TemplateVariables,
 ): void {
+  const room = { left: MAX_TEMPLATE_FILLED };
   const walk = (node: Y.XmlFragment | Y.XmlElement) => {
     for (const child of node.toArray()) {
-      if (child instanceof Y.XmlText) fillXmlText(child, vars);
+      if (child instanceof Y.XmlText) fillXmlText(child, vars, room);
       else if (child instanceof Y.XmlElement) walk(child);
     }
   };

@@ -6,6 +6,7 @@ same on every process. Changing the master key changes it: push services then re
 old subscriptions, and each device must be turned on again.
 """
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -31,6 +32,7 @@ from trameo.core.network import AddressPolicy, BlockedAddress, client_for
 RECORD_SIZE = 4096
 TTL_SECONDS = 24 * 3600
 TIMEOUT = httpx.Timeout(15.0)
+MAX_SECONDS = 30.0  # the whole exchange
 # Statuses after which a subscription will never work again.
 GONE = frozenset({404, 410})
 _CURVE_ORDER = int("FFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551", 16)
@@ -157,18 +159,25 @@ async def send(
         "Authorization": vapid.authorization(subscription.endpoint),
     }
     try:
-        async with client_for(policy, transport) as client:
-            response = await client.post(
-                subscription.endpoint, content=body, headers=headers, timeout=TIMEOUT
-            )
+        # Only the status counts: the body is never read.
+        async with (
+            asyncio.timeout(MAX_SECONDS),
+            client_for(policy, transport) as client,
+            client.stream(
+                "POST", subscription.endpoint, content=body, headers=headers, timeout=TIMEOUT
+            ) as response,
+        ):
+            status = response.status_code
+    except TimeoutError as exc:
+        raise PushError("the push service takes too long") from exc
     except BlockedAddress as exc:
         raise PushError(f"address not allowed: {exc.host}") from exc
     except httpx.HTTPError as exc:
         raise PushError(str(exc) or type(exc).__name__) from exc
-    if response.status_code in GONE:
-        raise SubscriptionGone(f"HTTP {response.status_code}")
-    if not 200 <= response.status_code < 300:
-        raise PushError(f"HTTP {response.status_code}")
+    if status in GONE:
+        raise SubscriptionGone(f"HTTP {status}")
+    if not 200 <= status < 300:
+        raise PushError(f"HTTP {status}")
 
 
 def vapid_of(settings: Settings) -> Vapid | None:

@@ -13,6 +13,8 @@ from typing import Any
 
 import httpx
 
+from trameo.core.network import body_pieces
+
 PROTOCOL = "2025-06-18"
 MAX_MESSAGE = 4 * 1024 * 1024
 MAX_TOOLS = 128
@@ -49,7 +51,7 @@ class ToolResult:
 
 async def _read(response: httpx.Response) -> bytes:
     data = bytearray()
-    async for chunk in response.aiter_bytes():
+    async for chunk in body_pieces(response):
         data += chunk
         if len(data) > MAX_MESSAGE:
             raise McpError("too_large")

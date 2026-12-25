@@ -21,6 +21,7 @@ import { createLowlight } from "lowlight";
 import { Check, ChevronDown, Code2, Copy, ListOrdered, Workflow } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { copyText } from "./clipboard.ts";
+import { fenceOf } from "./fence.ts";
 import { msg, t } from "./i18n.ts";
 import {
   DIAGRAM_VIEWS,
@@ -668,8 +669,7 @@ export const codeBlock: BlockDefinition = {
   extensions: [TrameoCodeBlock],
   toMarkdown: (node, ctx) => {
     const code = ctx.text(node);
-    let fence = "```";
-    while (code.includes(fence)) fence += "`";
+    const fence = fenceOf(code);
     const language = String(attr(node, "language", ""));
     const title = attr<unknown>(node, "title", null);
     const info =

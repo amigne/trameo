@@ -6,6 +6,7 @@
 
 import { Extension } from "@tiptap/core";
 import { yCursorPlugin } from "@tiptap/y-tiptap";
+import * as Y from "yjs";
 
 export type PresenceAwareness = Parameters<typeof yCursorPlugin>[0];
 
@@ -46,6 +47,25 @@ export function presenceUser(state: unknown): string | null {
   return typeof id === "string" ? id : null;
 }
 
+/**
+ * Whether the selection of a remote state, if it has one, can be placed in the document. One
+ * that cannot makes the plugin throw at each change, and the editor stops following the
+ * page: what it writes next would then remove what the others wrote.
+ */
+export function showableCursor(state: unknown, doc: Y.Doc): boolean {
+  const cursor = (state as { cursor?: unknown } | null)?.cursor;
+  if (cursor === undefined || cursor === null) return true;
+  try {
+    for (const end of ["anchor", "head"] as const) {
+      const position = Y.createRelativePositionFromJSON((cursor as Record<string, unknown>)[end]);
+      Y.createAbsolutePositionFromRelativePosition(position, doc);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function cursorElement(name: string, color: string): HTMLElement {
   const cursor = document.createElement("span");
   cursor.className = "trameo-remote-cursor";
@@ -71,7 +91,9 @@ export const RemoteCursors = Extension.create<{ host: PresenceHost | null }>({
     return [
       yCursorPlugin(host.awareness, {
         awarenessStateFilter: (own, client, state) =>
-          own !== client && presenceUser(state) !== null,
+          own !== client &&
+          presenceUser(state) !== null &&
+          showableCursor(state, host.awareness.doc),
         cursorBuilder: (user) =>
           cursorElement(host.name(userOf(user)), presenceColor(userOf(user))),
         selectionBuilder: (user) => ({

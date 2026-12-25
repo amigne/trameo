@@ -8,9 +8,22 @@ from typing import Any
 from uuid import UUID
 
 from pycrdt import Doc
-from sqlalchemy import delete, func, literal, select, text, union_all
+from sqlalchemy import (
+    ARRAY,
+    ColumnElement,
+    Uuid,
+    all_,
+    bindparam,
+    delete,
+    func,
+    literal,
+    select,
+    text,
+    union_all,
+)
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
+from sqlalchemy.orm import InstrumentedAttribute
 
 from trameo.core.debounce import Debouncer
 from trameo.documents.models import Page, PageOwner, PageTag, Tag
@@ -30,6 +43,11 @@ logger = logging.getLogger(__name__)
 # Ids per statement when claiming page ids (PostgreSQL limits bound parameters).
 _PROJECT_BATCH = 2000
 _CLAIM_BATCH = 5000
+
+
+def _not_among(column: InstrumentedAttribute[UUID], ids: list[UUID]) -> ColumnElement[bool]:
+    """`column` is none of `ids`, given as one parameter however many they are."""
+    return column != all_(bindparam(None, ids, ARRAY(Uuid)))
 
 
 @dataclass(frozen=True, slots=True)
@@ -140,14 +158,14 @@ class DocumentService:
         ]
         gone = delete(Page).where(Page.workspace_id == workspace_id)
         if rows:
-            gone = gone.where(Page.id.not_in([row["id"] for row in rows]))
+            gone = gone.where(_not_among(Page.id, [node.id for node in nodes]))
         erased = list((await conn.execute(gone.returning(Page.id))).scalars())
         if erased:
             # Deleted for good: the links read from them, with their excerpts, go too
             # (#459). Links to them, read from pages that stay, are kept.
             await conn.execute(_FORGET_LINKS, {"ids": erased})
             await conn.execute(_FORGET_LINK_ORIGINS, {"ids": erased})
-        # In batches: a statement takes at most 65535 parameters.
+        # In batches: a statement takes at most 32767 parameters.
         for start in range(0, len(rows), _PROJECT_BATCH):
             stmt = insert(Page).values(rows[start : start + _PROJECT_BATCH])
             # A page never changes workspace: only update within the same workspace.
@@ -184,13 +202,13 @@ class DocumentService:
         await conn.execute(delete(PageTag).where(PageTag.page_id.in_(own)))
         gone = delete(Tag).where(Tag.workspace_id == workspace_id)
         if tags.tags:
-            gone = gone.where(Tag.id.not_in([tag.id for tag in tags.tags]))
+            gone = gone.where(_not_among(Tag.id, [tag.id for tag in tags.tags]))
         await conn.execute(gone)
-        if tags.tags:
+        for start in range(0, len(tags.tags), _PROJECT_BATCH):
             stmt = insert(Tag).values(
                 [
                     {"id": t.id, "workspace_id": workspace_id, "name": t.name, "color": t.color}
-                    for t in tags.tags
+                    for t in tags.tags[start : start + _PROJECT_BATCH]
                 ]
             )
             await conn.execute(
@@ -208,9 +226,9 @@ class DocumentService:
             if node.id in mine
             for tag_id in tags.resolve(node.tag_ids)
         ]
-        if links:
-            stmt = insert(PageTag).values(links).on_conflict_do_nothing()
-            await conn.execute(stmt)
+        for start in range(0, len(links), _PROJECT_BATCH):
+            batch = links[start : start + _PROJECT_BATCH]
+            await conn.execute(insert(PageTag).values(batch).on_conflict_do_nothing())
 
     async def get_page(self, page_id: UUID) -> Page | None:
         async with self._engine.connect() as conn:

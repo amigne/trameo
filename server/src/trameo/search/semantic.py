@@ -84,6 +84,8 @@ def page_text(props: str, row_props: str, body: str) -> str:
     return "\n\n".join(part.strip() for part in (row_props, props, body) if part.strip())
 
 
+# Characters of a title, and of the titles of the parents, embedded with each chunk.
+MAX_LABEL = 300
 PATH_SEPARATOR = " › "
 
 
@@ -97,8 +99,8 @@ def page_label(title: str, path: str = "") -> str:
 
 def embedding_input(title: str, chunk: str, path: str = "") -> str:
     """What is embedded for a chunk: the title of its page and of its parents first, so that
-    a passage keeps the subject of its page."""
-    label = page_label(title, path)
+    a passage keeps the subject of its page (the nearest parents of a long path)."""
+    label = page_label(title.strip()[:MAX_LABEL], path.strip()[-MAX_LABEL:])
     return f"{label}\n\n{chunk}" if label else chunk
 
 

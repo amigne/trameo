@@ -14,7 +14,7 @@ Until 0.1.1, **Export as PDF (print)** opens the browser's print window: the res
 
 The server makes PDFs with [Gotenberg](https://gotenberg.dev) (a headless Chromium behind an HTTP API), started by the compose profile `pdf` (`docker compose --profile pdf up -d`). It is optional: without it, nothing changes. Its address is `TRAMEO_PDF_RENDERER_URL` (`http://gotenberg:3000` by default, empty to turn it off). Its health is probed on `/health` and remembered 30 s.
 
-Gotenberg is locked down: its Chromium may only open `^http://caddy:8081/` (`--chromium-allow-list`), downloads from URLs, LibreOffice, PDF engine routes and webhooks are disabled, cookies and cache are cleared between renders, it has 1 GB of memory and a 90 s timeout.
+Gotenberg is locked down: its Chromium may only open `^http://caddy:8081/` (`--chromium-allow-list`), downloads from URLs, LibreOffice, PDF processing and webhooks are disabled, each render has its own browser context (no cookie or cache is kept), it has 1 GB of memory and a 90 s timeout.
 
 ### What Chromium prints
 

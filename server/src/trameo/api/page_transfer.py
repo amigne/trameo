@@ -21,6 +21,7 @@ documents, then the root document (the tree), so that no link is ever left dangl
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
@@ -59,6 +60,7 @@ from trameo.transfer.workspace_archive import (
     mentioned_ids,
     remap,
     remap_in_place,
+    remapped_update,
     set_encoded,
 )
 from trameo.workspaces.service import root_doc_id
@@ -117,38 +119,46 @@ def select_items(nodes: Iterable[PageNode], chosen: Iterable[UUID]) -> Selection
     for siblings in children.values():
         siblings.sort(key=lambda n: (n.order, str(n.id)))
 
-    def ancestors(node: PageNode) -> list[UUID]:
-        out: list[UUID] = []
-        parent = node.parent_id
-        while parent is not None and parent in by_id and parent not in out:
-            out.append(parent)
-            parent = by_id[parent].parent_id
-        return out
+    # Each item looked at once, however deep the tree and however many are chosen.
+    parents = effective_parents(list(by_id.values()))
+    known: dict[UUID, tuple[bool, bool]] = {}
+
+    def above(item_id: UUID) -> tuple[bool, bool]:
+        """Whether an item, or one above it, is in the trash, and is chosen."""
+        path: list[UUID] = []
+        current: UUID | None = item_id
+        while current is not None and current not in known:
+            path.append(current)
+            current = parents.get(current)
+        trashed, chosen = known[current] if current is not None else (False, False)
+        for step in reversed(path):
+            trashed = trashed or by_id[step].trashed_at_ms is not None
+            chosen = chosen or step in chosen_set
+            known[step] = (trashed, chosen)
+        return known[item_id]
 
     wanted = list(dict.fromkeys(chosen))
+    chosen_set = set(wanted)
     for item_id in wanted:
         found = by_id.get(item_id)
         if found is None or found.kind == SYNCED:
             raise TransferError("The page does not exist.", "page_not_found")
-        if found.trashed_at_ms is not None or any(
-            by_id[a].trashed_at_ms is not None for a in ancestors(found)
-        ):
+        if above(item_id)[0]:
             raise TransferError("A page in the trash cannot be moved.", "page_trashed")
-    chosen_set = set(wanted)
-    tops = [i for i in wanted if not chosen_set.intersection(ancestors(by_id[i]))]
+    tops = [i for i in wanted if (up := parents.get(i)) is None or not above(up)[1]]
 
     items: list[PageNode] = []
-
-    def walk(node: PageNode) -> None:
+    waiting = [by_id[top] for top in reversed(tops)]
+    seen: set[UUID] = set()
+    while waiting:
+        node = waiting.pop()
+        if node.id in seen:
+            continue
+        seen.add(node.id)
         items.append(node)
         if len(items) > MAX_ITEMS:
             raise TransferError("Too many pages to move at once.", "too_many_pages")
-        for child in children.get(node.id, []):
-            if child.trashed_at_ms is None:
-                walk(child)
-
-    for top in tops:
-        walk(by_id[top])
+        waiting += [c for c in reversed(children.get(node.id, [])) if c.trashed_at_ms is None]
     rows_alone = {
         top: parent
         for top in tops
@@ -243,7 +253,18 @@ class _RootWriter:
         self.now_ms = now_ms
         self.properties: dict[tuple[int, str], _Property | None] = {}
         self.tags: dict[str, str] = {}
-        self._dest_tags = read_tags(dest)
+        self._tag_ids: dict[str, str] = {}
+        self._tag_names: dict[str, str] = {}
+        for tag in read_tags(dest).tags:
+            self._tag_ids[str(tag.id)] = str(tag.id)
+            self._tag_names.setdefault(tag_key(tag.name), str(tag.id))
+        # The properties of the destination, by (type, name), kept up to date as they are
+        # created: reading them all again for each one would be slow.
+        self._existing = _entries(dest, PROPERTIES)
+        self._by_name: dict[tuple[object, str], str] = {}
+        for pid, entry in sorted(self._existing.items()):
+            self._by_name.setdefault((entry.get("type"), _name(entry).casefold()), pid)
+        self._last_property = _last_order(self._existing.values())
 
     # Properties: by id when the destination has it with the same type, then by name and
     # type, else created (same id when free) with its options.
@@ -260,28 +281,25 @@ class _RootWriter:
         if not isinstance(kind, str) or not name or kind in COMPUTED_TYPES:
             return None
         props = self.dest.get(PROPERTIES, type=Map)
-        existing = _entries(self.dest, PROPERTIES)
+        existing = self._existing
         target = existing.get(prop_id)
+        target_id: str | None
         if target is None or target.get("type") != kind:
-            target_id = next(
-                (
-                    pid
-                    for pid, e in sorted(existing.items())
-                    if e.get("type") == kind and _name(e).casefold() == name.casefold()
-                ),
-                None,
-            )
+            target_id = self._by_name.get((kind, name.casefold()))
         else:
             target_id = prop_id
         if target_id is None:
             target_id = prop_id if prop_id not in existing else str(uuid4())
             encoded = encode_value(entry)
             fields = encoded["map"]
-            fields["order"] = {"value": order_after(_last_order(existing.values()))}
+            self._last_property = order_after(self._last_property)
+            fields["order"] = {"value": self._last_property}
             relation = fields.get("relationTo", {}).get("value")
             if isinstance(relation, str) and relation.lower() not in self.ids:
                 del fields["relationTo"]
             set_encoded(props, target_id, remap(encoded, self.ids))
+            existing[target_id] = props[target_id]
+            self._by_name.setdefault((kind, name.casefold()), target_id)
             return _Property(target_id, {}, kind)
         options: dict[str, str] = {}
         if kind in SELECT_TYPES:
@@ -299,16 +317,19 @@ class _RootWriter:
             target["options"] = Map()
             ours = target["options"]
         by_name = {_name(e).casefold(): oid for oid, e in ours.items() if isinstance(e, Map)}
+        last = _last_order(e for e in ours.values() if isinstance(e, Map))
+        taken = set(ours.keys())
         mapping: dict[str, str] = {}
         for option_id, entry in theirs.items():
             if not isinstance(entry, Map) or not _name(entry):
                 continue
             found = by_name.get(_name(entry).casefold())
             if found is None:
-                found = option_id if option_id not in ours else str(uuid4())
+                found = option_id if option_id not in taken else str(uuid4())
+                taken.add(found)
                 encoded = encode_value(entry)
-                existing = [e for e in ours.values() if isinstance(e, Map)]
-                encoded["map"]["order"] = {"value": order_after(_last_order(existing))}
+                last = order_after(last)
+                encoded["map"]["order"] = {"value": last}
                 set_encoded(ours, found, encoded)
                 by_name[_name(entry).casefold()] = found
             mapping[option_id] = found
@@ -330,11 +351,7 @@ class _RootWriter:
         name = clean_tag_name(raw) if isinstance(raw, str) else ""
         if not name:
             return None
-        found: str | None = None
-        for tag in self._dest_tags.tags:
-            if str(tag.id) == tag_id or tag_key(tag.name) == tag_key(name):
-                found = str(tag.id)
-                break
+        found = self._tag_ids.get(tag_id) or self._tag_names.get(tag_key(name))
         if found is None:
             tags = self.dest.get(TAGS, type=Map)
             color = entry.get("color") if entry is not None else None
@@ -343,7 +360,7 @@ class _RootWriter:
                 | {"createdAt": self.now_ms}
             )
             found = tag_id
-            self._dest_tags = read_tags(self.dest)
+            self._tag_ids[tag_id] = self._tag_names[tag_key(name)] = tag_id
         self.tags[tag_id] = found
         return found
 
@@ -656,13 +673,7 @@ async def _clear(
     ]
     staying += [s for s in await _own_synced(services, source_ws, source_root) if s not in carried]
     for doc_id in sorted(await services.store.mentioning(staying, list(item_ids))):
-        doc = await _copy_of(services, doc_id)
-        before = doc.get_state()
-        present = set(doc.keys())
-        with doc.transaction(origin="transfer"):
-            changed = False
-            for name, kind in ROOT_TYPES.items():
-                if name in present:
-                    changed = remap_in_place(doc.get(name, type=kind), item_ids) or changed
-        if changed:
-            await _apply(services, doc_id, doc.get_update(before), user)
+        stored = (await services.load_doc(doc_id)).get_update()
+        update = await asyncio.to_thread(remapped_update, stored, item_ids)
+        if update is not None:
+            await _apply(services, doc_id, update, user)

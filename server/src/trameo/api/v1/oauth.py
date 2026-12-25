@@ -215,6 +215,8 @@ class OAuthClientOut(BaseModel):
 class OAuthSettingsOut(BaseModel):
     policy: OAuthPolicy
     hosts: list[str]
+    # Without TRAMEO_PUBLIC_URL, no application can connect, whatever the policy (#686).
+    public_url_set: bool
     clients: list[OAuthClientOut]
 
 
@@ -248,6 +250,7 @@ async def _admin_view(services: ServicesDep) -> OAuthSettingsOut:
     return OAuthSettingsOut(
         policy=settings.oauth_policy,
         hosts=list(settings.oauth_hosts),
+        public_url_set=bool(services.settings.public_url),
         clients=[
             OAuthClientOut(
                 id=c.id,

@@ -58,6 +58,12 @@ function sameMark(a: MarkNode, b: MarkNode): boolean {
   return a.type === b.type && stableJson(a.attrs ?? {}) === stableJson(b.attrs ?? {});
 }
 
+/**
+ * Characters a conversion may add from outside the content it converts (titles of pages,
+ * tables of contents), all of them together.
+ */
+const MAX_ADDED = 2_000_000;
+
 export class MarkdownSerializer implements MarkdownContext {
   readonly #blocks: ReadonlyMap<string, BlockDefinition>;
   readonly #marks: ReadonlyMap<string, MarkDefinition>;
@@ -77,6 +83,8 @@ export class MarkdownSerializer implements MarkdownContext {
   #footnotes: string[] = [];
   #options: MarkdownOptions = {};
   #root: BlockNode | null = null;
+  #added = 0;
+  readonly #whole = new Map<(doc: BlockNode) => string, string>();
 
   /** Document being converted (the table of contents reads its headings). */
   get root(): BlockNode | null {
@@ -91,6 +99,7 @@ export class MarkdownSerializer implements MarkdownContext {
     this.#footnotes = [];
     this.#options = options;
     this.#root = doc;
+    this.#added = 0;
     try {
       const body = this.blocks(doc.content);
       const notes = this.#footnotes.map((note, i) =>
@@ -102,7 +111,21 @@ export class MarkdownSerializer implements MarkdownContext {
       this.#footnotes = [];
       this.#options = {};
       this.#root = null;
+      this.#whole.clear();
     }
+  }
+
+  /** Counts a text added from outside the content; false past `MAX_ADDED`. */
+  #roomFor(text: string): boolean {
+    this.#added += text.length;
+    return this.#added <= MAX_ADDED;
+  }
+
+  ofDocument(write: (doc: BlockNode) => string): string {
+    if (!this.#root) return "";
+    const text = this.#whole.get(write) ?? write(this.#root);
+    this.#whole.set(write, text);
+    return this.#roomFor(text) ? text : "";
   }
 
   footnote(text: string): string {
@@ -111,7 +134,8 @@ export class MarkdownSerializer implements MarkdownContext {
   }
 
   pageTitle(id: string): string | null {
-    return this.#options.pageTitle?.(id) ?? null;
+    const title = this.#options.pageTitle?.(id) ?? null;
+    return title !== null && this.#roomFor(title) ? title : null;
   }
 
   pageAliases(id: string): readonly string[] | null {
@@ -198,7 +222,15 @@ export class MarkdownSerializer implements MarkdownContext {
     return content.map((child) => this.text(child)).join(inline ? "" : "\n");
   }
 
+  /**
+   * Past `MAX_ADDED`, the text is left as it is: each level of nesting would write the
+   * prefix on every line again.
+   */
   indent(text: string, prefix: string, first?: string): string {
+    let lines = 1;
+    for (let at = text.indexOf("\n"); at >= 0; at = text.indexOf("\n", at + 1)) lines++;
+    this.#added += lines * prefix.length;
+    if (this.#added > MAX_ADDED) return (first ?? prefix) + text;
     return indentLines(text, prefix, first);
   }
 

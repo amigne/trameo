@@ -205,9 +205,9 @@ function measureOf(measure: ChartMeasure, rows: number, numbers: readonly number
     case "average":
       return numbers.reduce((a, b) => a + b, 0) / numbers.length;
     case "min":
-      return Math.min(...numbers);
+      return numbers.reduce((a, b) => Math.min(a, b));
     case "max":
-      return Math.max(...numbers);
+      return numbers.reduce((a, b) => Math.max(a, b));
   }
 }
 
@@ -283,8 +283,9 @@ export function chartData(
           keys.push({ key: at, kind, option: null });
           at = nextBucket(at, settings.bucket);
         }
+        const listed = new Set(keys.map((k) => k.key));
         for (const day of days) {
-          if (!keys.some((k) => k.key === day)) keys.push({ key: day, kind, option: null });
+          if (!listed.has(day)) keys.push({ key: day, kind, option: null });
         }
         keys.sort((a, b) => (a.key < b.key ? -1 : 1));
       }

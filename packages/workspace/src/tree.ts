@@ -248,7 +248,9 @@ export class TreeSnapshot {
       if (record.isTemplate && !this.#inTrash.has(record.id)) {
         const parent = record.parent === null ? undefined : this.pages.get(record.parent);
         if (parent?.kind === "database") {
-          this.#rowTemplates.set(parent.id, [...(this.#rowTemplates.get(parent.id) ?? []), record]);
+          const known = this.#rowTemplates.get(parent.id);
+          if (known) known.push(record);
+          else this.#rowTemplates.set(parent.id, [record]);
         } else {
           templates.push(record);
         }

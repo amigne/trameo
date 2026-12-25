@@ -10,6 +10,7 @@ import { nodeView, useEditable } from "@trameo/editor";
 import { Check, ChevronRight, Code2, Copy, FileInput } from "lucide-react";
 import { useEffect, useState } from "react";
 import { copyText } from "./clipboard.ts";
+import { fenceOf } from "./fence.ts";
 import { t } from "./i18n.ts";
 
 /** Formats whose source is valid Markdown as it is, on export. */
@@ -173,8 +174,7 @@ export const importedBlock: BlockDefinition = {
     const source = text(node.attrs?.source);
     if (RAW_FORMATS.has(format)) return source;
     const language = /^[A-Za-z0-9+_-]{0,20}$/.test(format) ? format : "";
-    let fence = "```";
-    while (source.includes(fence)) fence += "`";
+    const fence = fenceOf(source);
     return `${fence}${language}\n${source}\n${fence}`;
   },
   plainText: (node) => text(node.attrs?.source),

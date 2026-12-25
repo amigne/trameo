@@ -15,7 +15,9 @@ from trameo.transfer.model import Plan, PlannedFile, PlannedItem
 
 def natural_key(text: str) -> list[Any]:
     """Sort key of a name: numbers in numeric order ("2" before "10"), case ignored."""
-    return [int(p) if p.isdigit() else p.casefold() for p in re.split(r"(\d+)", text)]
+    parts = re.split(r"(\d+)", text)
+    # The numbers are every other part; a longer one than any real number is cut.
+    return [int(p[:300]) if i % 2 else p.casefold() for i, p in enumerate(parts)]
 
 
 def folders_then_pages(item: PlannedItem) -> tuple[bool, list[Any]]:
@@ -33,8 +35,17 @@ def table_cell(content: list[Node], header: bool = False) -> Node:
 
 
 def pretty_json(value: Any) -> str:
-    """JSON as kept in an imported block: indented, characters as they are."""
-    return json.dumps(value, ensure_ascii=False, indent=2)
+    """JSON as kept in an imported block: indented, characters as they are. Values nested
+    so deep that the indentation would outweigh them stay on one line."""
+    compact = json.dumps(value, ensure_ascii=False)
+    limit = 10 * len(compact) + 1000
+    parts: list[str] = []
+    for part in json.JSONEncoder(ensure_ascii=False, indent=2).iterencode(value):
+        limit -= len(part)
+        if limit < 0:
+            return compact
+        parts.append(part)
+    return "".join(parts)
 
 
 class OnceWarnings:

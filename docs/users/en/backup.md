@@ -1,10 +1,10 @@
 # Backing up and restoring a Trameo instance
 
-Every night Trameo backs up the whole instance: accounts, workspaces, pages, permissions and attached files. Each backup is at once **restored into a throwaway database and checked**. A backup is marked "proven" only if that restore succeeded. If a backup fails, or if no proven backup is less than 36 hours old, an alert goes out.
+Every night Trameo backs up the whole instance: accounts, workspaces, pages, permissions and attached files. Each backup is at once _restored into a throwaway database and checked_. A backup is marked "proven" only if that restore succeeded. If a backup fails, or if no proven backup is less than 36 hours old, an alert goes out.
 
-This guide is for the person who runs the instance. The choices are explained in [ADR 0012](adr/0012-backups.md) and, for encryption, [ADR 0047](adr/0047-backup-encryption.md). [Version française](sauvegarde.md).
+This guide is for the person who runs the instance.
 
-> To move a single workspace to another instance, a backup is not the tool: see [amigne/trameo#11](https://github.com/amigne/trameo/issues/11).
+> To move a single workspace to another instance, use an [export](export.md) rather than a backup.
 
 ## 1. What is backed up, and where
 
@@ -15,14 +15,14 @@ backups/
   blobs/sha256/…              attached files, shared by all the backups
   2026-12-01T033000Z/
     db.dump                   PostgreSQL database (pg_dump, compressed)
-    db.dump.sealed            the same, encrypted (encrypted backups, see section 5)
+    db.dump.age               the same, encrypted (encrypted backups, see section 5)
     manifest.json             content, counts, digests
     verification.json         result of the proof
 ```
 
-- The **database** is backed up whole, in a consistent snapshot even while people write.
-- **Attached files** are copied only once: a backup copies only the new ones.
-- The **14 latest proven backups** are kept. Failures are removed as soon as a more recent backup is proven.
+- The database is backed up whole, in a consistent snapshot even while people write.
+- Attached files are copied only once: a backup copies only the new ones.
+- The _14 latest proven backups_ are kept. Failures are removed as soon as a more recent backup is proven.
 
 ## 2. Settings
 
@@ -30,7 +30,7 @@ In the `.env` file, next to `docker-compose.yml`:
 
 | Variable                         | Default            | Role                                                  |
 | -------------------------------- | ------------------ | ----------------------------------------------------- |
-| `TRAMEO_BACKUP_CRON`             | `30 3 * * *`       | time of the daily backup (cron format, **UTC**)       |
+| `TRAMEO_BACKUP_CRON`             | `30 3 * * *`       | time of the daily backup (cron format, UTC)           |
 | `TRAMEO_BACKUP_KEEP`             | `14`               | number of proven backups kept                         |
 | `TRAMEO_BACKUP_MAX_AGE_HOURS`    | `36`               | age beyond which an alert goes out                    |
 | `TRAMEO_BACKUP_RECIPIENTS`       | —                  | age recipients encrypting the backups (section 5)     |
@@ -50,7 +50,7 @@ docker compose up -d
 
 ### Alerts
 
-Set up **at least one channel**. Without alerts, a backup failing silently protects from nothing.
+Set up _at least one channel_. Without alerts, a backup failing silently protects from nothing.
 
 An alert goes out:
 
@@ -74,8 +74,8 @@ The webhook receives:
 
 ## 3. Following the backups
 
-- **In Trameo**: account menu › **Administration** › **Backups**. It shows the status, the list of backups and the detail of each proof. **Back up now** starts one at once. A **Backup failing** or **Backup late** warning appears in the sidebar for administrators.
-- **On the command line**:
+- In Trameo: account menu › **Administration** › **Backups**. It shows the status, the list of backups and the detail of each proof. **Back up now** starts one at once. A **Backup failing** or **Backup late** warning appears in the sidebar for administrators.
+- On the command line:
 
   ```bash
   docker compose exec worker trameo backup list
@@ -107,12 +107,12 @@ The PostgreSQL account must be able to create a database. It can with the `postg
 
 ## 4. Copying the backups off the machine
 
-A backup on the same disk protects neither from a failure of that disk, nor from theft, nor from fire. **Copy the `backups` volume elsewhere**, every day, after the time of the backup.
+A backup on the same disk protects neither from a failure of that disk, nor from theft, nor from fire. _Copy the `backups` volume elsewhere_, every day, after the time of the backup.
 
 Its content suits an incremental copy: dated folders and files that never change. A few ways:
 
-- **restic** or **borg** to another server or an object storage (S3, B2…), with encryption;
-- **rsync** to a NAS:
+- restic or borg to another server or an object storage (S3, B2…), with encryption;
+- rsync to a NAS:
 
   ```bash
   rsync -a --delete /var/lib/docker/volumes/trameo_backups/_data/ nas:/backups/trameo/
@@ -128,12 +128,12 @@ docker volume inspect trameo_backups --format '{{ .Mountpoint }}'
 
 ## 5. Encrypting the backups
 
-Without a setting, backups are written in clear: whoever reads their copy reads all the content of the instance. With recipients, the database and the attached files are encrypted with [age](https://age-encryption.org) before they are written into the `backups` volume, with **post-quantum** keys. This key is separate from `TRAMEO_SECRETS_KEY`.
+Without a setting, backups are written in clear: whoever reads their copy reads all the content of the instance. With recipients, the database and the attached files are encrypted with [age](https://age-encryption.org) before they are written into the `backups` volume, with _post-quantum_ keys. This key is separate from `TRAMEO_SECRETS_KEY`.
 
 An age key has two parts:
 
-- the **recipient** (`age1pq1…`, in `TRAMEO_BACKUP_RECIPIENTS`): it encrypts. Several recipients can be given, separated by commas: each of their identities opens the backups;
-- the **identity** (`AGE-SECRET-KEY-PQ-1…`, in `TRAMEO_BACKUP_IDENTITY`): it decrypts. Without it, the server encrypts but **cannot read** its backups back: someone who takes the server does not read the backups already made. Keep it elsewhere (password manager, safe) and give it to the server only to restore; or set it in `.env` so that the proof can restore older backups again, if the server may read its backups.
+- the _recipient_ (`age1pq1…`, in `TRAMEO_BACKUP_RECIPIENTS`): it encrypts. Several recipients can be given, separated by commas: each of their identities opens the backups;
+- the _identity_ (`AGE-SECRET-KEY-PQ-1…`, in `TRAMEO_BACKUP_IDENTITY`): it decrypts. Without it, the server encrypts but _cannot read_ its backups back: someone who takes the server does not read the backups already made. Keep it elsewhere (password manager, safe) and give it to the server only to restore; or set it in `.env` so that the proof can restore older backups again, if the server may read its backups.
 
 Creating a key:
 
@@ -143,7 +143,7 @@ docker compose run --rm --no-deps worker trameo backup keys
 
 prints a recipient (`TRAMEO_BACKUP_RECIPIENTS=…`) and its identity (`TRAMEO_BACKUP_IDENTITY=…`). Put the recipient in `.env`, then `docker compose up -d`. Only post-quantum recipients are accepted (`age1pq1…`, or `age1tagpq1…` for a hardware key). The worker refuses to start if a key is copied wrongly, or if the identity is not one of the recipients.
 
-> **Losing the identity loses the backups encrypted for it.** Keep it **away from the server and from the copy of the backups**, in at least two places. Nobody can read a backup back without it.
+> _Losing the identity loses the backups encrypted for it._ Keep it _away from the server and from the copy of the backups_, in at least two places. Nobody can read a backup back without it.
 
 What changes:
 
@@ -175,7 +175,7 @@ Before 0.4.0, backups were encrypted with `TRAMEO_BACKUP_KEY` (secret key), or `
 
 ## 6. Restoring
 
-A restore **replaces the whole database** of the instance with the backup's, and copies back the missing attached files. Everything written after the backup is lost.
+A restore _replaces the whole database_ of the instance with the backup's, and copies back the missing attached files. Everything written after the backup is lost.
 
 1. Choose the backup (preferably an "ok" one, that is proven):
 
@@ -213,7 +213,7 @@ Before restoring, the command checks the digest of the dump and the presence of 
 
 ### What devices see after a restore
 
-Each restore gives the instance a new **generation** ([ADR 0019](adr/0019-restore-generation.md)). Devices keep a local copy of their pages; at their next connection, they see that this copy belongs to an earlier generation and **do not send it back** to the server:
+Each restore gives the instance a new _generation_. Devices keep a local copy of their pages; at their next connection, they see that this copy belongs to an earlier generation and _do not send it back_ to the server:
 
 - if they hold nothing the backup lacks, they erase their local copy and load the restored state, without asking;
 - otherwise, an "The instance was restored" window lists the pages changed since the backup (and the files that had not been sent). "Download (Markdown)" saves the local version of these pages in a file; "Continue" erases the local copy and loads the restored state.
@@ -222,7 +222,7 @@ Nothing is merged automatically: the restored state wins. A tab left open, an ol
 
 ### On a new machine
 
-1. Install Trameo as usual (`.env` with the **same** `POSTGRES_PASSWORD` or a new one, it does not matter), without starting it. For encrypted backups, set the same `TRAMEO_BACKUP_RECIPIENTS` again, and give the identity to the restore (section 6, step 3).
+1. Install Trameo as usual (`.env` with the _same_ `POSTGRES_PASSWORD` or a new one, it does not matter), without starting it. For encrypted backups, set the same `TRAMEO_BACKUP_RECIPIENTS` again, and give the identity to the restore (section 6, step 3).
 2. Copy the backups back into the `backups` volume (for example with `restic restore` or `rsync` into the path given by `docker volume inspect`).
 3. Start only the database, then restore and start everything:
 
@@ -242,13 +242,13 @@ Accounts, passwords, workspaces and permissions are the backup's.
 
 ### Restore drill
 
-The automatic proof restores each backup, but not on a new machine. At least once a year, run the full drill on a test machine, with the copy **off the machine**: it is the only way to know that this copy is complete.
+The automatic proof restores each backup, but not on a new machine. At least once a year, run the full drill on a test machine, with the copy _off the machine_: it is the only way to know that this copy is complete.
 
 ## 7. Common problems
 
 | Message                                        | Cause and solution                                                                                                                                       |
 | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pg_dump failed: … server version mismatch`    | PostgreSQL client and server of different major versions; keep `pgvector/pgvector:0.8.7-pg19-trixie` (PostgreSQL 19) with this image                     |
+| `pg_dump failed: … server version mismatch`    | PostgreSQL client and server of different major versions; keep `pgvector/pgvector:1.0.0-pg19-trixie` (PostgreSQL 19) with this image                     |
 | `permission denied to create database`         | the PostgreSQL account cannot create the throwaway database: give it `CREATEDB`                                                                          |
 | `… attached file(s) missing from the instance` | the `files` volume lost files: restore them from an earlier backup                                                                                       |
 | `attached files: … damaged` (proof)            | the backups disk damaged a file: it is removed, and the next backup copies it again from the instance (run **Back up now**); check the state of the disk |

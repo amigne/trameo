@@ -11,6 +11,7 @@ import io
 import os
 import tempfile
 import zipfile
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import quote
@@ -38,6 +39,7 @@ from trameo.blocks import (
 )
 from trameo.core.attributes import clean_aliases
 from trameo.core.i18n import tr
+from trameo.core.pause import Pause
 from trameo.core.token_scope import for_model
 from trameo.documents import CONTENT, SYNCED_KIND
 from trameo.documents.cover_gallery import gallery_export_path, gallery_path
@@ -47,6 +49,7 @@ from trameo.documents.markdown_export import file_name, front_matter
 from trameo.documents.models import Page
 from trameo.documents.properties import (
     LinkedColumns,
+    ValueReader,
     database_columns,
     page_properties,
     page_titles,
@@ -265,13 +268,13 @@ def csv_cell(text: str) -> str:
     return f"'{text}" if text.startswith(_FORMULA_START) else text
 
 
-def database_csv(
+def csv_lines(
     root: Doc[Any],
     db: Doc[Any],
     database_id: UUID,
     people: dict[str, str] | None = None,
     linked: LinkedColumns | None = None,
-) -> str:
+) -> Iterator[str]:
     """A database as CSV (#17): "Name", then its columns in order; one line per row in
     the order of the database, trash excluded. Option names, dates as ISO `start/end`.
     `linked`: its reverse relations (#416) and rollups (#417), left out when not given."""
@@ -279,13 +282,21 @@ def database_csv(
     columns = database_columns(db, linked)
     out = io.StringIO()
     writer = csv.writer(out)
-    writer.writerow([csv_cell(tr("Name")), *(csv_cell(c.name) for c in columns)])
+
+    def line(cells: list[str]) -> str:
+        out.seek(0)
+        out.truncate()
+        writer.writerow(cells)
+        return out.getvalue()
+
+    yield line([csv_cell(tr("Name")), *(csv_cell(c.name) for c in columns)])
     titles = page_titles(root)
+    reader = ValueReader(columns)
     for row in rows:
         values = {
             prop.id: readable_value(prop, value, people, titles)
             for prop, value in page_values(
-                db, row.id, root_entry(root, row.id), titles=titles, linked=linked
+                db, row.id, root_entry(root, row.id), titles=titles, linked=linked, reader=reader
             )
         }
         cells: list[str] = [csv_cell(row.title.strip())]
@@ -304,8 +315,12 @@ def database_csv(
                 cells.append(str(value))
             else:
                 cells.append(csv_cell(str(value)))
-        writer.writerow(cells)
-    return out.getvalue()
+        yield line(cells)
+
+
+def database_csv(*args: Any, **kwargs: Any) -> str:
+    """`csv_lines` in one text."""
+    return "".join(csv_lines(*args, **kwargs))
 
 
 @router.get(
@@ -347,7 +362,12 @@ async def export_csv(
         }
         tree = tree_of(root.doc, allowed)
     linked = await load_linked(tree, page_id, db.doc, load, people)
-    text = "\ufeff" + database_csv(tree, db.doc, page_id, people, linked)
+    lines = ["\ufeff"]
+    pause = Pause()
+    for line in csv_lines(tree, db.doc, page_id, people, linked):
+        lines.append(line)
+        await pause()
+    text = "".join(lines)
     return PlainTextResponse(
         text,
         media_type="text/csv; charset=utf-8",
