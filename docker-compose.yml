@@ -31,7 +31,7 @@ x-server-env: &server-env
   # Master key of the stored secrets (ADR 0032): AI provider keys, notification channels…
   TRAMEO_SECRETS_KEY: ${TRAMEO_SECRETS_KEY:-}
   TRAMEO_SECRETS_KEY_PREVIOUS: ${TRAMEO_SECRETS_KEY_PREVIOUS:-}
-  # Backup (ADR 0012, docs/sauvegarde.md)
+  # Backup (ADR 0012, docs/users/en/backup.md)
   TRAMEO_BACKUPS_DIR: /data/backups
   TRAMEO_BACKUP_CRON: ${TRAMEO_BACKUP_CRON:-30 3 * * *}
   TRAMEO_BACKUP_KEEP: ${TRAMEO_BACKUP_KEEP:-14}
@@ -108,7 +108,7 @@ services:
       <<: *server-env
       # The keys that read backups back: only the worker makes, proves and restores backups,
       # so the API container is never given them (#685). A restore of an old-format backup
-      # whose key is not here takes it from the terminal: see docs/sauvegarde.md.
+      # whose key is not here takes it from the terminal: see docs/users/en/backup.md.
       TRAMEO_BACKUP_IDENTITY: ${TRAMEO_BACKUP_IDENTITY:-}
       TRAMEO_BACKUP_KEY: ${TRAMEO_BACKUP_KEY:-}
       TRAMEO_BACKUP_PRIVATE_KEY: ${TRAMEO_BACKUP_PRIVATE_KEY:-}

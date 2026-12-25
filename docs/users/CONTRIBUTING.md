@@ -1,6 +1,6 @@
 # Writing the user documentation
 
-The user documentation explains what can be seen and done in the Trameo app. Deployment, operations and development are documented elsewhere (`README.md`, `docs/*.md`, ADRs).
+The user documentation explains what can be seen and done in the Trameo app, and how to run a server: installing, updating (`installation.md`), backing up and restoring (`backup.md`). Development is documented elsewhere (`AGENTS.md`, `docs/*.md`, ADRs).
 
 ## Languages stay aligned
 
@@ -20,6 +20,7 @@ The user documentation explains what can be seen and done in the Trameo app. Dep
 - Links to other pages are relative (`organize/tags.md#colors`) and inline (no reference-style links).
 - Images go in `images/` next to the pages, with the same name in every language; each language has its own screenshot.
 - **Features only.** Describe what the reader can do and how. Never how it is implemented, nor why it was designed that way. Limitations go in a final “Limitations” section, without their reasons.
+- The pages for whoever runs a server name the commands, the settings of `.env` and the files they need, but follow the same rules otherwise.
 - Address the reader directly, describe what they do and see, in the order they do it. One feature per section; the tutorial links to the reference rather than repeating it.
 - Document only what is merged and visible in the app.
 
