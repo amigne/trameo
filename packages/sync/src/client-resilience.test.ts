@@ -2,7 +2,7 @@ import * as encoding from "lib0/encoding";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as syncProtocol from "y-protocols/sync";
 import * as Y from "yjs";
-import { STABLE_CONNECTION, SyncClient } from "./client.ts";
+import { CLOSE_UNAUTHORIZED, STABLE_CONNECTION, SyncClient } from "./client.ts";
 import { MESSAGE_SYNC, startFrame } from "./frames.ts";
 
 /** A WebSocket the test drives: `sockets` lists those created, in order. */
@@ -69,6 +69,81 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+});
+
+/** The server's step 1 for `docId`: it has nothing of it yet. */
+function step1(docId: string): Uint8Array {
+  const encoder = startFrame(docId, MESSAGE_SYNC);
+  syncProtocol.writeSyncStep1(encoder, new Y.Doc());
+  return encoding.toUint8Array(encoder);
+}
+
+describe("changes the server has not received (#860)", () => {
+  function tracked() {
+    const unsent = new Set<string>();
+    const sync = client({
+      onUnsent: (id, waiting) => {
+        if (waiting) unsent.add(id);
+        else unsent.delete(id);
+      },
+    });
+    const page = sync.open("page-a");
+    const write = () => page.doc.getText("t").insert(0, "x");
+    const connect = () => {
+      last().open();
+      last().receive(step1("page-a"));
+      last().receive(step2("page-a"));
+    };
+    return { sync, unsent, page, write, connect };
+  }
+
+  it("lists a document changed offline until it is sent", () => {
+    const { sync, unsent, write, connect } = tracked();
+    write();
+    expect([...unsent]).toEqual(["page-a"]);
+    sync.connect();
+    connect();
+    expect([...unsent]).toEqual([]);
+    write();
+    expect([...unsent]).toEqual([]);
+    sync.destroy();
+  });
+
+  it("doubts the changes made shortly before the connection drops", () => {
+    const { sync, unsent, write, connect } = tracked();
+    sync.connect();
+    connect();
+    write();
+    last().close();
+    expect([...unsent]).toEqual(["page-a"]);
+    vi.advanceTimersByTime(100);
+    connect();
+    vi.advanceTimersByTime(200_000);
+    last().close();
+    expect([...unsent]).toEqual([]);
+    sync.destroy();
+  });
+
+  it("does not doubt them when the server ends the session", () => {
+    const { sync, unsent, write, connect } = tracked();
+    sync.connect();
+    connect();
+    write();
+    last().onclose?.({ code: CLOSE_UNAUTHORIZED, reason: "" });
+    expect([...unsent]).toEqual([]);
+    write();
+    expect([...unsent]).toEqual(["page-a"]);
+    sync.destroy();
+  });
+
+  it("does not list what comes from the local copy", () => {
+    const { sync, unsent, page } = tracked();
+    const other = new Y.Doc();
+    other.getText("t").insert(0, "stored");
+    Y.applyUpdate(page.doc, Y.encodeStateAsUpdate(other), "indexeddb");
+    expect([...unsent]).toEqual([]);
+    sync.destroy();
+  });
 });
 
 describe("sync client resilience (#553)", () => {

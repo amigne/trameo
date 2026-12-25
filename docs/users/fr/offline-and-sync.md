@@ -16,6 +16,10 @@ Une même page peut être ouverte sur plusieurs appareils, ou par plusieurs memb
 
 Si votre serveur a été restauré depuis une sauvegarde, un appareil qui contient des modifications que le serveur n'a plus affiche la fenêtre **L'instance a été restaurée**. Elle liste les **Pages modifiées** et les fichiers pas encore envoyés. Cliquez sur **Télécharger (Markdown)** pour garder une copie de ces modifications, puis sur **Continuer** ; ou sur **Continuer sans télécharger**. L'appareil repart alors du serveur restauré.
 
+## Quand la session se termine
+
+Si votre session se termine alors que cet appareil contient des modifications pas encore envoyées (elle a expiré, ou vous l'avez fermée depuis un autre appareil), elles restent sur l'appareil et l'écran de connexion le signale. Connectez-vous avec le même compte pour les envoyer. **Effacer ces modifications** les supprime ; la connexion d'un autre compte les supprime aussi.
+
 ## Limitations
 
 - Une page jamais ouverte sur cet appareil n'est pas disponible hors ligne.

@@ -273,6 +273,7 @@ jobs:
           # The runner images ship Chrome's libraries; --with-deps fails on Ubuntu 26.04 (fonts).
           pnpm exec playwright-core install chromium
           node scripts/e2e/multi-tab-signout.mjs
+          node scripts/e2e/unsent-changes.mjs
       - name: Personal access tokens, created in the interface and used through Caddy (#212)
         run: node scripts/e2e/api-tokens.mjs
       - name: Image icons in Chromium, Firefox and WebKit (#22)
