@@ -1,0 +1,92 @@
+"""The background job queue itself."""
+
+from types import SimpleNamespace
+from typing import Any, cast
+
+import procrastinate
+from fastapi import FastAPI
+from sqlalchemy import text
+
+from trameo.core.config import get_settings
+
+
+async def test_finished_jobs_are_purged_after_a_week(app: FastAPI) -> None:
+    from trameo.jobs.app import jobs_purge
+
+    task = "test.purge"
+    engine = app.state.services.engine
+    # (status, days since its last event, kept by the purge)
+    cases = [
+        ("succeeded", 8, False),
+        ("failed", 8, False),
+        ("cancelled", 8, False),
+        ("aborted", 8, False),
+        ("succeeded", 6, True),
+        ("failed", 6, True),
+        ("todo", 8, True),
+        ("doing", 8, True),
+    ]
+    kept = set()
+    async with engine.begin() as conn:
+        for status, days, keep in cases:
+            job = await conn.scalar(
+                text(
+                    "INSERT INTO procrastinate_jobs (queue_name, task_name)"
+                    " VALUES ('test', :task) RETURNING id"
+                ),
+                {"task": task},
+            )
+            # Changed after the insertion, as the queue does: its triggers write the events.
+            await conn.execute(
+                text(
+                    "UPDATE procrastinate_jobs SET"
+                    " status = CAST(:status AS procrastinate_job_status) WHERE id = :job"
+                ),
+                {"status": status, "job": job},
+            )
+            await conn.execute(
+                text(
+                    "UPDATE procrastinate_events SET at = now() - make_interval(days => :days)"
+                    " WHERE job_id = :job"
+                ),
+                {"days": days, "job": job},
+            )
+            # A scheduled job is also known by the table that avoids running it twice.
+            await conn.execute(
+                text(
+                    "INSERT INTO procrastinate_periodic_defers"
+                    " (task_name, defer_timestamp, job_id) VALUES (:task, :job, :job)"
+                ),
+                {"task": task, "job": job},
+            )
+            if keep:
+                kept.add(job)
+
+    queue = procrastinate.App(
+        connector=procrastinate.PsycopgConnector(conninfo=get_settings().database_url_sync)
+    )
+    try:
+        async with queue.open_async():
+            context = cast(procrastinate.JobContext, SimpleNamespace(app=queue))
+            await cast(Any, jobs_purge).func(context, 0)
+        async with engine.connect() as conn:
+            left = await conn.scalars(
+                text("SELECT id FROM procrastinate_jobs WHERE task_name = :task"), {"task": task}
+            )
+            assert set(left) == kept
+            orphans = await conn.scalar(
+                text(
+                    "SELECT count(*) FROM procrastinate_events e WHERE NOT EXISTS"
+                    " (SELECT 1 FROM procrastinate_jobs j WHERE j.id = e.job_id)"
+                )
+            )
+            assert orphans == 0
+    finally:
+        async with engine.begin() as conn:
+            await conn.execute(
+                text("DELETE FROM procrastinate_jobs WHERE task_name = :task"), {"task": task}
+            )
+            await conn.execute(
+                text("DELETE FROM procrastinate_periodic_defers WHERE task_name = :task"),
+                {"task": task},
+            )
