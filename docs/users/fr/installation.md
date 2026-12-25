@@ -14,10 +14,10 @@ Cette page s'adresse à la personne qui gère un serveur Trameo. Le serveur n'a 
    curl -fsSL -o .env https://raw.githubusercontent.com/amigne/trameo/master/.env.example
    ```
 
-2. Ouvrez `.env` et remplissez `POSTGRES_PASSWORD`, le mot de passe de la base de données. Il n'a pas de valeur par défaut, et rien ne démarre tant qu'il est vide. Choisissez un mot de passe long et aléatoire, par exemple avec :
+2. Ouvrez `.env` et remplissez `POSTGRES_PASSWORD`, le mot de passe de la base de données. Il n'a pas de valeur par défaut, et rien ne démarre tant qu'il est vide. Choisissez un mot de passe long et aléatoire, avec des lettres et des chiffres seulement : des caractères comme `/`, `@` ou `#` empêchent Trameo de démarrer. Par exemple :
 
    ```bash
-   openssl rand -base64 24
+   openssl rand -hex 24
    ```
 
 3. Vérifiez `TRAMEO_VERSION`, la version de Trameo qui sera utilisée.

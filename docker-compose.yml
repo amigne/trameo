@@ -57,7 +57,7 @@ x-server-env: &server-env
   TRAMEO_AUTOMATION_PER_DAY: ${TRAMEO_AUTOMATION_PER_DAY:-1000}
   TRAMEO_AUTOMATION_MAX_SECONDS: ${TRAMEO_AUTOMATION_MAX_SECONDS:-300}
   TRAMEO_AUTOMATION_ALLOWED_NETWORKS: ${TRAMEO_AUTOMATION_ALLOWED_NETWORKS:-}
-  TRAMEO_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-trameo}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is empty or missing, choose one in .env (for example openssl rand -base64 24)}@postgres:5432/${POSTGRES_DB:-trameo}
+  TRAMEO_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-trameo}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is empty or missing, choose one in .env with letters and digits only (for example openssl rand -hex 24)}@postgres:5432/${POSTGRES_DB:-trameo}
 
 services:
   postgres:
@@ -67,7 +67,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-trameo}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is empty or missing, choose one in .env (for example openssl rand -base64 24)}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is empty or missing, choose one in .env with letters and digits only (for example openssl rand -hex 24)}
       POSTGRES_DB: ${POSTGRES_DB:-trameo}
     volumes:
       # Since PostgreSQL 18, the image stores data in /var/lib/postgresql/<version>/
