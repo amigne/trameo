@@ -54,7 +54,7 @@ def upgrade() -> None:
     if not available:
         raise RuntimeError(
             "The PostgreSQL extension 'vector' (pgvector) is missing: use the image "
-            "pgvector/pgvector:0.8.7-pg19-trixie (see docker-compose.yml), then migrate again."
+            "pgvector/pgvector:1.0.0-pg19-trixie (see docker-compose.yml), then migrate again."
         )
     op.create_table(
         "comment_index",
