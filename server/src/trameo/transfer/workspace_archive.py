@@ -81,8 +81,9 @@ def _diff(text: Text | XmlText) -> list[list[Any]]:
 # Trameo's own documents hold no array. Reading one item walks through those before it: a
 # longer array is read at once, the shared types it may hold as plain values.
 _LONG_ARRAY: Final = 2000
-# Runs of a text past which it is written again rather than changed run by run.
-_MANY_RUNS: Final = 200
+# Runs of a text to change times all of its runs, past which it is written again whole: the
+# positions kept into it (comment anchors) are then lost.
+_MAX_CHANGING: Final = 1_000_000
 
 
 def _encode(value: Any) -> dict[str, Any]:
@@ -285,8 +286,8 @@ def remap_in_place(value: Any, ids: Mapping[str, str]) -> bool:
     """Replaces, in a shared type of a document, every id of `ids` (lowercase keys): in
     plain values and keys of maps, items of arrays, names and values of the attributes of
     elements, formatting and embedded elements of texts. Unlike `remap`, it keeps the
-    document's items, so relative positions into it (comment anchors) stay valid. Returns
-    True if anything changed."""
+    document's items, so relative positions into it (comment anchors) stay valid, except in
+    a text where thousands of runs change. Returns True if anything changed."""
     if isinstance(value, Map):
         return _remap_map(value, ids)
     if isinstance(value, Array):
@@ -363,10 +364,15 @@ def _remap_text(value: Text | XmlText, ids: Mapping[str, str]) -> bool:
     changed = False
     offset = 0
     runs = list(value.diff())
-    if len(runs) > _MANY_RUNS and not any(isinstance(chunk, _SHARED) for chunk, _ in runs):
+    if not any(isinstance(chunk, _SHARED) for chunk, _ in runs):
         new_runs = [[chunk, remap(attrs, ids) if attrs else attrs] for chunk, attrs in runs]
-        if all(new[1] == old[1] for new, old in zip(new_runs, runs, strict=True)):
+        count = sum(new[1] != old[1] for new, old in zip(new_runs, runs, strict=True))
+        if count == 0:
             return False
+        rewritten = count * len(runs) > _MAX_CHANGING
+    else:
+        rewritten = False
+    if rewritten:
         # Written again whole: changing a run goes past all those before it.
         end = sum(_text_length(chunk) for chunk, _ in runs)
         del value[0:end]

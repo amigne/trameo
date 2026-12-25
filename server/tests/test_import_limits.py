@@ -208,3 +208,15 @@ def test_a_merge_too_long_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(page_merge, "MAX_MERGED_BLOCKS", 0)
     with pytest.raises(MergeError):
         merged_update(page, page, {})
+
+
+def test_a_long_text_with_one_link_keeps_its_items() -> None:
+    runs: list[list[Any]] = [["ab", {"bold": True} if i % 2 else None] for i in range(2000)]
+    runs.append(["c", {"link": {"href": f"/p/{MERGED}"}}])
+    paragraph = {"element": "paragraph", "attrs": {}, "children": [{"xmltext": runs}]}
+    doc = decode_doc({"content": {"xml": [paragraph]}})
+    size = len(doc.get_update())
+    update = remapped_update(doc.get_update(), {MERGED: KEPT})
+    # Only the link is written, not the text: what points into it stays valid.
+    assert update is not None
+    assert len(update) < 1000 < size
