@@ -15,7 +15,7 @@ import asyncio
 import json
 import logging
 import time
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 from uuid import UUID
@@ -23,6 +23,7 @@ from uuid import UUID
 from pycrdt import Doc
 
 from trameo.core.actor import Acting
+from trameo.core.update_shape import UpdateIncomplete, UpdateMalformed, UpdateRefused, shape_of
 from trameo.sync.protocol import (
     AwarenessEntry,
     AwarenessFrame,
@@ -37,12 +38,14 @@ from trameo.sync.protocol import (
     encode_sync,
 )
 from trameo.sync.store import DocStore
-from trameo.sync.touched import tracking
+from trameo.sync.touched import prune, tracking
 
 logger = logging.getLogger(__name__)
 
 EMPTY_UPDATE = b"\x00\x00"
 SNAPSHOT_EVERY = 200
+# Size from which an update is looked at in a thread.
+_LARGE_UPDATE = 64 * 1024
 # Pending subscriptions per connection beyond which the client is deemed at fault.
 MAX_PENDING = 256
 # Pending subscriptions of one account, all its connections together (#463): each one is
@@ -69,9 +72,11 @@ Authorize = Callable[[object, str, Action], Awaitable[Decision]]
 # server itself).
 OnChange = Callable[[str, Doc[Any], object | None], None]
 # Checks the content of an update a connection may write, before it is applied (comments,
-# ADR 0031): (principal, document id, document as it is, update) -> accepted. The document
-# must be left untouched.
-Check = Callable[[object, str, Doc[Any], bytes], Awaitable[bool]]
+# ADR 0031): (principal, document id, document as it is, update) -> the update to apply, None
+# to refuse it. The document must be left untouched.
+Check = Callable[[object, str, Doc[Any], bytes], Awaitable[bytes | None]]
+# What is held in memory of a stored document: (document id, document) -> document.
+Prepare = Callable[[str, Doc[Any]], Doc[Any]]
 # The account behind a principal, recorded with its updates (page history, #87); None: an
 # unknown writer or the server itself.
 AuthorOf = Callable[[object | None], UUID | None]
@@ -134,14 +139,19 @@ class SyncHub:
         check: Check | None = None,
         author_of: AuthorOf | None = None,
         item_map: str | None = None,
+        prepare: Prepare | None = None,
+        roots: Mapping[str, Any] | None = None,
     ) -> None:
         self._store = store
+        self._prepare = prepare
         self._authorize = authorize
         self._on_change = on_change
         self._check = check
         self._author_of = author_of
         # Name of the map whose entries an update touches is recorded with it (#87).
         self._item_map = item_map
+        # The top-level types of the documents, by name: an update may not write in others.
+        self._roots = roots
         self._rooms: dict[str, Room] = {}
         self._loading: dict[str, asyncio.Task[Room]] = {}
         # Callers waiting for a room being loaded, by document.
@@ -197,7 +207,14 @@ class SyncHub:
     async def _load(self, doc_id: str) -> Room:
         try:
             loaded = await self._store.load(doc_id)
-            room = Room(doc_id, loaded.doc, loaded.last_update_id, loaded.updates_since_snapshot)
+            doc, updates = loaded.doc, loaded.updates_since_snapshot
+            if self._prepare is not None and (prepared := self._prepare(doc_id, doc)) is not doc:
+                doc = prepared
+                if updates:
+                    # What was left out stays out: the next loading starts from here.
+                    await self._store.snapshot(doc_id, loaded.last_update_id, doc.get_update())
+                    updates = 0
+            room = Room(doc_id, doc, loaded.last_update_id, updates)
             # Kept only if someone still waits for it.
             if self._wanted.get(doc_id):
                 self._rooms[doc_id] = room
@@ -356,25 +373,31 @@ class SyncHub:
         refused by the content check (nothing is applied)."""
         if peer is not None:
             principal = peer.principal
-        frame = SyncFrame(room.doc_id, SyncStep.UPDATE, payload)
         async with room.lock:
-            if (
-                peer is not None
-                and self._check is not None
-                and not await self._check(peer.principal, room.doc_id, room.doc, payload)
-            ):
-                logger.warning("sync: update of %s refused by the content check", room.doc_id)
+            looked = await self._look(room, payload, self._roots if peer is not None else None)
+            if looked is None:
+                if peer is None:
+                    raise ValueError("update refused: malformed or nested too deep")
                 return False
+            payload, extends = looked
+            if peer is not None and self._check is not None:
+                checked = await self._check(peer.principal, room.doc_id, room.doc, payload)
+                if checked is None:
+                    logger.warning("sync: update of %s refused by the content check", room.doc_id)
+                    return False
+                payload = checked
             try:
-                with tracking(room.doc, self._item_map) as tracked:
-                    room.doc.apply_update(frame.payload)
+                with tracking(
+                    room.doc, self._item_map, self._roots if extends else None
+                ) as tracked:
+                    room.doc.apply_update(payload)
             except ValueError as exc:
                 raise ProtocolError("invalid Yjs update") from exc
             author = self._author_of(principal) if self._author_of is not None else None
             acting = principal if isinstance(principal, Acting) else None
             room.last_update_id = await self._store.append(
                 room.doc_id,
-                frame.payload,
+                payload,
                 author,
                 tracked.record(),
                 acting.automation_id if acting else None,
@@ -382,7 +405,7 @@ class SyncHub:
                 tracked.changes(),
             )
             room.updates_since_snapshot += 1
-            message = encode_sync(room.doc_id, SyncStep.UPDATE, frame.payload)
+            message = encode_sync(room.doc_id, SyncStep.UPDATE, payload)
             for other in room.peers:
                 if other is not peer:
                     other.send(message)
@@ -394,7 +417,47 @@ class SyncHub:
             if room.updates_since_snapshot >= SNAPSHOT_EVERY:
                 await self._store.snapshot(room.doc_id, room.last_update_id, room.doc.get_update())
                 room.updates_since_snapshot = 0
+        if tracked.too_deep and self._roots is not None:
+            await self._prune(room, tracked.too_deep)
         return True
+
+    async def _look(
+        self, room: Room, payload: bytes, roots: Mapping[str, Any] | None
+    ) -> tuple[bytes, bool] | None:
+        """The update to apply and whether it goes inside what the document holds, None when
+        it is refused. Changes that come before those they depend on are left out: the
+        device sends them again when it reconnects. `roots`: the top-level types a device may
+        write in."""
+        state = room.doc.get_state()
+        try:
+            if len(payload) < _LARGE_UPDATE:
+                shape = shape_of(payload, state, roots)
+            else:
+                shape = await asyncio.to_thread(shape_of, payload, state, roots)
+            return payload, shape.extends
+        except UpdateMalformed as exc:
+            raise ProtocolError("invalid Yjs update") from exc
+        except UpdateRefused as exc:
+            logger.warning("sync: update of %s refused: %s", room.doc_id, exc)
+            return None
+        except UpdateIncomplete:
+            copy: Doc[Any] = Doc()
+            copy.apply_update(room.doc.get_update())
+            before = copy.get_state()
+            copy.apply_update(payload)
+            return copy.get_update(before), True
+
+    async def _prune(self, room: Room, paths: set[tuple[Any, ...]]) -> None:
+        """Removes shared types put too deep one update after the other: past thousands of
+        levels, removing them would take more than the stack of the process."""
+        if self._roots is None:
+            return
+        logger.warning("sync: content nested too deep removed from %s", room.doc_id)
+        copy: Doc[Any] = Doc()
+        copy.apply_update(room.doc.get_update())
+        before = copy.get_state()
+        prune(copy, self._roots, paths)
+        await self._apply(None, room, copy.get_update(before))
 
     async def retry_pending(self, accounts: Iterable[UUID] | None = None) -> None:
         """Evaluates the pending subscriptions again, once a tree was projected: only a tree

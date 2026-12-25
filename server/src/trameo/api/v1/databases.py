@@ -15,6 +15,7 @@ from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, ServicesDep
 from trameo.api.v1.pages import page_access
+from trameo.core.pause import Pause
 from trameo.core.token_scope import for_model
 from trameo.documents.linked import load_linked
 from trameo.documents.models import Page
@@ -22,6 +23,7 @@ from trameo.documents.properties import (
     COMPUTED_TYPES,
     LinkedColumns,
     PropertyDef,
+    ValueReader,
     database_columns,
 )
 from trameo.documents.rows import (
@@ -213,15 +215,19 @@ async def get_database(database_id: UUID, services: ServicesDep, user: CurrentUs
     root = await _tree(services, page)
     db = await services.store.load(str(database_id))
     linked = await _linked(services, page, root, db.doc)
+    columns = database_columns(db.doc, linked)
+    reader = ValueReader(columns)
+    rows = []
+    pause = Pause()
+    for node in database_rows(root, database_id):
+        await pause()
+        rows.append(RowOut.of(read_row(root, db.doc, node, linked, reader)))
     return DatabaseOut(
         id=page.id,
         workspace_id=page.workspace_id,
         title=page.title,
-        columns=[ColumnOut.of(p) for p in database_columns(db.doc, linked)],
-        rows=[
-            RowOut.of(read_row(root, db.doc, node, linked))
-            for node in database_rows(root, database_id)
-        ],
+        columns=[ColumnOut.of(p) for p in columns],
+        rows=rows,
     )
 
 

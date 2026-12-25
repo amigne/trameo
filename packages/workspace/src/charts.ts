@@ -283,8 +283,9 @@ export function chartData(
           keys.push({ key: at, kind, option: null });
           at = nextBucket(at, settings.bucket);
         }
+        const listed = new Set(keys.map((k) => k.key));
         for (const day of days) {
-          if (!keys.some((k) => k.key === day)) keys.push({ key: day, kind, option: null });
+          if (!listed.has(day)) keys.push({ key: day, kind, option: null });
         }
         keys.sort((a, b) => (a.key < b.key ? -1 : 1));
       }

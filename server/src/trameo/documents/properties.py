@@ -23,7 +23,7 @@ import re
 import time
 import unicodedata
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
@@ -31,6 +31,7 @@ from uuid import UUID
 
 from pycrdt import Doc, Map, Text
 
+from trameo.core.attributes import is_day
 from trameo.core.i18n import tr
 from trameo.core.planned import (  # noqa: F401  (re-exported)
     PlannedColumn,
@@ -145,10 +146,21 @@ def former_member() -> str:
 
 TAG_COLORS = ("gray", "red", "orange", "yellow", "green", "blue", "purple", "pink")
 MAX_PROPERTIES = 200
+# Formulas of a cycle followed before giving up.
+MAX_CYCLE = 32
+# Definitions read in a document: more than `MAX_PROPERTIES`, which people adding some at
+# the same time can go past.
+MAX_READ_PROPERTIES = 2 * MAX_PROPERTIES
 MAX_PROPERTY_NAME = 80
 MAX_OPTIONS = 200
+# Options read in a document, as for the definitions above.
+MAX_READ_OPTIONS = 2 * MAX_OPTIONS
 MAX_TEXT_VALUE = 2000
 MAX_MULTI = 50
+# Characters read of the title of a page (`documents.tree`).
+MAX_TITLE = 1000
+# The last moment a date can name (the end of the year 9999), in milliseconds.
+MAX_TIME_MS = 253_402_300_799_999
 
 _DATE_VALUE = re.compile(r"\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}Z)?")
 MAX_FILE_NAME = 255
@@ -225,9 +237,14 @@ class PropertyDef:
     # "date" or "text") or its error (`documents.rollup.RollupErrorCode`).
     rollup_type: str | None = None
     rollup_error: str | None = None
+    # The names of the options by id.
+    names: dict[str, str] = field(init=False, repr=False, compare=False, default_factory=dict)
+
+    def __post_init__(self) -> None:
+        self.names.update((o.id, o.name) for o in self.options)
 
     def option_name(self, option_id: object) -> str | None:
-        return next((o.name for o in self.options if o.id == option_id), None)
+        return self.names.get(option_id) if isinstance(option_id, str) else None
 
 
 def clean_property_name(name: str) -> str:
@@ -262,7 +279,7 @@ def _options(raw: object) -> tuple[OptionDef, ...]:
                 order if isinstance(order, str) else "",
             )
         )
-    return tuple(sorted(out, key=lambda o: (o.order, o.id)))
+    return tuple(sorted(out, key=lambda o: (o.order, o.id))[:MAX_READ_OPTIONS])
 
 
 def _reverse_id(kind: str, raw: object) -> str | None:
@@ -336,7 +353,7 @@ def database_columns(doc: Doc[Any], linked: LinkedColumns | None = None) -> list
 def formula_types(props: list[PropertyDef]) -> dict[str, formula.FormulaType]:
     """Static type of the result of each formula of `props`, by property id (the
     `formulaType` of `PropertySnapshot` in TS); "any" when it does not parse or loops."""
-    by_name = {p.name.lower(): p for p in props}
+    by_name = first_by_name(props)
     trees: dict[str, formula.Node | None] = {}
     for prop in props:
         if prop.type != "formula":
@@ -345,43 +362,14 @@ def formula_types(props: list[PropertyDef]) -> dict[str, formula.FormulaType]:
             trees[prop.id] = formula.parse_formula(prop.formula)
         except formula.FormulaError:
             trees[prop.id] = None
-    # Formulas being typed → their depth. A type is kept once known (#455: formulas reading
-    # the previous ones made typing exponential), unless it went through a formula being
-    # typed further up: within a cycle, such a type depends on where typing started.
-    typing: dict[str, int] = {}
-    reached: list[int] = []
     known: dict[str, formula.FormulaType] = {}
-
-    def type_of(prop: PropertyDef) -> formula.FormulaType:
-        if prop.id in known:
-            return known[prop.id]
-        tree = trees.get(prop.id)
-        if tree is None:
-            return "any"
-        if prop.id in typing:
-            # A cycle: "any" here, and the formulas typed since then depend on it.
-            reached[-1] = min(reached[-1], typing[prop.id])
-            return "any"
-        depth = len(typing)
-        typing[prop.id] = depth
-        reached.append(depth)
-        try:
-            found = formula.formula_type(tree, read)
-        finally:
-            del typing[prop.id]
-            lowest = reached.pop()
-        if lowest >= depth:
-            known[prop.id] = found
-        elif reached:
-            reached[-1] = min(reached[-1], lowest)
-        return found
 
     def read(name: str) -> formula.FormulaType:
         target = by_name.get(clean_property_name(name).lower())
         if target is None:
             return "any"
         if target.type == "formula":
-            return type_of(target)
+            return known.get(target.id, "any")
         if target.type == ROLLUP:
             return (
                 "number"
@@ -397,7 +385,38 @@ def formula_types(props: list[PropertyDef]) -> dict[str, formula.FormulaType]:
             return "date"
         return "text" if target.type in PROPERTY_TYPES else "any"
 
-    return {p.id: type_of(p) for p in props if p.type == "formula"}
+    # Each formula typed once, after those it reads. Those of a cycle, or that read one, are
+    # typed last, what they read and is not known yet being "any": the result does not
+    # depend on where typing starts.
+    order, looping = _reading_order(by_name, trees)
+    for prop_id in order:
+        tree = trees[prop_id]
+        known[prop_id] = "any" if tree is None else formula.formula_type(tree, read)
+    late = {i: formula.formula_type(tree, read) for i in looping if (tree := trees[i]) is not None}
+    return {**known, **late}
+
+
+def _reading_order(
+    by_name: Mapping[str, PropertyDef], trees: Mapping[str, formula.Node | None]
+) -> tuple[list[str], list[str]]:
+    """The formulas (`trees`: by property id, None when one does not parse), each after those
+    it reads; then those in a cycle or reading one, in their order."""
+    reads: dict[str, set[str]] = {}
+    readers: dict[str, list[str]] = {i: [] for i in trees}
+    for prop_id, tree in trees.items():
+        names = formula.formula_properties(tree) if tree is not None else []
+        targets = (by_name.get(clean_property_name(name).lower()) for name in set(names))
+        reads[prop_id] = {t.id for t in targets if t is not None and t.id in trees}
+        for target in reads[prop_id]:
+            readers[target].append(prop_id)
+    waiting = {prop_id: len(found) for prop_id, found in reads.items()}
+    order = [prop_id for prop_id, count in waiting.items() if count == 0]
+    for done in order:  # grows as formulas become ready
+        for reader in readers[done]:
+            waiting[reader] -= 1
+            if waiting[reader] == 0:
+                order.append(reader)
+    return order, [prop_id for prop_id, count in waiting.items() if count > 0]
 
 
 def column_value_type(prop: PropertyDef, formulas: Mapping[str, str] | None = None) -> str:
@@ -459,7 +478,14 @@ def read_properties(doc: Doc[Any]) -> list[PropertyDef]:
                 rollup_function=rollup[2],
             )
         )
-    return sorted(out, key=lambda p: (p.order, p.id))
+    return sorted(out, key=lambda p: (p.order, p.id))[:MAX_READ_PROPERTIES]
+
+
+def _is_date(value: object) -> bool:
+    """A day that exists, with a time or not."""
+    return (
+        isinstance(value, str) and _DATE_VALUE.fullmatch(value) is not None and is_day(value[:10])
+    )
 
 
 def normalize_value(prop: PropertyDef, raw: object) -> Any:
@@ -477,18 +503,17 @@ def normalize_value(prop: PropertyDef, raw: object) -> Any:
         if not isinstance(raw, dict):
             return None
         start, end = raw.get("start"), raw.get("end")
-        if not isinstance(start, str) or not _DATE_VALUE.fullmatch(start):
+        if not _is_date(start):
             return None
-        if isinstance(end, str) and _DATE_VALUE.fullmatch(end):
+        if _is_date(end):
             return {"start": start, "end": end}
         return {"start": start}
-    known = {o.id for o in prop.options}
     if kind == "select":
-        return raw if isinstance(raw, str) and raw in known else None
+        return raw if isinstance(raw, str) and raw in prop.names else None
     if kind == "multiSelect":
         if not isinstance(raw, list):
             return None
-        ids = list(dict.fromkeys(v for v in raw if isinstance(v, str) and v in known))
+        ids = list(dict.fromkeys(v for v in raw if isinstance(v, str) and v in prop.names))
         return ids[:MAX_MULTI] or None
     if kind == "files":
         return file_items(raw) or None
@@ -509,7 +534,7 @@ def page_titles(root: Doc[Any]) -> dict[str, str]:
         if not isinstance(entry, Map) or entry.get("trashedAt"):
             continue
         title = entry.get("title")
-        text = str(title).strip() if isinstance(title, Text | str) else ""
+        text = str(title)[:MAX_TITLE].strip() if isinstance(title, Text | str) else ""
         titles[key] = text or tr("Untitled")
     return titles
 
@@ -533,6 +558,8 @@ def property_file_ids(doc: Doc[Any]) -> set[UUID]:
 
 def _time_value(ms: object) -> dict[str, str] | None:
     if isinstance(ms, bool) or not isinstance(ms, int | float) or not math.isfinite(ms) or ms <= 0:
+        return None
+    if ms > MAX_TIME_MS:
         return None
     moment = datetime.fromtimestamp(ms / 1000, tz=UTC)
     return {"start": moment.strftime("%Y-%m-%dT%H:%MZ")}
@@ -627,79 +654,132 @@ def formula_results(
 ) -> dict[str, formula.Result]:
     """Results of the formulas of a page, by property id, from its other values; the day
     and minute are UTC on the server (`PropertySnapshot.formulas` in TS)."""
-    moment = now or datetime.now(UTC)
-    by_name = {p.name.lower(): p for p in props}
-    results: dict[str, formula.Result] = {}
-    running: set[str] = set()
+    return ValueReader(props).formulas(values, title, people, now, titles)
 
-    def result(prop: PropertyDef) -> formula.Result:
-        if prop.id in results:
-            return results[prop.id]
-        running.add(prop.id)
-        out = formula.run_formula(prop.formula, context)
-        running.discard(prop.id)
-        results[prop.id] = out
-        return out
 
-    def read(name: str) -> formula.Value:
-        target = by_name.get(clean_property_name(name).lower())
-        if target is None:
-            raise formula.FormulaError("property", name)
-        if target.type != "formula":
-            return _formula_input(target, values.get(target.id), people or {}, titles)
-        if target.id in running:
-            raise formula.FormulaError("cycle", target.name)
-        inner = result(target)
-        if inner.error is not None:
-            raise inner.error
-        return inner.value
+# What the formulas of the pages read together may cost, in the units of
+# `formula.MAX_WORK`, and the characters of text they may give.
+MAX_READER_WORK = 1_000_000_000
+MAX_READER_TEXT = 50_000_000
 
-    context = formula.Context(
-        prop=read,
-        title=title.strip(),
-        today=moment.strftime("%Y-%m-%d"),
-        now=moment.strftime("%Y-%m-%dT%H:%MZ"),
-    )
+
+def first_by_name(props: Iterable[PropertyDef]) -> dict[str, PropertyDef]:
+    """The properties by lowercase name; the first one wins (`byName` in TS)."""
+    found: dict[str, PropertyDef] = {}
     for prop in props:
-        if prop.type == "formula":
-            result(prop)
-    return results
+        found.setdefault(prop.name.lower(), prop)
+    return found
 
 
-def _all_values(
-    props: list[PropertyDef],
-    entry: Map[Any] | None,
-    stamps: Map[Any] | None,
-    people: Mapping[str, str] | None,
-    titles: Mapping[str, str] | None = None,
-    linked: Mapping[str, Any] | None = None,
-) -> dict[str, Any]:
-    values = {p.id: _value(p, entry, stamps) for p in props if p.type != "formula"}
-    for prop in props:
-        if prop.type == REVERSE_RELATION:
-            values[prop.id] = list((linked or {}).get(prop.id) or []) or None
-        elif prop.type == ROLLUP:
-            values[prop.id] = (linked or {}).get(prop.id)
-    if any(p.type == "formula" for p in props):
-        title = stamps.get("title") if stamps is not None else None
-        text = str(title) if isinstance(title, Text | str) else ""
-        results = formula_results(props, values, text, people, titles=titles)
-        for prop_id, result in results.items():
-            values[prop_id] = None if result.error else formula_output(result.value)
-    return values
+class ValueReader:
+    """Reads the values of pages carrying the same properties (`database_columns`), whose
+    formulas are parsed and put in order once, however many pages are read. What they
+    compute for all these pages has a limit too (`MAX_READER_WORK`, `MAX_READER_TEXT`):
+    past it, they give the error of a text that is too long."""
 
+    def __init__(self, props: list[PropertyDef]) -> None:
+        self.props = props
+        self._work = 0
+        self._text = 0
+        self._stored = [p for p in props if p.type != "formula"]
+        self._linked = [p for p in props if p.type in LINKED_TYPES]
+        self._by_name = first_by_name(props)
+        self._parsed: dict[str, formula.Node | formula.FormulaError] = {}
+        for prop in props:
+            if prop.type == "formula":
+                try:
+                    self._parsed[prop.id] = formula.parse_formula(prop.formula)
+                except formula.FormulaError as error:
+                    self._parsed[prop.id] = error
+        trees = {
+            i: None if isinstance(tree, formula.FormulaError) else tree
+            for i, tree in self._parsed.items()
+        }
+        order, looping = _reading_order(self._by_name, trees)
+        self._order = [*order, *looping]
 
-def row_values(
-    props: list[PropertyDef],
-    entry: Map[Any] | None,
-    stamps: Map[Any] | None,
-    people: Mapping[str, str] | None = None,
-    titles: Mapping[str, str] | None = None,
-) -> dict[str, Any]:
-    """Every value of a row by property id (None when empty), formulas included, from its
-    entry in the database document and its root entry (`stamps`); the reverse relations
-    and rollups of the row have no value here."""
-    return _all_values(props, entry, stamps, people, titles)
+    def formulas(
+        self,
+        values: Mapping[str, Any],
+        title: str = "",
+        people: Mapping[str, str] | None = None,
+        now: datetime | None = None,
+        titles: Mapping[str, str] | None = None,
+    ) -> dict[str, formula.Result]:
+        """See `formula_results`."""
+        moment = now or datetime.now(UTC)
+        results: dict[str, formula.Result] = {}
+        running: set[str] = set()
+
+        def result(prop_id: str) -> formula.Result:
+            if prop_id in results:
+                return results[prop_id]
+            tree = self._parsed[prop_id]
+            if isinstance(tree, formula.FormulaError):
+                out = formula.Result(error=tree)
+            elif self._work > MAX_READER_WORK or self._text > MAX_READER_TEXT:
+                out = formula.Result(error=formula.FormulaError("length"))
+            else:
+                running.add(prop_id)
+                out = formula.run_formula(tree, context)
+                running.discard(prop_id)
+            results[prop_id] = out
+            return out
+
+        def read(name: str) -> formula.Value:
+            target = self._by_name.get(clean_property_name(name).lower())
+            if target is None:
+                raise formula.FormulaError("property", name)
+            if target.type != "formula":
+                return _formula_input(target, values.get(target.id), people or {}, titles)
+            # Formulas are computed after those they read: only a cycle goes deep.
+            if target.id in running or len(running) >= MAX_CYCLE:
+                raise formula.FormulaError("cycle", target.name)
+            inner = result(target.id)
+            if inner.error is not None:
+                raise inner.error
+            return inner.value
+
+        context = formula.Context(
+            prop=read,
+            title=title.strip(),
+            today=moment.strftime("%Y-%m-%d"),
+            now=moment.strftime("%Y-%m-%dT%H:%MZ"),
+        )
+        for prop_id in self._order:
+            found = result(prop_id).value
+            if isinstance(found, str):
+                self._text += min(len(found), MAX_TEXT_VALUE)
+        self._work += context.work
+        return results
+
+    def values(
+        self,
+        entry: Map[Any] | None,
+        stamps: Map[Any] | None,
+        people: Mapping[str, str] | None = None,
+        titles: Mapping[str, str] | None = None,
+        linked: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Every value of a page by property id, None when empty."""
+        keys = set(entry.keys()) if entry is not None else set()
+        values = {
+            p.id: _value(p, entry, stamps)
+            if p.type in COMPUTED_TYPES or PROP_PREFIX + p.id in keys
+            else None
+            for p in self._stored
+        }
+        for prop in self._linked:
+            value = (linked or {}).get(prop.id)
+            values[prop.id] = (
+                (list(value or []) or None) if prop.type == REVERSE_RELATION else value
+            )
+        if self._parsed:
+            title = stamps.get("title") if stamps is not None else None
+            text = str(title)[:MAX_TITLE] if isinstance(title, Text | str) else ""
+            for prop_id, result in self.formulas(values, text, people, titles=titles).items():
+                values[prop_id] = None if result.error else formula_output(result.value)
+        return values
 
 
 def page_properties(
@@ -708,12 +788,14 @@ def page_properties(
     stamps: Map[Any] | None = None,
     people: Mapping[str, str] | None = None,
     linked: LinkedColumns | None = None,
+    reader: ValueReader | None = None,
 ) -> list[tuple[PropertyDef, Any]]:
     """Properties a page carries (ADR 0017), in property order: the value, or None when
     the property is empty (`null`) or its value does not fit the type. Computed values
     come from `stamps`, the root entry of the page (by default, its entry in `doc`);
     formulas read people's names in `people`. A reverse relation or a rollup (`linked`,
-    see `LinkedColumns`, of the database `doc`) is carried when it has a value."""
+    see `LinkedColumns`, of the database `doc`) is carried when it has a value. To read
+    several pages of `doc`, give the same `reader` for all of them."""
     found = doc.get("pages", type=Map).get(str(page_id))
     own = linked.values.get(str(page_id)) if linked is not None else None
     # A row without values of its own can still be linked to.
@@ -721,11 +803,12 @@ def page_properties(
     if entry is None and not own:
         return []
     keys = set(entry.keys()) if entry is not None else set()
-    props = database_columns(doc, linked)
-    values = _all_values(props, entry, stamps if stamps is not None else entry, people, linked=own)
+    if reader is None:
+        reader = ValueReader(database_columns(doc, linked))
+    values = reader.values(entry, stamps if stamps is not None else entry, people, linked=own)
     return [
         (prop, values[prop.id])
-        for prop in props
+        for prop in reader.props
         if PROP_PREFIX + prop.id in keys
         or (prop.type in LINKED_TYPES and values[prop.id] is not None)
     ]
@@ -738,17 +821,20 @@ def page_values(
     people: Mapping[str, str] | None = None,
     titles: Mapping[str, str] | None = None,
     linked: LinkedColumns | None = None,
+    reader: ValueReader | None = None,
 ) -> list[tuple[PropertyDef, Any]]:
     """Filled properties of a page, in property order (computed values and `linked`: see
-    `page_properties`; `titles`: pages' titles for relations, see `page_titles`)."""
+    `page_properties`; `titles`: pages' titles for relations, see `page_titles`). To read
+    several pages of `doc`, give the same `reader` for all of them."""
     found = doc.get("pages", type=Map).get(str(page_id))
     own = linked.values.get(str(page_id)) if linked is not None else None
     entry = found if isinstance(found, Map) else None
     if entry is None and not own:
         return []
-    props = database_columns(doc, linked)
-    values = _all_values(props, entry, stamps if stamps is not None else entry, people, titles, own)
-    return [(prop, values[prop.id]) for prop in props if values[prop.id] is not None]
+    if reader is None:
+        reader = ValueReader(database_columns(doc, linked))
+    values = reader.values(entry, stamps if stamps is not None else entry, people, titles, own)
+    return [(prop, values[prop.id]) for prop in reader.props if values[prop.id] is not None]
 
 
 def _plain(value: object) -> object:

@@ -154,16 +154,18 @@ def _prelim(value: Any) -> Any:
 def _insert_runs(text: Text | XmlText, runs: Any) -> None:
     if not isinstance(runs, list):
         raise _bad()
-    for run in runs:
+    # From the last one, always at the start: adding at the end would walk the whole text
+    # for each of them.
+    for run in reversed(runs):
         if not isinstance(run, list) or len(run) != 2:
             raise _bad()
         chunk, attrs = run
         if not isinstance(attrs, dict | None):
             raise _bad()
         if isinstance(chunk, str):
-            text.insert(len(text), chunk, attrs)
+            text.insert(0, chunk, attrs)
         else:
-            text.insert_embed(len(text), chunk, attrs)
+            text.insert_embed(0, chunk, attrs)
 
 
 def _fill(target: Any, value: dict[str, Any]) -> None:
@@ -188,11 +190,12 @@ def _fill(target: Any, value: dict[str, Any]) -> None:
         children = value.get("children" if isinstance(target, XmlElement) else "xml")
         if not isinstance(children, list):
             raise _bad()
-        for child in children:
+        # From the last one: appending would walk the whole list for each of them.
+        end = len(target.children)
+        for child in reversed(children):
             if not isinstance(child, dict) or not ({"element", "xmltext"} & child.keys()):
                 raise _bad()
-            target.children.append(_prelim(child))
-            _fill_attached(target.children[len(target.children) - 1], child)
+            _fill_attached(target.children.insert(end, _prelim(child)), child)
 
 
 def _fill_attached(target: Any, value: dict[str, Any]) -> None:

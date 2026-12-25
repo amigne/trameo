@@ -24,8 +24,9 @@ from trameo.automations.schedules import (
     latest_occurrence,
     zone_of,
 )
+from trameo.core.pause import Pause
 from trameo.core.periodic import PeriodicTask
-from trameo.documents.properties import page_values
+from trameo.documents.properties import ValueReader, database_columns, page_values
 from trameo.documents.tree import PageNode, read_tree
 from trameo.workspaces.service import root_doc_id
 
@@ -75,7 +76,10 @@ class TimeTriggers:
         dated: dict[UUID, list[AutomationInfo]] = {}
         for automation in automations:
             if automation.trigger.get("type") == SCHEDULE:
-                started += await self._schedule(automation, now)
+                try:
+                    started += await self._schedule(automation, now)
+                except Exception:
+                    logger.exception("automation %s: its schedule failed", automation.id)
             else:
                 dated.setdefault(automation.workspace_id, []).append(automation)
         for workspace_id, group in dated.items():
@@ -127,6 +131,8 @@ class TimeTriggers:
         started = 0
         for doc in docs:
             entries = doc.get("pages", type=Map)
+            reader = ValueReader(database_columns(doc))
+            pause = Pause()
             for key in list(entries.keys()):
                 try:
                     page_id = UUID(key)
@@ -134,7 +140,8 @@ class TimeTriggers:
                     continue
                 if page_id not in live:
                     continue
-                values = page_values(doc, page_id)
+                await pause()
+                values = page_values(doc, page_id, reader=reader)
                 for automation in automations:
                     started += await self._date(automation, nodes, page_id, values, now)
         return started

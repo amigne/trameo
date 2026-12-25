@@ -62,7 +62,7 @@ from trameo.core.attributes import clean_aliases, is_day
 from trameo.core.i18n import tr
 from trameo.core.planned import Cover, PlannedCollection, PlannedValue
 from trameo.documents.covers import COVER
-from trameo.documents.properties import PropertyWriter
+from trameo.documents.properties import MAX_TITLE, PropertyWriter
 
 SCHEMA_VERSION = 2
 PAGES = "pages"
@@ -87,6 +87,7 @@ FIRST_ORDER = "a0"
 # Bounds of the projection (the values come from clients).
 MAX_ORDER = 128
 MAX_ICON = 64
+MAX_INSTANT = 253_402_300_799_000.0  # the end of 9999
 MAX_KIND = 32
 MAX_TAG_NAME = 60
 MAX_DESCRIPTION = 2000
@@ -151,8 +152,28 @@ def _uuid(value: object) -> UUID | None:
         return None
 
 
+def _key(key: str) -> UUID | None:
+    """The id an entry is stored under, in the one form the clients write: two forms of an
+    id would give two items with the same one."""
+    found = _uuid(key)
+    return found if found is not None and str(found) == key else None
+
+
+def _text(value: str) -> str:
+    """Without the character PostgreSQL does not store."""
+    return value.replace("\x00", "")
+
+
+def _instant(value: object) -> float | None:
+    """An instant in milliseconds, brought back into those a date can hold."""
+    if not isinstance(value, int | float):
+        return None
+    return min(max(float(value), 0.0), MAX_INSTANT) if value == value else 0.0
+
+
 def clean_tag_name(name: str) -> str:
-    return re.sub(r"\s+", " ", unicodedata.normalize("NFC", name)).strip()[:MAX_TAG_NAME]
+    plain = unicodedata.normalize("NFC", _text(name))
+    return re.sub(r"\s+", " ", plain).strip()[:MAX_TAG_NAME]
 
 
 def tag_key(name: str) -> str:
@@ -173,7 +194,7 @@ def read_tags(doc: Doc[Any]) -> TagIndex:
     """Reads the tags, ignoring malformed entries and merging namesakes."""
     raw: list[TagNode] = []
     for key, entry in doc.get(TAGS, type=Map).items():
-        tag_id = _uuid(key)
+        tag_id = _key(key)
         if tag_id is None or not isinstance(entry, Map):
             continue
         name = entry.get("name")
@@ -195,7 +216,7 @@ def read_tree(doc: Doc[Any]) -> list[PageNode]:
     pages = doc.get(PAGES, type=Map)
     nodes: list[PageNode] = []
     for key, entry in pages.items():
-        page_id = _uuid(key)
+        page_id = _key(key)
         if page_id is None or not isinstance(entry, Map):
             continue
         title = entry.get("title")
@@ -207,11 +228,11 @@ def read_tree(doc: Doc[Any]) -> list[PageNode]:
             PageNode(
                 id=page_id,
                 parent_id=_uuid(entry.get("parent")),
-                order=order[:MAX_ORDER] if isinstance(order, str) else "",
-                title=str(title) if isinstance(title, Text) else "",
-                icon=icon[:MAX_ICON] if isinstance(icon, str) else None,
-                trashed_at_ms=float(trashed) if isinstance(trashed, int | float) else None,
-                kind=kind[:MAX_KIND] if isinstance(kind, str) and kind else "page",
+                order=_text(order)[:MAX_ORDER] if isinstance(order, str) else "",
+                title=_text(str(title)[:MAX_TITLE]) if isinstance(title, Text) else "",
+                icon=_text(icon)[:MAX_ICON] if isinstance(icon, str) else None,
+                trashed_at_ms=_instant(trashed),
+                kind=(_text(kind)[:MAX_KIND] if isinstance(kind, str) else "") or "page",
                 tag_ids=_tag_ids(entry),
                 template=entry.get("template") is True,
                 review_at=_day(entry.get("reviewAt")),
@@ -271,7 +292,7 @@ def read_synced(doc: Doc[Any]) -> list[PageNode]:
     removed by the clean-up (#35) is not."""
     nodes: list[PageNode] = []
     for key, entry in doc.get(SYNCED, type=Map).items():
-        sync_id = _uuid(key)
+        sync_id = _key(key)
         if sync_id is None or not _live_synced(entry):
             continue
         nodes.append(PageNode(sync_id, None, "", "", None, None, kind=SYNCED_KIND))

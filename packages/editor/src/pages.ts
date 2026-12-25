@@ -186,6 +186,11 @@ export function anchorOf(text: string): string {
     .replace(/ /g, "-");
 }
 
+function headingLevel(value: unknown): number {
+  const level = Math.trunc(Number(value ?? 1));
+  return Number.isNaN(level) ? 1 : Math.min(Math.max(level, 1), 6);
+}
+
 /** Headings of a ProseMirror document (JSON), with their anchor, in order. */
 export function headingsOf(doc: {
   content?: readonly { type: string; attrs?: Record<string, unknown>; content?: unknown }[];
@@ -202,7 +207,7 @@ export function headingsOf(doc: {
       if (node.type === "heading") {
         const text = plain(node).trim();
         if (text) {
-          out.push({ text, level: Number(node.attrs?.level ?? 1), anchor: anchorOf(text) });
+          out.push({ text, level: headingLevel(node.attrs?.level), anchor: anchorOf(text) });
         }
       } else walk(node.content);
     }

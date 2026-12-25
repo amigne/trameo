@@ -7,6 +7,7 @@ from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Response, status
+from pycrdt import Doc
 from pydantic import BaseModel, Field, model_validator
 
 from trameo.access import allows
@@ -29,6 +30,7 @@ from trameo.comments import (
     read_threads,
     remove_comment,
     resolve_thread,
+    whole,
 )
 from trameo.documents.models import Page
 from trameo.identity import SessionUser
@@ -146,6 +148,10 @@ def _thread_or_404(doc: Any, thread_id: str) -> Thread:
     return thread
 
 
+async def _comments(services: Services, page: Page) -> Doc[Any]:
+    return whole((await services.store.load(comments_doc_id(page.id))).doc)
+
+
 @router.get(
     "/{page_id}/comments",
     operation_id="listComments",
@@ -154,7 +160,7 @@ def _thread_or_404(doc: Any, thread_id: str) -> Thread:
 async def list_comments(page_id: UUID, services: ServicesDep, user: CurrentUser) -> CommentsOut:
     """The threads of a page and their comments, oldest first, resolved ones included."""
     page = await _page(services, user, page_id, "read")
-    doc = (await services.store.load(comments_doc_id(page.id))).doc
+    doc = await _comments(services, page)
     return CommentsOut(threads=[ThreadOut.of(t) for t in read_threads(doc)])
 
 
@@ -174,7 +180,7 @@ async def add_page_comment(
     """A new comment on the whole page, or a reply in `thread_id`. Returns its thread."""
     page = await _page(services, user, page_id, "comment")
     content = _content(body)
-    doc = (await services.store.load(comments_doc_id(page.id))).doc
+    doc = await _comments(services, page)
     if body.thread_id is not None:
         _thread_or_404(doc, body.thread_id)
     thread_id, update = add_comment(doc, str(user.user.id), content, body.thread_id)
@@ -195,7 +201,7 @@ async def update_thread(
 ) -> ThreadOut:
     """Resolves or reopens a thread."""
     page = await _page(services, user, page_id, "comment")
-    doc = (await services.store.load(comments_doc_id(page.id))).doc
+    doc = await _comments(services, page)
     _thread_or_404(doc, thread_id)
     update = resolve_thread(doc, thread_id, str(user.user.id), body.resolved)
     if update is not None:
@@ -206,7 +212,7 @@ async def update_thread(
 async def _own_comment(
     services: Services, user: SessionUser, page: Page, comment_id: str, *, manage: bool
 ) -> tuple[Any, Comment]:
-    doc = (await services.store.load(comments_doc_id(page.id))).doc
+    doc = await _comments(services, page)
     comment = find_comment(doc, comment_id)
     if comment is None:
         raise ApiError(status.HTTP_404_NOT_FOUND, "comment_not_found", "Comment not found")

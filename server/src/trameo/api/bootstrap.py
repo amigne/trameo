@@ -35,7 +35,8 @@ from trameo.comments import (
     CommentProjector,
     CommentService,
     parse_comments_doc_id,
-    refusal,
+    review,
+    whole,
 )
 from trameo.core.actor import Acting
 from trameo.core.config import Settings
@@ -69,6 +70,7 @@ from trameo.instance import SettingsService
 from trameo.jobs.notifications import build_notifications
 from trameo.jobs.reading import (
     ExpandPage,
+    RowTemplates,
     member_names,
     page_expander,
     readable_file,
@@ -88,6 +90,7 @@ from trameo.search import (
 from trameo.sync import Decision, DocStore, SyncHub
 from trameo.sync.hub import Action
 from trameo.transfer import ImportJobs
+from trameo.transfer.workspace_archive import ROOT_TYPES
 from trameo.workspaces import WorkspaceInfo, WorkspaceService, parse_root_doc_id, root_doc_id
 
 logger = logging.getLogger(__name__)
@@ -212,22 +215,26 @@ class DocumentAuthorizer:
         role = await self.role(principal, workspace_id)
         return "allow" if allows(role, needed) else "deny"
 
-    async def check(self, principal: object, doc_id: str, doc: Doc[Any], update: bytes) -> bool:
-        """What a connection's update changes (ADR 0031): only comments documents are
-        checked; the write right was granted just before."""
+    async def check(
+        self, principal: object, doc_id: str, doc: Doc[Any], update: bytes
+    ) -> bytes | None:
+        """The update to apply for a connection's one, None if what it changes is refused
+        (ADR 0031): only comments documents are checked; the write right was granted just
+        before."""
         page_id = parse_comments_doc_id(doc_id)
         if page_id is None:
-            return True
+            return update
         if not isinstance(principal, SessionUser):
-            return False
+            return None
         workspace_id = await self._page_workspace(principal, page_id)
         if not workspace_id:
-            return False
+            return None
         role = await self.role(principal, workspace_id)
-        reason = refusal(doc, update, str(principal.user.id), allows(role, "manage"))
+        reason, checked = review(doc, update, str(principal.user.id), allows(role, "manage"))
         if reason is not None:
             logger.warning("comments of page %s: update refused (%s)", page_id, reason)
-        return reason is None
+            return None
+        return checked
 
 
 async def load_held_doc(hub: SyncHub, store: DocStore, doc_id: str) -> Doc[Any]:
@@ -362,6 +369,9 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
     # One registry for the indexing and the services (#558).
     registry = BlockRegistry(installed_modules())
 
+    # Kept between the rows indexed one after the other.
+    row_templates = RowTemplates()
+
     async def page_body(page_id: UUID, doc: Doc[Any]) -> IndexedBody:
         # Read at once: no update can come in between.
         content = page_content(doc)
@@ -378,7 +388,7 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
             page = await documents.get_page(page_id)
             level = page.ai_access if page is not None else "all"
             levels = {"all": ("all",), "local": ("all", "local")}.get(level)
-            expand = page_expander(documents, load_doc, workspace_id, names, levels)
+            expand = page_expander(documents, load_doc, workspace_id, names, levels, row_templates)
             content = await expand(content, page_id)
         return IndexedBody(body_text(content, registry), tuple(ids))
 
@@ -413,6 +423,7 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
             comment_projector.notify(commented, doc)
             return
         writer = writer_of(principal)
+        row_templates.changed(doc_id)
         workspace_id = parse_root_doc_id(doc_id)
         if workspace_id is not None:
             projector.notify(workspace_id, doc)
@@ -435,7 +446,16 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         return None if writer == NOBODY else writer
 
     hub = SyncHub(
-        store, authorizer, on_change, authorizer.check, author_of=author_of, item_map=PAGES
+        store,
+        authorizer,
+        on_change,
+        authorizer.check,
+        author_of=author_of,
+        item_map=PAGES,
+        roots=ROOT_TYPES,
+        # Nothing of a comments document waits for a change that is still to come: it would
+        # take effect without a check (ADR 0031).
+        prepare=lambda doc_id, doc: whole(doc) if parse_comments_doc_id(doc_id) else doc,
     )
     authorizer.hub = hub
 
@@ -689,10 +709,14 @@ async def prepare_instance(services: Services) -> None:
     Page content that no tree holds any more and no workspace owns gets reserved for
     nobody, so that no workspace can claim its id later."""
     for workspace in await services.workspaces.list_all(include_deleted=True):
-        loaded = await services.store.load(workspace.root_doc_id)
-        await services.documents.replace_tree(
-            workspace.id, projected_nodes(loaded.doc), read_tags(loaded.doc)
-        )
+        try:
+            loaded = await services.store.load(workspace.root_doc_id)
+            await services.documents.replace_tree(
+                workspace.id, projected_nodes(loaded.doc), read_tags(loaded.doc)
+            )
+        except Exception:
+            # The other workspaces do not wait for this one to be repaired.
+            logger.exception("workspace %s: its tree cannot be projected", workspace.id)
     orphans = []
     for doc_id in await services.store.stored_doc_ids():
         try:

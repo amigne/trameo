@@ -34,7 +34,7 @@ MAX_ANCHOR_CHARS: Final = 4_000
 MAX_COMMENTS: Final = 10_000
 MAX_THREADS: Final = 10_000
 # Instants, in milliseconds: those a date can hold.
-MAX_TIME_MS: Final = 8.64e15
+MAX_TIME_MS: Final = 253_402_300_799_000.0  # the end of 9999
 
 COMMENT_KEYS: Final = frozenset({"thread", "author", "createdAt", "editedAt", "body"})
 THREAD_KEYS: Final = frozenset({"createdAt", "createdBy", "anchor", "resolvedAt", "resolvedBy"})
@@ -390,8 +390,27 @@ def _changes(before: Mapping[str, Any], after: Mapping[str, Any]) -> Iterator[tu
 def refusal(doc: Doc[Any], update: bytes, actor: str, may_manage: bool) -> str | None:
     """Why a device's update of a comments document is refused (ADR 0031), None if it is
     accepted. `doc` is left untouched: the update is applied to a copy."""
+    return review(doc, update, actor, may_manage)[0]
+
+
+def review(doc: Doc[Any], update: bytes, actor: str, may_manage: bool) -> tuple[str | None, bytes]:
+    """`refusal`, and the update to apply when it is accepted: what the check has seen, and
+    nothing else. A part that waits for changes not received yet is left out, since it would
+    take effect later without a check; the device sends it again when it reconnects."""
+    copy = whole(doc)
+    before = copy.get_state()
+    reason = _refusal(copy, update, actor, may_manage)
+    return reason, b"" if reason is not None else copy.get_update(before)
+
+
+def whole(doc: Doc[Any]) -> Doc[Any]:
+    """A copy of a document without the changes that wait for others."""
     copy: Doc[Any] = Doc()
     copy.apply_update(doc.get_update())
+    return copy
+
+
+def _refusal(copy: Doc[Any], update: bytes, actor: str, may_manage: bool) -> str | None:
     threads_before, comments_before = _entries(copy, THREADS), _entries(copy, COMMENTS)
     try:
         copy.apply_update(update)

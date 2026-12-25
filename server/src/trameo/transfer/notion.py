@@ -2092,7 +2092,10 @@ def notion_date(value: object, time_zone: object = None) -> str | None:
             with contextlib.suppress(ZoneInfoNotFoundError, ValueError):
                 zone = ZoneInfo(time_zone)
         moment = moment.replace(tzinfo=zone)
-    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%MZ")
+    try:
+        return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%MZ")
+    except OverflowError:  # the first or the last day of the calendar
+        return None
 
 
 def date_node(value: object) -> Node | None:

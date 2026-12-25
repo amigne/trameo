@@ -5,6 +5,7 @@ account (its token's owner), as in the editor: it shows in the page history."""
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import urlsplit
@@ -178,7 +179,8 @@ async def _blocks(
     if for_model():
         # A model links only to the pages it may read (#715).
         pages = [p for p in pages if p.ai_access == "all"]
-    outcome = convert(markdown, _Titles(pages), Options(origin="api", page_url_bases=bases))
+    options = Options(origin="api", page_url_bases=bases)
+    outcome = await asyncio.to_thread(convert, markdown, _Titles(pages), options)
     blocks = [dict(block) for block in outcome.doc.get("content", [])]
     return blocks, outcome.warnings
 

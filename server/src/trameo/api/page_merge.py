@@ -101,7 +101,13 @@ async def merge_pages(
     # The tree: relations and subpages follow; the merged page goes to the trash. The kept
     # page takes the AI access of the merged one when it is more restricted (#735).
     nodes = read_tree(root)
-    levels = ai_levels(nodes, effective_parents(nodes))
+    parents = effective_parents(nodes)
+    levels = ai_levels(nodes, parents)
+    # The kept page may be under the merged one: it takes its place in the tree, since it
+    # would otherwise end up under itself.
+    above = parents.get(kept_id)
+    while above is not None and above != other_id:
+        above = parents[above]
     strictness = {"all": 0, "local": 1, "off": 2}
     stricter = levels.get(other_id, "all")
     before = root.get_state()
@@ -111,6 +117,9 @@ async def merge_pages(
             levels.get(kept_id, "all"), 0
         ):
             kept_entry[AI_ACCESS] = stricter
+        if isinstance(kept_entry, Map) and above == other_id:
+            place = parents[other_id]
+            kept_entry["parent"] = str(place) if place is not None else None
         for key, entry in list(entries.items()):
             if key != str(other_id) and isinstance(entry, Map):
                 remap_in_place(entry, ids)

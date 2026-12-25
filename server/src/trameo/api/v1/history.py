@@ -10,6 +10,7 @@ Restoring a version is done by the client, as an ordinary change: it writes the 
 and the entry of the version into the current documents.
 """
 
+import asyncio
 import base64
 from collections.abc import Sequence
 from dataclasses import replace
@@ -34,6 +35,8 @@ router = APIRouter(prefix="/pages", tags=["history"])
 
 # Versions listed at most, the most recent ones.
 MAX_VERSIONS = 1000
+# Blocks compared to count what each version changed, all of them together.
+MAX_COMPARED = 200_000
 # Stamps of an entry (ADR 0022), written by the device along with the change itself: not a
 # change of their own.
 STAMPS = frozenset({"createdBy", "editedAt", "editedBy"})
@@ -112,22 +115,31 @@ async def _content_changes(
     doc: Doc[Any] = Doc()
     current: Session | None = None
     before: list[Any] = []
+    compared = 0
 
-    def close() -> None:
+    async def close() -> None:
+        """Compares the blocks with those before the run; past `MAX_COMPARED` blocks, the
+        runs left are not counted."""
+        nonlocal before, compared
+        if compared > MAX_COMPARED:
+            return
+        after = blocks_of(doc)
         if current is not None:
-            found.setdefault(current.id, ContentChanges()).record(before, blocks_of(doc))
+            found.setdefault(current.id, ContentChanges()).record(before, after)
+        compared += len(before) + len(after)
+        before = after
+        await asyncio.sleep(0)  # the other requests go on between two runs
 
     async for update_id, data in services.store.replay(page_id, upto):
         session = owner.get(update_id)
         if session is not current:
-            close()
+            await close()
             current = session
-            before = blocks_of(doc)
         try:
             doc.apply_update(data)
         except ValueError:
             continue
-    close()
+    await close()
     return found
 
 

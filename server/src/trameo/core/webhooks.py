@@ -6,6 +6,7 @@ HMAC-SHA256, keyed with the secret, of `<unix time>.<body>`. The receiver recomp
 over the raw body and refuses old times (replays).
 """
 
+import asyncio
 import hashlib
 import hmac
 import json
@@ -28,6 +29,8 @@ RESERVED_HEADERS = frozenset(
     {"content-type", "content-length", "host", "user-agent", SIGNATURE_HEADER.lower()}
 )
 TIMEOUT = httpx.Timeout(10.0)
+# The whole exchange, however slowly the receiver answers.
+MAX_SECONDS = 30.0
 METHODS = ("POST", "PUT", "PATCH", "DELETE", "GET")
 MAX_BODY = 256 * 1024
 # The part of a response kept for the next steps.
@@ -149,31 +152,50 @@ async def send_json(
     )
     if len(body) > MAX_BODY:
         raise WebhookError("the body is too large")
-    sent = {**(headers or {}), "User-Agent": USER_AGENT}
+    # Not compressed: the size read is then the size kept.
+    sent = {"Accept-Encoding": "identity", **(headers or {}), "User-Agent": USER_AGENT}
     if payload is not None:
         sent["Content-Type"] = "application/json"
     if secret:
         sent[SIGNATURE_HEADER] = sign(secret, body, int(time.time()))
     try:
-        async with client_for(policy, transport) as client:
-            response = await client.request(
+        async with (
+            asyncio.timeout(MAX_SECONDS),
+            client_for(policy, transport) as client,
+            client.stream(
                 method, url, content=body or None, headers=sent, timeout=TIMEOUT
-            )
+            ) as response,
+        ):
+            status = response.status_code
+            content = await _read(response) if 200 <= status < 300 else b""
+    except TimeoutError as exc:
+        raise WebhookError("the receiver takes too long", temporary=True) from exc
     except BlockedAddress as exc:
         raise WebhookError(f"address not allowed: {exc.host}") from exc
     except httpx.HTTPError as exc:
         raise WebhookError(str(exc) or type(exc).__name__, temporary=True) from exc
-    status = response.status_code
     if not 200 <= status < 300:
         raise WebhookError(f"HTTP {status}", temporary=status in TEMPORARY_STATUSES, status=status)
-    return Reply(status, _reply_body(response))
+    return Reply(status, _reply_body(content, response.headers.get("content-type", "")))
 
 
-def _reply_body(response: httpx.Response) -> Any:
-    content = response.content[:MAX_REPLY]
-    if "json" in response.headers.get("content-type", "") and len(response.content) <= MAX_REPLY:
+async def _read(response: httpx.Response) -> bytes:
+    """The start of the reply, one byte more than what is kept when it is longer. Nothing of a
+    reply compressed all the same."""
+    if response.headers.get("content-encoding", "identity").strip().lower() != "identity":
+        return b""
+    content = bytearray()
+    async for chunk in response.aiter_bytes():
+        content += chunk
+        if len(content) > MAX_REPLY:
+            break
+    return bytes(content[: MAX_REPLY + 1])
+
+
+def _reply_body(content: bytes, media_type: str) -> Any:
+    if "json" in media_type and len(content) <= MAX_REPLY:
         try:
             return json.loads(content)
         except ValueError:
             pass
-    return content.decode("utf-8", errors="replace")
+    return content[:MAX_REPLY].decode("utf-8", errors="replace")

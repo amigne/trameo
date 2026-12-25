@@ -18,6 +18,11 @@ const MAX_TREE_DEPTH = 200;
 // Longest text a formula may build, in characters (#535): each step is checked, so that a
 // short formula cannot double a text again and again.
 const MAX_TEXT = 100_000;
+// Characters of text the formulas of one page may go through, all of them together: past
+// it, the remaining ones give the error of a text that is too long.
+const MAX_WORK = 2_000_000;
+// What each step of a formula counts for.
+const STEP = 50;
 
 export interface FormulaDate {
   readonly date: string;
@@ -488,6 +493,8 @@ export interface FormulaContext {
   readonly today: string;
   /** The current minute (`YYYY-MM-DDTHH:MMZ`). */
   readonly now: string;
+  /** Characters of text gone through so far by the formulas of the page. */
+  readonly work?: { done: number };
 }
 
 const DAY_MS = 86_400_000;
@@ -691,11 +698,15 @@ function unit(value: FormulaValue): string {
 }
 
 function evaluate(node: Node, ctx: FormulaContext): FormulaValue {
+  spend([], ctx);
   switch (node.k) {
     case "lit":
       return node.v;
-    case "prop":
-      return ctx.prop(node.name);
+    case "prop": {
+      const found = ctx.prop(node.name);
+      spend([found], ctx);
+      return found;
+    }
     case "not":
       return !bool(evaluate(node.a, ctx));
     case "neg": {
@@ -707,6 +718,7 @@ function evaluate(node: Node, ctx: FormulaContext): FormulaValue {
       if (node.op === "or") return bool(evaluate(node.a, ctx)) || bool(evaluate(node.b, ctx));
       const a = evaluate(node.a, ctx);
       const b = evaluate(node.b, ctx);
+      spend([a, b], ctx);
       if (["==", "!=", "<", "<=", ">", ">="].includes(node.op)) return compare(node.op, a, b);
       return arithmetic(node.op, a, b);
     }
@@ -723,10 +735,9 @@ function call(node: Extract<Node, { k: "call" }>, ctx: FormulaContext): FormulaV
   }
   const apply = FUNCTIONS.get(node.name);
   if (apply === undefined) throw new FormulaError("function", node.name);
-  return apply(
-    node.args.map((arg) => evaluate(arg, ctx)),
-    ctx,
-  );
+  const args = node.args.map((arg) => evaluate(arg, ctx));
+  spend(args, ctx);
+  return apply(args, ctx);
 }
 
 /** A function of the formulas: its evaluated arguments, as many as given (#566). */
@@ -865,6 +876,14 @@ const FUNCTIONS = new Map<string, FormulaFunction>([
 ]);
 
 export type FormulaResult = { readonly value: FormulaValue } | { readonly error: FormulaError };
+
+/** Counts one step of a page's formulas and the characters it reads (`MAX_WORK`). */
+function spend(values: readonly FormulaValue[], ctx: FormulaContext): void {
+  if (!ctx.work) return;
+  ctx.work.done += STEP;
+  for (const value of values) if (typeof value === "string") ctx.work.done += chars(value);
+  if (ctx.work.done > MAX_WORK) throw new FormulaError("length");
+}
 
 /** The result of a formula for a page; errors are returned, not thrown. */
 export function runFormula(source: string | Node, ctx: FormulaContext): FormulaResult {

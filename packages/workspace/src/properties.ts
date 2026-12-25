@@ -62,6 +62,7 @@ import { collator } from "@trameo/i18n";
 import { generateKeyBetween } from "fractional-indexing";
 import { uuidv4 } from "lib0/random";
 import * as Y from "yjs";
+import { isDay } from "./day.ts";
 import { localDay, utcMinute } from "./days.ts";
 import {
   type FormulaContext,
@@ -69,6 +70,7 @@ import {
   type FormulaResult,
   type FormulaType,
   type FormulaValue,
+  formulaProperties,
   formulaType,
   type Node,
   parseFormula,
@@ -229,8 +231,17 @@ export const PROPERTY_DISPLAYS = ["always", "filled", "hidden"] as const;
 export type PropertyDisplay = (typeof PROPERTY_DISPLAYS)[number];
 
 export const MAX_PROPERTIES = 200;
+/**
+ * Definitions read in a document: more than `MAX_PROPERTIES`, which people adding some at
+ * the same time can go past.
+ */
+const MAX_READ_PROPERTIES = 2 * MAX_PROPERTIES;
+/** Formulas of a cycle followed before giving up. */
+const MAX_CYCLE = 32;
 export const MAX_PROPERTY_NAME = 80;
 const MAX_OPTIONS = 200;
+/** Options read in a document, as for the definitions above. */
+const MAX_READ_OPTIONS = 2 * MAX_OPTIONS;
 export const MAX_TEXT_VALUE = 2000;
 export const MAX_MULTI = 50;
 
@@ -365,7 +376,25 @@ function readOptions(raw: unknown): OptionRecord[] {
   });
   // By name, as in the lists of the application (#392); the order key only breaks ties.
   const byName = collator({ sensitivity: "base", numeric: true });
-  return out.sort((a, b) => byName.compare(a.name, b.name) || byOrder(a, b));
+  const kept = out.length > MAX_READ_OPTIONS ? out.sort(byOrder).slice(0, MAX_READ_OPTIONS) : out;
+  return kept.sort((a, b) => byName.compare(a.name, b.name) || byOrder(a, b));
+}
+
+const OPTION_NAMES = new WeakMap<readonly OptionRecord[], ReadonlyMap<string, string>>();
+
+/** The names of the options of a property, by id. */
+export function optionNames(options: readonly OptionRecord[]): ReadonlyMap<string, string> {
+  let names = OPTION_NAMES.get(options);
+  if (!names) {
+    names = new Map(options.map((o) => [o.id, o.name]));
+    OPTION_NAMES.set(options, names);
+  }
+  return names;
+}
+
+/** A day that exists, with a time or not. */
+function isDate(value: unknown): value is string {
+  return typeof value === "string" && DATE_VALUE.test(value) && isDay(value.slice(0, 10));
 }
 
 /**
@@ -405,16 +434,14 @@ export function normalizeValue(
     case "date": {
       if (typeof raw !== "object" || raw === null) return undefined;
       const { start, end } = raw as { start?: unknown; end?: unknown };
-      if (typeof start !== "string" || !DATE_VALUE.test(start)) return undefined;
-      return typeof end === "string" && DATE_VALUE.test(end) ? { start, end } : { start };
+      if (!isDate(start)) return undefined;
+      return isDate(end) ? { start, end } : { start };
     }
     case "select":
-      return typeof raw === "string" && property.options.some((o) => o.id === raw)
-        ? raw
-        : undefined;
+      return typeof raw === "string" && optionNames(property.options).has(raw) ? raw : undefined;
     case "multiSelect": {
       if (!Array.isArray(raw)) return undefined;
-      const known = new Set(property.options.map((o) => o.id));
+      const known = optionNames(property.options);
       const ids = [...new Set(raw.filter((v): v is string => typeof v === "string"))].filter((id) =>
         known.has(id),
       );
@@ -469,10 +496,10 @@ function formulaInput(
     case "editedTime":
       return { date: (value as DateRange).start };
     case "select":
-      return property.options.find((o) => o.id === value)?.name ?? null;
+      return optionNames(property.options).get(value as string) ?? null;
     case "multiSelect":
       return (value as readonly string[])
-        .map((id) => property.options.find((o) => o.id === id)?.name)
+        .map((id) => optionNames(property.options).get(id))
         .filter(Boolean)
         .join(", ");
     case "person":
@@ -520,16 +547,50 @@ export interface FormulaOptions {
   readonly now?: string;
 }
 
+/**
+ * The formulas (`trees`, by property id), each after those it reads; then those in a cycle
+ * or reading one, in their order.
+ */
+function readingOrder(
+  byName: ReadonlyMap<string, PropertyRecord>,
+  trees: ReadonlyMap<string, Node | FormulaError>,
+): { order: string[]; looping: string[] } {
+  const waiting = new Map<string, number>();
+  const readers = new Map<string, string[]>([...trees.keys()].map((id) => [id, []]));
+  for (const [id, tree] of trees) {
+    const reads = new Set<string>();
+    for (const name of tree instanceof FormulaError ? [] : new Set(formulaProperties(tree))) {
+      const target = byName.get(cleanPropertyName(name).toLowerCase());
+      if (target && trees.has(target.id)) reads.add(target.id);
+    }
+    waiting.set(id, reads.size);
+    for (const target of reads) readers.get(target)?.push(id);
+  }
+  const order = [...waiting].filter(([, count]) => count === 0).map(([id]) => id);
+  // Grows as formulas become ready.
+  for (const done of order) {
+    for (const reader of readers.get(done) ?? []) {
+      const count = (waiting.get(reader) ?? 0) - 1;
+      waiting.set(reader, count);
+      if (count === 0) order.push(reader);
+    }
+  }
+  return { order, looping: [...waiting].filter(([, count]) => count > 0).map(([id]) => id) };
+}
+
 export class PropertySnapshot {
   /** Workspace properties, in order. */
   readonly properties: readonly PropertyRecord[];
   readonly #byId: ReadonlyMap<string, PropertyRecord>;
   readonly #byName = new Map<string, PropertyRecord>();
   readonly #trees = new Map<string, Node | FormulaError>();
+  /** The formulas, each after those it reads (those of a cycle last). */
+  readonly #order: readonly string[];
 
   constructor(properties: PropertyRecord[]) {
     const sorted = [...properties].sort(byOrder);
-    const byName = new Map(sorted.map((p) => [p.name.toLowerCase(), p]));
+    // The first one wins, as in `byName`.
+    const byName = new Map([...sorted].reverse().map((p) => [p.name.toLowerCase(), p]));
     for (const p of sorted) {
       if (p.type !== "formula") continue;
       try {
@@ -538,58 +599,38 @@ export class PropertySnapshot {
         this.#trees.set(p.id, error instanceof FormulaError ? error : new FormulaError("syntax"));
       }
     }
-    // Formulas being typed → their depth. A type is kept once known (#455: formulas reading
-    // the previous ones made typing exponential), unless it went through a formula being
-    // typed further up: within a cycle, such a type depends on where typing started.
-    const typing = new Map<string, number>();
-    const reached: number[] = [];
     const known = new Map<string, FormulaType>();
-    const typeOf = (p: PropertyRecord): FormulaType => {
-      const cached = known.get(p.id);
-      if (cached !== undefined) return cached;
-      const tree = this.#trees.get(p.id);
-      if (!tree || tree instanceof FormulaError) return "any";
-      const at = typing.get(p.id);
-      if (at !== undefined) {
-        // A cycle: "any" here, and the formulas typed since then depend on it.
-        reached[reached.length - 1] = Math.min(reached.at(-1) ?? at, at);
-        return "any";
+    const read = (name: string): FormulaType => {
+      const target = byName.get(cleanPropertyName(name).toLowerCase());
+      if (!target) return "any";
+      if (target.type === "formula") return known.get(target.id) ?? "any";
+      if (target.type === "rollup") {
+        return target.rollupType === "number"
+          ? "number"
+          : target.rollupType === "date"
+            ? "date"
+            : "text";
       }
-      const depth = typing.size;
-      typing.set(p.id, depth);
-      reached.push(depth);
-      let found: FormulaType = "any";
-      let lowest = depth;
-      try {
-        found = formulaType(tree, (name) => {
-          const target = byName.get(cleanPropertyName(name).toLowerCase());
-          if (!target) return "any";
-          if (target.type === "formula") return typeOf(target);
-          if (target.type === "rollup") {
-            return target.rollupType === "number"
-              ? "number"
-              : target.rollupType === "date"
-                ? "date"
-                : "text";
-          }
-          const kind = valueType(target.type);
-          if (kind === "number") return "number";
-          if (kind === "checkbox") return "boolean";
-          if (kind === "date") return "date";
-          return isKnownPropertyType(target.type) ? "text" : "any";
-        });
-      } finally {
-        typing.delete(p.id);
-        lowest = reached.pop() ?? depth;
-      }
-      if (lowest >= depth) known.set(p.id, found);
-      else if (reached.length > 0) {
-        reached[reached.length - 1] = Math.min(reached.at(-1) ?? lowest, lowest);
-      }
-      return found;
+      const kind = valueType(target.type);
+      if (kind === "number") return "number";
+      if (kind === "checkbox") return "boolean";
+      if (kind === "date") return "date";
+      return isKnownPropertyType(target.type) ? "text" : "any";
     };
+    // Each formula typed once, after those it reads. Those of a cycle, or that read one, are
+    // typed last, what they read and is not known yet being "any": the result does not
+    // depend on where typing starts.
+    const typed = (id: string): FormulaType => {
+      const tree = this.#trees.get(id);
+      return !tree || tree instanceof FormulaError ? "any" : formulaType(tree, read);
+    };
+    const { order, looping } = readingOrder(byName, this.#trees);
+    for (const id of order) known.set(id, typed(id));
+    const late = looping.map((id) => [id, typed(id)] as const);
+    for (const [id, type] of late) known.set(id, type);
+    this.#order = [...order, ...looping];
     this.properties = sorted.map((p) =>
-      p.type === "formula" ? { ...p, formulaType: typeOf(p) } : p,
+      p.type === "formula" ? { ...p, formulaType: known.get(p.id) ?? "any" } : p,
     );
     this.#byId = new Map(this.properties.map((p) => [p.id, p]));
     // The first one wins, in vocabulary order, as a search of the list would.
@@ -679,19 +720,23 @@ export class PropertySnapshot {
       title: page?.title?.trim() ?? "",
       today: options.today ?? localDay(),
       now: options.now ?? `${now.toISOString().slice(0, 16)}Z`,
+      work: { done: 0 },
       prop: (name) => {
         const target = this.byName(name);
         if (!target) throw new FormulaError("property", name);
         if (target.type !== "formula")
           return formulaInput(target, values.get(target.id), names, titles);
-        if (running.has(target.id)) throw new FormulaError("cycle", target.name);
+        // Formulas are computed after those they read: only a cycle goes deep.
+        if (running.has(target.id) || running.size >= MAX_CYCLE)
+          throw new FormulaError("cycle", target.name);
         const inner = result(target);
         if ("error" in inner) throw inner.error;
         return inner.value;
       },
     };
-    for (const property of this.properties) {
-      if (property.type === "formula") result(property);
+    for (const id of this.#order) {
+      const property = this.#byId.get(id);
+      if (property) result(property);
     }
     return results;
   }
@@ -757,7 +802,7 @@ export function readProperties(doc: Y.Doc): PropertySnapshot {
       formulaType: null,
     });
   });
-  return new PropertySnapshot(out);
+  return new PropertySnapshot(out.sort(byOrder).slice(0, MAX_READ_PROPERTIES));
 }
 
 /** Raw property values written on a page entry, by property id (`prop:` keys). */

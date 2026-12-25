@@ -81,7 +81,8 @@ FRONT_USED = {
 }
 FRONT_NOISE = {"updated", "modified", "latitude", "longitude", "altitude", "id", "parent_id"}
 MAX_TABLE_ROWS = 2000
-_NOTION_ID = re.compile(r"\s+([0-9a-f]{32})(?=$|\.|_all\.csv$)")
+MAX_TABLE_CELLS = 50_000
+_NOTION_ID = re.compile(r"(?<!\s)\s+([0-9a-f]{32})(?=$|\.|_all\.csv$)")
 
 
 def _decode(data: bytes) -> str:
@@ -456,7 +457,8 @@ class _FileTree:
         for warning in outcome.warnings:
             self.plan.warn(tr("{path}: {warning}", path=note.path, warning=warning))
         self.plan.imported_blocks += outcome.imported_blocks
-        note.item.tags.extend(t for t in outcome.tags if t not in note.item.tags)
+        known = set(note.item.tags)
+        note.item.tags.extend(t for t in outcome.tags if t not in known)
         if self._title_from_heading(note):
             heading = _first_heading(outcome.doc)
             if heading:
@@ -565,6 +567,13 @@ class _FileTree:
                 "content": [imported("csv", text, self.options.origin, tr("Database"))],
             }
         width = max(len(r) for r in rows)
+        if width * len(rows) > MAX_TABLE_CELLS:
+            self.plan.warn(tr("{path}: database too large, kept as CSV", path=note.path))
+            self.plan.imported_blocks += 1
+            return {
+                "type": "doc",
+                "content": [imported("csv", text, self.options.origin, tr("Database"))],
+            }
 
         def cell(value: str, header: bool) -> Node:
             return table_cell([{"type": "text", "text": value}] if value else [], header)
@@ -795,6 +804,7 @@ def build_plan(source: str, archive: Archive, max_file: int | None) -> tuple[Pla
     return plan, tree.root_title
 
 
+MAX_EMAIL = 320
 _EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 
 
@@ -809,7 +819,10 @@ def front_matter_property(key: str, value: Any) -> PlannedValue | None:
     if isinstance(value, bool):
         return PlannedValue(key, "checkbox", value)
     if isinstance(value, int | float):
-        return PlannedValue(key, "number", value) if math.isfinite(value) else None
+        try:
+            return PlannedValue(key, "number", value) if math.isfinite(value) else None
+        except OverflowError:
+            return None
     if isinstance(value, date):
         stored = date_value(value)
         return PlannedValue(key, "date", {"start": stored}) if stored else None
@@ -819,7 +832,7 @@ def front_matter_property(key: str, value: Any) -> PlannedValue | None:
             return None
         if re.fullmatch(r"https?://\S+", text):
             return PlannedValue(key, "url", text)
-        if _EMAIL.fullmatch(text):
+        if len(text) <= MAX_EMAIL and _EMAIL.fullmatch(text):
             return PlannedValue(key, "email", text)
         stored = date_value(text)
         if stored is not None:

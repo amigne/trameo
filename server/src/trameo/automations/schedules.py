@@ -14,7 +14,7 @@ from datetime import date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from croniter import croniter  # type: ignore[import-untyped]
+from croniter import CroniterError, croniter  # type: ignore[import-untyped]
 
 EVERY = ("day", "week", "month", "cron")
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
@@ -33,7 +33,7 @@ def zone_of(config: Mapping[str, Any], default: str) -> ZoneInfo:
         if isinstance(name, str) and name:
             try:
                 return ZoneInfo(name)
-            except ZoneInfoNotFoundError, ValueError:
+            except ZoneInfoNotFoundError, ValueError, OSError:
                 continue
     return ZoneInfo("UTC")  # pragma: no cover - UTC always exists
 
@@ -60,7 +60,10 @@ def latest_occurrence(config: Mapping[str, Any], now: datetime, zone: ZoneInfo) 
         expression = str(config.get("cron") or "").strip()
         if not croniter.is_valid(expression) or len(expression.split()) != 5:
             raise ScheduleError("cron: five fields, such as “0 9 * * 1-5”")
-        found: datetime = croniter(expression, local + timedelta(seconds=1)).get_prev(datetime)
+        try:
+            found: datetime = croniter(expression, local + timedelta(seconds=1)).get_prev(datetime)
+        except (CroniterError, ValueError, OverflowError) as exc:
+            raise ScheduleError("cron: a day that never comes") from exc
         return found.astimezone(zone)
     at = time_of(config)
     if every == "day":
@@ -114,9 +117,12 @@ def date_moment(value: Any, config: Mapping[str, Any], zone: ZoneInfo) -> dateti
     days = int(raw_days) if isinstance(raw_days, int | float) else 0
     days = max(0, min(days, MAX_DAYS))
     when = config.get("when") or "on"
-    if when == "before":
-        day -= timedelta(days=days)
-    elif when == "after":
-        day += timedelta(days=days)
+    try:
+        if when == "before":
+            day -= timedelta(days=days)
+        elif when == "after":
+            day += timedelta(days=days)
+    except OverflowError:
+        return None  # beyond the calendar: never
     at = time_of(config) if config.get("time") not in (None, "") else (own or DEFAULT_TIME)
     return _at(day, at, zone)

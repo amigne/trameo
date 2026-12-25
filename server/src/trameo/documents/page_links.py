@@ -111,7 +111,8 @@ def _blocks_links(node: Node, depth: int = 0) -> Iterator[tuple[UUID, str]]:
             found.append((target, len(text), len(text) + len(piece)))
         text += piece
     for target, start, end in found:
-        yield target, excerpt_around(text, start, end)
+        # PostgreSQL refuses a NUL character.
+        yield target, excerpt_around(text, start, end).replace("\0", "")
     for child in children:
         if not _is_inline(child):
             yield from _blocks_links(child, depth + 1)

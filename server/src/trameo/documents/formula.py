@@ -9,7 +9,7 @@ the dividend, numbers written as `String(n)` writes them).
 import calendar
 import math
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -21,6 +21,11 @@ MAX_TREE_DEPTH = 200
 # Longest text a formula may build, in characters (#535): each step is checked, so that a
 # short formula cannot double a text again and again.
 MAX_TEXT = 100_000
+# Characters of text the formulas of one page may go through, all of them together, each step
+# of a formula counting for `STEP` of them: past it, the remaining ones give the error of a
+# text that is too long.
+MAX_WORK = 2_000_000
+STEP = 50
 
 ErrorCode = Literal[
     "syntax",
@@ -641,20 +646,31 @@ def _unit(value: Value) -> str:
     return name
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(slots=True)
 class Context:
     prop: Callable[[str], Value]
     title: str
     today: str
     now: str
+    # Characters gone through so far (`MAX_WORK`).
+    work: int = 0
+
+    def spend(self, values: Iterable[Value] = ()) -> None:
+        """Counts one step of a formula, and the characters it reads."""
+        self.work += STEP + sum(len(value) for value in values if isinstance(value, str))
+        if self.work > MAX_WORK:
+            raise FormulaError("length")
 
 
 def evaluate(node: Node, ctx: Context) -> Value:
+    ctx.spend()
     match node:
         case Lit(value=value):
             return value
         case Prop(name=name):
-            return ctx.prop(name)
+            found = ctx.prop(name)
+            ctx.spend((found,))
+            return found
         case Not(a=a):
             return not _bool(evaluate(a, ctx))
         case Neg(a=a):
@@ -666,6 +682,7 @@ def evaluate(node: Node, ctx: Context) -> Value:
             return _bool(evaluate(a, ctx)) or _bool(evaluate(b, ctx))
         case Bin(op=op, a=a, b=b):
             left, right = evaluate(a, ctx), evaluate(b, ctx)
+            ctx.spend((left, right))
             if op in _COMPARE:
                 return _compare(op, left, right)
             return _arithmetic(op, left, right)
@@ -683,7 +700,9 @@ def _call(node: Call, ctx: Context) -> Value:
     if node.name == "if":
         condition, then, other = node.args
         return evaluate(then, ctx) if _bool(evaluate(condition, ctx)) else evaluate(other, ctx)
-    return _FUNCTIONS[node.name]([evaluate(arg, ctx) for arg in node.args], ctx)
+    args = [evaluate(arg, ctx) for arg in node.args]
+    ctx.spend(args)
+    return _FUNCTIONS[node.name](args, ctx)
 
 
 # Each function gets the evaluated arguments, as many as given, and the context (#566).

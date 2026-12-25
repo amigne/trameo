@@ -19,8 +19,7 @@ from uuid import UUID
 
 from pycrdt import Doc, Map, Text, XmlElement, XmlFragment, XmlText
 
-from trameo.blocks.content import Node as BlockNode
-from trameo.blocks.content import build_element, fragment_to_json, write_fragment, write_runs
+from trameo.blocks.content import fragment_to_json, insert_nodes, write_fragment
 from trameo.documents.properties import (
     PROP_PREFIX,
     PropertyWriter,
@@ -38,6 +37,7 @@ from trameo.documents.tree import (
     TAG_PREFIX,
     TAGS,
     clean_tag_name,
+    effective_parents,
     order_after,
     read_tags,
     read_tree,
@@ -279,8 +279,7 @@ def replace_content(page: Doc[Any], blocks: Sequence[Node]) -> bytes | None:
     fragment = page.get(CONTENT, type=XmlFragment)
 
     def change() -> None:
-        while len(fragment.children):
-            del fragment.children[0]
+        del fragment.children[:]
         write_fragment(fragment, {"content": list(blocks)})
 
     _, update = _changes(page, change)
@@ -340,10 +339,7 @@ def insert_blocks(
         index = len(fragment.children)
 
     def change() -> None:
-        pending: list[tuple[XmlText, list[BlockNode]]] = []
-        for offset, block in enumerate(blocks):
-            fragment.children.insert(index + offset, build_element(block, pending))
-        write_runs(pending)
+        insert_nodes(fragment, index, blocks)
 
     _, update = _changes(page, change)
     return update
@@ -355,12 +351,8 @@ def replace_section(page: Doc[Any], heading: str, blocks: Sequence[Node]) -> byt
     start, end = section(fragment, heading)
 
     def change() -> None:
-        for _ in range(end - start):
-            del fragment.children[start]
-        pending: list[tuple[XmlText, list[BlockNode]]] = []
-        for offset, block in enumerate(blocks):
-            fragment.children.insert(start + offset, build_element(block, pending))
-        write_runs(pending)
+        del fragment.children[start:end]
+        insert_nodes(fragment, start, blocks)
 
     _, update = _changes(page, change)
     return update
@@ -485,11 +477,13 @@ def move_page(root: Doc[Any], page_id: UUID, parent: UUID | None) -> bytes | Non
         # Only a real page or folder is a parent, not a template or synced content (#689).
         if nodes[parent].template or nodes[parent].kind == SYNCED_KIND:
             raise OperationError("A page can only go under a page or folder.")
+        # Two moves at once may have formed a cycle: these parents have none.
+        parents = effective_parents(list(nodes.values()))
         ancestor: UUID | None = parent
         while ancestor is not None:
             if ancestor == page_id:
                 raise OperationError("A page cannot go under itself.")
-            ancestor = nodes[ancestor].parent_id if ancestor in nodes else None
+            ancestor = parents[ancestor]
     last = max(
         (
             n.order

@@ -18,7 +18,7 @@ import threading
 import time
 from collections import OrderedDict
 from collections.abc import Iterable, Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any
@@ -234,11 +234,43 @@ class SocketGuard:
     policy: AddressPolicy
     # Hosts refused within the block (libraries often swallow the exception).
     blocked: list[str] = field(default_factory=list)
+    # When the block must be over (`time.monotonic`), and second handles on the connections
+    # it opened, to end them then.
+    deadline: float = float("inf")
+    opened: list[socket.socket] = field(default_factory=list)
+    expired: bool = False
+    lock: threading.Lock = field(default_factory=threading.Lock)
+
+    def watch(self, connection: socket.socket) -> None:
+        """Keeps a handle of its own: TLS takes the library's one over."""
+        with self.lock:
+            if self.expired:
+                connection.close()
+                raise TimeoutError("the service takes too long")
+            self.opened.append(connection.dup())
+
+    def expire(self) -> None:
+        """Ends the connections still open: whoever waits on them gets an error."""
+        with self.lock:
+            self.expired = True
+            for connection in self.opened:
+                with suppress(OSError):
+                    connection.shutdown(socket.SHUT_RDWR)
+
+    def close(self) -> None:
+        with self.lock:
+            self.expired = True
+            for connection in self.opened:
+                connection.close()
+            self.opened.clear()
 
 
 _sync_guard: ContextVar[SocketGuard | None] = ContextVar("trameo_sync_guard", default=None)
 _patched = threading.Lock()
 _original_create_connection: Any = None
+_original_send: Any = None
+# The largest reply read from a service called by such a library, once decompressed.
+MAX_REPLY = 1024 * 1024
 
 
 def _guarded_create_connection(address: tuple[str, int], *args: Any, **kwargs: Any) -> Any:
@@ -248,7 +280,7 @@ def _guarded_create_connection(address: tuple[str, int], *args: Any, **kwargs: A
     policy = guard.policy
     host, port = address
     if policy.host_allowed(host):
-        return _original_create_connection(address, *args, **kwargs)
+        return _watched_connection(guard, address, *args, **kwargs)
     try:
         addresses: list[Address] = [ipaddress.ip_address(host.strip("[]"))]
     except ValueError:
@@ -257,27 +289,78 @@ def _guarded_create_connection(address: tuple[str, int], *args: Any, **kwargs: A
     if not addresses or not all(policy.allows(a) for a in addresses):
         guard.blocked.append(host)
         raise BlockedAddress(host)
-    return _original_create_connection((str(addresses[0]), port), *args, **kwargs)
+    return _watched_connection(guard, (str(addresses[0]), port), *args, **kwargs)
+
+
+def _watched_connection(
+    guard: SocketGuard, address: tuple[str, int], timeout: Any = None, *args: Any, **kwargs: Any
+) -> Any:
+    left = guard.deadline - time.monotonic()
+    if left <= 0:
+        raise TimeoutError("the service takes too long")
+    # urllib3 gives a number, None or its own mark for the default.
+    timeout = min(timeout, left) if isinstance(timeout, (int, float)) else min(left, 30.0)
+    connection = _original_create_connection(address, timeout, *args, **kwargs)
+    guard.watch(connection)
+    return connection
+
+
+def _guarded_send(adapter: Any, request: Any, *args: Any, **kwargs: Any) -> Any:
+    """`requests` reads the whole reply: within the block, up to `MAX_REPLY`."""
+    response = _original_send(adapter, request, *args, **kwargs)
+    guard = _sync_guard.get()
+    if guard is None:
+        return response
+    import requests
+    import urllib3
+
+    content = bytearray()
+    try:
+        while chunk := response.raw.read1(64 * 1024, decode_content=True):
+            content += chunk
+            if len(content) > MAX_REPLY:
+                raise requests.ConnectionError("the reply is too large", request=request)
+        if guard.expired:  # an ended connection may look like the end of the reply
+            raise requests.ConnectionError("the service takes too long", request=request)
+    except (urllib3.exceptions.HTTPError, OSError) as exc:
+        response.close()
+        if isinstance(exc, requests.RequestException):
+            raise
+        raise requests.ConnectionError(exc, request=request) from exc
+    response._content = bytes(content)
+    response._content_consumed = True
+    response.raw.release_conn()
+    return response
 
 
 @contextmanager
-def guarded_sockets(policy: AddressPolicy) -> Iterator[SocketGuard]:
+def guarded_sockets(policy: AddressPolicy, seconds: float = 60.0) -> Iterator[SocketGuard]:
     """Within this block (this thread or task), connections that urllib3 opens go through
     the same checks as `GuardedBackend`: the host is resolved, every address checked, and
-    the connection made to the checked address. Elsewhere urllib3 is unchanged."""
-    global _original_create_connection  # patched once per process
-    import urllib3.util.connection as connection  # only for its users
+    the connection made to the checked address. The replies are limited to `MAX_REPLY`, and
+    the connections still open after `seconds` are ended. Elsewhere nothing changes."""
+    global _original_create_connection, _original_send  # patched once per process
+    import requests.adapters as adapters  # only for its users
+    import urllib3.util.connection as connection
 
     with _patched:
         if _original_create_connection is None:
             _original_create_connection = connection.create_connection
             connection.create_connection = _guarded_create_connection
-    guard = SocketGuard(policy)
+        if _original_send is None:
+            _original_send = adapters.HTTPAdapter.send
+            adapters.HTTPAdapter.send = _guarded_send  # type: ignore[assignment,method-assign]
+    guard = SocketGuard(policy, deadline=time.monotonic() + seconds)
+    timer = threading.Timer(seconds, guard.expire)
+    timer.daemon = True
+    timer.start()
     token = _sync_guard.set(guard)
     try:
         yield guard
     finally:
         _sync_guard.reset(token)
+        timer.cancel()
+        guard.close()
 
 
 LOOPBACK = ("127.0.0.0/8", "::1/128")

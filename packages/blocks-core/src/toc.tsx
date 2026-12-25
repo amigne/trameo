@@ -10,8 +10,8 @@ import {
   anchorOf,
   type BlockDefinition,
   type BlockNode,
+  escapeMarkdown,
   headingsOf,
-  type MarkdownContext,
   nodeView,
 } from "@trameo/editor";
 import { ListTree } from "lucide-react";
@@ -225,12 +225,12 @@ const TableOfContents = Node.create({
  * Table of contents in Markdown: a bulleted list of links to the anchors, indented by
  * level from the highest heading. A document without headings gives nothing.
  */
-function tocMarkdown(doc: BlockNode, ctx: MarkdownContext): string {
+function tocMarkdown(doc: BlockNode): string {
   const entries = headingsOf(doc);
   if (entries.length === 0) return "";
   const top = Math.min(...entries.map((e) => e.level));
   return entries
-    .map((e) => `${"  ".repeat(e.level - top)}- [${ctx.escape(e.text)}](#${e.anchor})`)
+    .map((e) => `${"  ".repeat(e.level - top)}- [${escapeMarkdown(e.text)}](#${e.anchor})`)
     .join("\n");
 }
 
@@ -238,8 +238,8 @@ export const tableOfContents: BlockDefinition = {
   type: "tableOfContents",
   version: 1,
   extensions: [TableOfContents],
-  // The conversion only has the node: the whole document is passed to it through `ctx.root`.
-  toMarkdown: (_node, ctx) => (ctx.root ? tocMarkdown(ctx.root, ctx) : ""),
+  // The conversion only has the node: the context gives it the whole document.
+  toMarkdown: (_node, ctx) => ctx.ofDocument(tocMarkdown),
   plainText: () => "",
   slash: [
     {

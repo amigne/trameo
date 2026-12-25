@@ -7,6 +7,7 @@ the run's acting account, so that the history shows "Automation X, triggered by 
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -217,7 +218,9 @@ class PageActions:
             markdown = str(config.get("markdown") or "")
             if not markdown.strip():
                 raise StepError("Nothing to insert: give a text or a template.")
-            outcome = convert(markdown, _NoLinks(), Options(origin="automation"))
+            outcome = await asyncio.to_thread(
+                convert, markdown, _NoLinks(), Options(origin="automation")
+            )
             blocks = list(outcome.doc.get("content", []))
         doc = await self._copy(str(page_id))
         try:

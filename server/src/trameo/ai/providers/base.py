@@ -291,9 +291,13 @@ async def request_json(
 
 
 async def read_lines(response: httpx.Response) -> AsyncIterator[str]:
-    """The lines of a streamed response, none longer than `MAX_EVENT`."""
+    """The lines of a streamed response, none longer than `MAX_EVENT`, `MAX_ANSWER` in all."""
     pending = ""
+    total = 0
     async for text in response.aiter_text():
+        total += len(text)
+        if total > MAX_ANSWER:
+            raise ProviderError("provider_response_too_large")
         pending += text
         # A "\r" at the end may be the first half of a "\r\n" split between two chunks.
         cut = len(pending) - 1 if pending.endswith("\r") else len(pending)

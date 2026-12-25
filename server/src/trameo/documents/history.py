@@ -8,6 +8,7 @@ removed.
 """
 
 import json
+from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
@@ -20,6 +21,11 @@ from trameo.documents.search_text import page_content
 from trameo.documents.tree import PAGES
 
 Mark = Literal["added", "edited"]
+# Pairs of equal blocks looked at when two versions are compared.
+MAX_MATCHES = 200_000
+# Blocks of one version times those of the other, once what is the same around them is left
+# out.
+MAX_PAIRS = 10_000_000
 
 
 def blocks_of(doc: Doc[Any]) -> list[Node]:
@@ -45,8 +51,16 @@ def block_diff(before: Sequence[Node], after: Sequence[Node]) -> BlockDiff:
     old = [block_key(b) for b in before]
     new = [block_key(b) for b in after]
     diff = BlockDiff()
-    matcher = SequenceMatcher(a=old, b=new, autojunk=False)
-    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+    # Most changes touch a few blocks: what is the same around them is left out.
+    head = 0
+    while head < min(len(old), len(new)) and old[head] == new[head]:
+        head += 1
+    tail = 0
+    while tail < min(len(old), len(new)) - head and old[-1 - tail] == new[-1 - tail]:
+        tail += 1
+    old, new = old[head : len(old) - tail], new[head : len(new) - tail]
+    for tag, i1, i2, j1, j2 in _opcodes(old, new):
+        j1, j2 = j1 + head, j2 + head
         if tag == "insert":
             diff.added.extend(range(j1, j2))
         elif tag == "delete":
@@ -57,6 +71,15 @@ def block_diff(before: Sequence[Node], after: Sequence[Node]) -> BlockDiff:
             diff.added.extend(range(j1 + paired, j2))
             diff.removed += (i2 - i1) - paired
     return diff
+
+
+def _opcodes(old: list[str], new: list[str]) -> list[tuple[str, int, int, int, int]]:
+    """Those of `SequenceMatcher`, or one replacement of everything when many equal blocks
+    would make it too long."""
+    counts = Counter(old)
+    if len(old) * len(new) > MAX_PAIRS or sum(counts[key] for key in new) > MAX_MATCHES:
+        return [("replace", 0, len(old), 0, len(new))]
+    return list(SequenceMatcher(a=old, b=new, autojunk=False).get_opcodes())
 
 
 @dataclass(slots=True)

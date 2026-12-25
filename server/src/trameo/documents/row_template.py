@@ -23,6 +23,7 @@ from uuid import UUID
 from pycrdt import Doc, Map
 
 from trameo.blocks.content import Node
+from trameo.blocks.synced import MAX_CHARS, MAX_NODES, node_weight
 from trameo.documents.tree import PAGES, read_tree
 
 CONTENT_TEMPLATE: Final = "contentTemplate"
@@ -31,6 +32,9 @@ TEMPLATE_PARENT: Final = "templateParent"
 # Templates a chain goes through at most (#525, `automation_ops.TEMPLATE_DEPTH`).
 TEMPLATE_DEPTH: Final = 64
 TEMPLATE_CONTENT: Final = "templateContent"
+# Characters the values of a row may add to a template; the variables after that stay as
+# written (same limit in TypeScript).
+MAX_FILLED: Final = 1_000_000
 _LEFT_OUT: Final = frozenset({"syncedBlock", TEMPLATE_CONTENT, "databaseView"})
 _VARIABLE: Final = re.compile(r"\{\{\s*(?:prop:([^{}]*)|(name|date|author)\s*)\}\}", re.IGNORECASE)
 _PARENT_MACRO: Final = re.compile(r"^\s*\{\{\s*parent\s*\}\}\s*$", re.IGNORECASE)
@@ -67,18 +71,23 @@ def _plain_text(node: Node) -> str:
 
 def render_row_template(template: Node | None, row: RowVariables) -> RenderedRowTemplate:
     """The template's blocks with the row's values in place of the variables."""
-    unknown: list[str] = []
+    unknown: dict[str, None] = {}
+    filled_in = 0
     system = {"name": row.name, "date": row.date, "author": row.author}
 
     def replace(match: re.Match[str]) -> str:
+        nonlocal filled_in
         if match.group(2) is not None:
-            return system[match.group(2).lower()]
-        value = row.values.get(column_key(match.group(1) or ""))
-        if value is not None:
-            return value
-        if match.group(0) not in unknown:
-            unknown.append(match.group(0))
-        return match.group(0)
+            value: str | None = system[match.group(2).lower()]
+        else:
+            value = row.values.get(column_key(match.group(1) or ""))
+        if value is None:
+            unknown[match.group(0)] = None
+            return match.group(0)
+        if filled_in + len(value) > MAX_FILLED:
+            return match.group(0)
+        filled_in += len(value)
+        return value
 
     def walk(node: Node) -> Node | None:
         if node.get("type") in _LEFT_OUT:
@@ -103,7 +112,7 @@ def render_row_template(template: Node | None, row: RowVariables) -> RenderedRow
         done = walk(block)
         if done is not None:
             content.append(done)
-    return RenderedRowTemplate(content, unknown)
+    return RenderedRowTemplate(content, list(unknown))
 
 
 def day_text(ms: object) -> str:
@@ -296,11 +305,17 @@ async def expand_template_content(node: Node, render: RenderRow) -> Node:
         return node
     rendered = await render()
     blocks = rendered.content if rendered is not None else []
+    # The content shown many times in a page does not grow without limit either.
+    nodes, chars = node_weight({"content": blocks})
+    shown = min(MAX_NODES // nodes, MAX_CHARS // max(chars, 1)) if blocks else 0
+    left = max(shown, 1)
 
     def walk(current: Node) -> Node:
+        nonlocal left
         if current.get("type") == TEMPLATE_CONTENT:
             out = {k: v for k, v in current.items() if k != "content"}
-            if blocks:
+            left -= 1
+            if blocks and left >= 0:
                 out["content"] = [dict(block) for block in blocks]
             return out
         children = current.get("content")

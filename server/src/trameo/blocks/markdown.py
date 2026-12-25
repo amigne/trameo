@@ -18,6 +18,10 @@ logger = logging.getLogger(__name__)
 if TYPE_CHECKING:
     from trameo.blocks.registry import BlockConverter, MarkConverter
 
+# Characters a conversion may add from outside the content it converts (titles of pages,
+# tables of contents, paths of files), all of them together.
+MAX_ADDED = 2_000_000
+
 _INLINE_ESCAPE = re.compile(r"[\\`*_\[\]~<]")
 _LINE_START = re.compile(r"^(#|>|-|\+|\d+[.)])")
 
@@ -76,6 +80,8 @@ class MarkdownSerializer:
         self._page_target: Callable[[str, str | None], str | None] | None = None
         # Document being converted (the table of contents reads its headings).
         self.root: Node | None = None
+        self._added = 0
+        self._whole: dict[Callable[[Node], str], str] = {}
 
     def document(
         self,
@@ -90,6 +96,8 @@ class MarkdownSerializer:
         self._page_aliases = page_aliases
         self._page_target = page_target
         self.root = doc
+        self._added = 0
+        self._whole = {}
         try:
             body = self.blocks(doc.get("content"))
             notes = "\n".join(
@@ -104,13 +112,30 @@ class MarkdownSerializer:
             self._page_aliases = None
             self._page_target = None
             self.root = None
+            self._whole = {}
+
+    def _room_for(self, text: str) -> bool:
+        """Counts a text added from outside the content; False past `MAX_ADDED`."""
+        self._added += len(text)
+        return self._added <= MAX_ADDED
+
+    def of_document(self, write: Callable[[Node], str]) -> str:
+        """What `write` gives for the whole document, computed once however many blocks show
+        it; "" past `MAX_ADDED` characters in all."""
+        if self.root is None:
+            return ""
+        if write not in self._whole:
+            self._whole[write] = write(self.root)
+        text = self._whole[write]
+        return text if self._room_for(text) else ""
 
     def footnote(self, text: str) -> str:
         self._footnotes.append(text)
         return f"[^{len(self._footnotes)}]"
 
     def page_title(self, page_id: str) -> str | None:
-        return None if self._page_title is None else self._page_title(page_id)
+        title = None if self._page_title is None else self._page_title(page_id)
+        return title if title is not None and self._room_for(title) else None
 
     def page_aliases(self, page_id: str) -> list[str] | None:
         return None if self._page_aliases is None else self._page_aliases(page_id)
@@ -118,7 +143,8 @@ class MarkdownSerializer:
     def page_link_target(self, page_id: str, anchor: str | None) -> str | None:
         """Where a link to a page goes in an export of files (#12); None: the address of
         the page in the application."""
-        return None if self._page_target is None else self._page_target(page_id, anchor)
+        target = None if self._page_target is None else self._page_target(page_id, anchor)
+        return target if target is not None and self._room_for(target) else None
 
     def document_text(self, doc: Node) -> str:
         return self.text(doc).strip()
@@ -139,6 +165,9 @@ class MarkdownSerializer:
         if converter is not None and converter.to_markdown is not None:
             try:
                 return converter.to_markdown(node, self)
+            except RecursionError:
+                # Written again without its converter, each level would double the work.
+                raise
             except Exception:
                 # A module's converter that fails costs its block, not the whole export
                 # (#556): the block is written as if its module were missing.
@@ -202,6 +231,8 @@ class MarkdownSerializer:
         if converter is not None and converter.plain_text is not None:
             try:
                 return converter.plain_text(node, self)
+            except RecursionError:
+                raise
             except Exception:
                 logger.warning("text: block %s not converted", node.get("type"), exc_info=True)
         content = node.get("content") or []
@@ -209,6 +240,11 @@ class MarkdownSerializer:
         return ("" if inline else "\n").join(self.text(child) for child in content)
 
     def indent(self, text: str, prefix: str, first: str | None = None) -> str:
+        """Past `MAX_ADDED`, the text is left as it is: each level of nesting would write
+        the prefix on every line again."""
+        self._added += (text.count("\n") + 1) * len(prefix)
+        if self._added > MAX_ADDED:
+            return (prefix if first is None else first) + text
         return indent_lines(text, prefix, first)
 
     def escape(self, text: str) -> str:
