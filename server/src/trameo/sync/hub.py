@@ -72,6 +72,8 @@ AWARENESS_PER_SECOND = 30.0
 # ever sends one.
 COSTLY_BURST = 20
 COSTLY_PER_SECOND = 1.0
+# The most an account may owe, in seconds.
+MAX_WAIT = 60.0
 # The size of a document that counts as one more.
 _COSTLY_SIZE = 256 * 1024
 # Presence clients kept per connection and page: one per tab of the browser.
@@ -129,6 +131,7 @@ class TokenBucket:
         after those already waited for."""
         now = time.monotonic()
         self.tokens = min(self.burst, self.tokens + (now - self.updated) * self.rate) - cost
+        self.tokens = max(self.tokens, -MAX_WAIT * self.rate)
         self.updated = now
         return max(0.0, -self.tokens / self.rate)
 
@@ -153,6 +156,15 @@ class Room:
     users: int = 0
     # Its characters of two units (`core/pairs.py`); None: to be read from the document.
     pairs: Pairs | None = None
+
+
+class _TooSoon(Exception):
+    """A costly update of an account that still owes for others."""
+
+
+def _left(peer: Peer) -> bool:
+    """The connection closes or its client is gone."""
+    return getattr(peer, "left", False)
 
 
 async def _pause(seconds: float) -> None:
@@ -233,6 +245,8 @@ class SyncHub:
         # for it, and how much each account may ask.
         self._costs: dict[Peer, float] = {}
         self._cost_buckets: dict[object, TokenBucket] = {}
+        # Connections that waited for their turn.
+        self._waited: set[Peer] = set()
         self._retrying = False
         # Accounts whose pending subscriptions the next pass decides again; None: all.
         self._retry_accounts: set[UUID] | None = set()
@@ -416,20 +430,35 @@ class SyncHub:
             raise ProtocolError("update on a document not subscribed to")
         if frame.payload == EMPTY_UPDATE:
             return
-        if wait := self._owed(peer):
-            # Nothing is lost: what the connection sends next is read later.
-            await _pause(wait)
         try:
-            written = await self._authorize(peer.principal, frame.doc_id, "write") == "allow" and (
+            written = await self._write(peer, room, frame)
+        except _TooSoon:
+            # Nothing is lost: what the connection sends next is read later.
+            wait = self._owed(peer)
+            while wait > 0 and not _left(peer):
+                await _pause(min(wait, 1.0))
+                wait -= 1
+            if _left(peer) or self._rooms.get(frame.doc_id) is not room:
+                # Its session may be over: the device sends it again when it reconnects.
+                return
+            self._waited.add(peer)
+            try:
+                written = await self._write(peer, room, frame)
+            finally:
+                self._waited.discard(peer)
+        if not written and peer not in room.read_only:
+            room.read_only.add(peer)
+            peer.send(encode_denied(frame.doc_id, "write"))
+
+    async def _write(self, peer: Peer, room: Room, frame: SyncFrame) -> bool:
+        try:
+            return await self._authorize(peer.principal, frame.doc_id, "write") == "allow" and (
                 await self._apply(peer, room, frame.payload)
             )
         finally:
             # Refused or not: a connection closed for it does not start afresh.
             if (cost := self._costs.pop(peer, None)) is not None:
                 self._cost_bucket(peer).owe(cost)
-        if not written and peer not in room.read_only:
-            room.read_only.add(peer)
-            peer.send(encode_denied(frame.doc_id, "write"))
 
     def _cost_key(self, peer: Peer) -> object:
         account = self._author_of(peer.principal) if self._author_of is not None else None
@@ -615,8 +644,11 @@ class SyncHub:
             return known or b"", True
 
     def _note_cost(self, peer: Peer | None, doc: Doc[Any]) -> None:
-        """Before the work: it counts however the update ends."""
+        """Before the work: it counts however the update ends. While the account still owes
+        for others, `_TooSoon`: only what costs waits, never ordinary changes."""
         if peer is not None:
+            if peer not in self._waited and peer not in self._costs and self._owed(peer):
+                raise _TooSoon
             self._costs[peer] = self._costs.get(peer, 0) + _cost_of(doc)
 
     async def _mend(

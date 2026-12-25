@@ -61,7 +61,6 @@ class _Scan:
         try:
             for _ in range(reader.uint()):
                 count, client, clock = reader.uint(), reader.uint(), reader.uint()
-                self._cut(client, clock)
                 since = clock
                 for _ in range(count):
                     info = reader.byte()

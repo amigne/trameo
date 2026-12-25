@@ -57,6 +57,11 @@ export async function finishSignOut(): Promise<void> {
   await finishing;
 }
 
+/** Once the storage has room again: what only this tab knew is lost with it. */
+export function keepSignOut(): void {
+  if (unsaved) setPending(true);
+}
+
 /** Signs out, now or as soon as the server answers. */
 export async function signOut(): Promise<void> {
   setPending(true);

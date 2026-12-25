@@ -90,6 +90,10 @@ class WebSocketPeer:
     def closing(self) -> bool:
         return self._closing is not None
 
+    @property
+    def left(self) -> bool:
+        return self.closing or self._gone
+
     def close(self) -> None:
         self._close(CLOSE_RIGHTS_CHANGED)
 

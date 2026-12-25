@@ -233,10 +233,17 @@ async def test_an_update_that_only_waits_is_not_stored(monkeypatch: pytest.Monke
     assert [f.step for f in asked if isinstance(f, SyncFrame)] == [SyncStep.STEP1]
     # The fourth one comes after a pause: the third is owed.
     assert slept == [pytest.approx(1.0, abs=0.1)]
-    # What it waited for comes: the device sends both again, and they are kept.
+    # Its session ends while it waits: nothing is written after it, nor waited for.
+    slept.clear()
+    sender.left = True  # type: ignore[attr-defined]
+    await hub._on_update(sender, SyncFrame("page", SyncStep.UPDATE, waiting))
+    assert slept == []
+    sender.left = False  # type: ignore[attr-defined]
+    # What it waited for comes, and does not wait: the device sends both again, and they are kept.
     whole = _uint(1) + _uint(2) + _uint(9) + _uint(0) + _text_item() + _item(9, 1, 0) + _uint(0)
     await hub._on_update(sender, SyncFrame("page", SyncStep.UPDATE, whole))
     assert stored == [whole]
+    assert slept == []
     assert len(other.received) == 1
     # One that cannot be read is owed all the same, whoever closes the connection.
     owed = hub._owed(sender)

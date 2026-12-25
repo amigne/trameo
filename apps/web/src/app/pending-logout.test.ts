@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { finishSignOut, PENDING_LOGOUT, signOut } from "./pending-logout.ts";
+import { finishSignOut, keepSignOut, PENDING_LOGOUT, signOut } from "./pending-logout.ts";
 
 const stored = new Map<string, string>();
 const answer = vi.fn<() => Promise<{ ok: boolean }>>();
@@ -49,4 +49,24 @@ it("signs out even when the storage is full", async () => {
   await signOut();
   await finishSignOut();
   expect(answer).toHaveBeenCalledTimes(1);
+});
+
+it("keeps an offline sign-out once a full storage has room", async () => {
+  let full = true;
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      if (full) throw new Error("QuotaExceededError");
+      stored.set(key, value);
+    },
+    removeItem: (key: string) => stored.delete(key),
+  });
+  answer.mockRejectedValueOnce(new TypeError("offline"));
+  await signOut();
+  full = false;
+  keepSignOut();
+  expect(stored.has(PENDING_LOGOUT)).toBe(true);
+  answer.mockResolvedValueOnce({ ok: true });
+  await finishSignOut();
+  expect(stored.has(PENDING_LOGOUT)).toBe(false);
 });

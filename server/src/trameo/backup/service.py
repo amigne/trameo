@@ -114,6 +114,8 @@ class BackupService:
             try:
                 await asyncio.to_thread(remove_clear_leftovers, self.settings.backup, alone=True)
                 interrupted = await asyncio.to_thread(never_sealed, self.settings.backup)
+                # While backups fail, only the latest stays in clear.
+                await asyncio.to_thread(forget_interrupted, self.settings.backup, interrupted[1:])
                 name = await create_backup(self.settings.backup, kind)
                 self.layout.relabel(name)
                 # Its dump is in clear until it is proved.

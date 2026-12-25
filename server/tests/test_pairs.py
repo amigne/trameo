@@ -273,3 +273,16 @@ def test_what_is_sent_again_is_not_read_again() -> None:
         doc.apply_update(update)
     assert _text(doc) == "x" * 1000 + GRIN * 3
     assert list(pairs._low[1]) == [1001, 1003, 1005]
+
+
+def test_what_the_document_has_cuts_nothing() -> None:
+    """Something removed, sent for the second half of a character already there."""
+    updates = [_emoji(1, 0, 1), bytes.fromhex("01010101000100")]
+    ready, pairs = settled(updates)
+    one, each = Doc[Any](), Pairs()
+    doc = Doc[Any]()
+    for stored, update in zip(updates, ready, strict=True):
+        one = replay(one, each, stored)
+        doc.apply_update(update)
+    assert _text(doc) == _text(one) == GRIN
+    assert list(pairs._low[1]) == list(each._low[1]) == [1]

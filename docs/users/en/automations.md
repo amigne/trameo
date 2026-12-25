@@ -144,7 +144,7 @@ The run acts with the rights of the person who clicks, and its trigger data is t
 
 A button is disabled, with the reason on hover, when you cannot use it, when its automation is paused, suspended or deleted, when its automation is a schedule, a date or an incoming webhook, when its automation must be chosen again, or, without a network, when this device has never shown it online.
 
-An automation must be chosen again in the settings of its button when the person who chose it no longer manages it. The buttons placed before version 0.4.3 keep working until their automation is edited: choose it again then, with **Choose this automation again**. A copy of a button in another page, for example a page made from a template, asks before it runs and shows the name of the automation. With **Choose this automation again** in its settings, the copy no longer asks. A button also asks when an automation it ran before is written back in it. Anyone who can edit the page of a button can change its label.
+An automation must be chosen again in the settings of its button when the person who chose it no longer manages it. The buttons placed before version 0.4.3 keep working until their automation is edited: choose it again then, with **Choose this automation again**. A copy of a button in another page, for example a page made from a template, asks before it runs and shows the name of the automation. With **Choose this automation again** in its settings, the copy no longer asks. A button also asks when an automation it ran before is written back in it. Anyone who can edit the page of a button can change its label, or put back a button removed from it.
 
 In a Markdown export, a button becomes its label.
 

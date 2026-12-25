@@ -22,7 +22,7 @@ import { useApplyFormats } from "./formats.ts";
 import { forgetGenerationCheck, hasGeneration, startWithGeneration } from "./generation.tsx";
 import { t } from "./i18n.ts";
 import { disconnectNative, native, nativeServer } from "./native.ts";
-import { PENDING_LOGOUT, signOut } from "./pending-logout.ts";
+import { keepSignOut, PENDING_LOGOUT, signOut } from "./pending-logout.ts";
 import { forgetPush } from "./push.ts";
 import { keepAnswersOf } from "./session-cache.ts";
 import { startSync, stopSync } from "./sync.ts";
@@ -250,6 +250,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
       await forgetDevice();
     } finally {
+      keepSignOut();
       location.assign("/");
     }
   }, []);
