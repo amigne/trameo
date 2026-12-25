@@ -1,6 +1,7 @@
 """Characters of two UTF-16 units cut by a change (`core/pairs.py`): the server holds the
 same text as Yjs. The updates below come from Yjs 13.6.33, with the text it ends with."""
 
+import time
 from typing import Any
 
 import pytest
@@ -40,7 +41,8 @@ CASES = {
 
 def replay(doc: Doc[Any], pairs: Pairs, update: bytes) -> Doc[Any]:
     """One update after the other, as the hub applies them."""
-    doc, update = admit(doc, pairs, update)
+    doc, after, update = admit(doc, pairs, update)
+    pairs._low = after._low
     doc.apply_update(update)
     return doc
 
@@ -87,7 +89,7 @@ def test_whole_characters_are_left_alone() -> None:
         states.append(source.get_state())
     doc, pairs = Doc[Any](), Pairs()
     for update in updates:
-        same, ready = admit(doc, pairs, update)
+        same, _, ready = admit(doc, pairs, update)
         assert same is doc
         assert ready == update
         doc.apply_update(ready)
@@ -232,3 +234,42 @@ def test_many_cuts_are_read_in_one_pass(monkeypatch: pytest.MonkeyPatch) -> None
         doc.apply_update(update)
     assert _text(doc) == "\ufffd" * 100
     assert not pairs._low
+
+
+def _emoji(client: int, clock: int, count: int, raw: bytes | None = None) -> bytes:
+    """A text of a client after its earlier one, as an update."""
+    data = GRIN.encode() * count if raw is None else raw
+    if clock:
+        place = b"\x84" + encode_var_uint(client) + encode_var_uint(clock - 1)
+    else:
+        place = b"\x04\x01\x01t"
+    head = b"\x01\x01" + encode_var_uint(client) + encode_var_uint(clock)
+    return head + place + encode_var_uint(len(data)) + data + b"\x00"
+
+
+def test_cutting_many_of_many_stays_short() -> None:
+    doc, pairs = Doc[Any](), Pairs()
+    doc = replay(doc, pairs, _emoji(1, 0, 400_000))
+    count = 10_000
+    cut = b"\x00\x01\x01" + encode_var_uint(count)
+    cut += b"".join(encode_var_uint(2 * i + 1) + b"\x01" for i in range(count))
+    look = pairs.look(cut)
+    assert look is not None
+    started = time.perf_counter()
+    after, _ = pairs.settle(look, cut, doc.get_state())
+    # Seconds when each was taken out on its own.
+    assert time.perf_counter() - started < 0.5
+    assert len(after._low[1]) == 390_000
+    # The update may still be refused: nothing changed yet.
+    assert len(pairs._low[1]) == 400_000
+
+
+def test_what_is_sent_again_is_not_read_again() -> None:
+    """Known text sent again as if it were emoji: Yjs keeps what it has."""
+    updates = [_emoji(1, 0, 0, b"x" * 1000), _emoji(1, 1000, 3), _emoji(1, 0, 250)]
+    ready, pairs = settled(updates)
+    doc = Doc[Any]()
+    for update in ready:
+        doc.apply_update(update)
+    assert _text(doc) == "x" * 1000 + GRIN * 3
+    assert list(pairs._low[1]) == [1001, 1003, 1005]

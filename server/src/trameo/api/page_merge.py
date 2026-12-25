@@ -8,6 +8,7 @@ pages follow at once."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import time
 from typing import TYPE_CHECKING, Any, Final
 from uuid import UUID
@@ -15,6 +16,7 @@ from uuid import UUID
 from pycrdt import Doc, Map, XmlFragment
 
 from trameo.documents.tree import AI_ACCESS, CONTENT, PAGES, ai_levels, effective_parents, read_tree
+from trameo.sync.hub import DocumentRemoved
 from trameo.transfer.workspace_archive import append_children, remap_in_place, remapped_update
 from trameo.workspaces.service import root_doc_id
 
@@ -155,7 +157,9 @@ async def merge_pages(
         stored = (await services.load_doc(doc_id)).get_update()
         update = await asyncio.to_thread(remapped_update, stored, ids)
         if update is not None:
-            await services.hub.apply_server_update(doc_id, update, user)
+            # One of them moved away meanwhile: the others still follow.
+            with contextlib.suppress(DocumentRemoved):
+                await services.hub.apply_server_update(doc_id, update, user)
 
     # The tree: relations and subpages follow; the merged page goes to the trash.
     update = await asyncio.to_thread(_merged_tree, root, kept_id, other_id, ids)

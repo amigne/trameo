@@ -58,6 +58,7 @@ from trameo.documents.tree import (
     read_tree,
     tag_key,
 )
+from trameo.sync.hub import DocumentRemoved
 from trameo.transfer.workspace_archive import (
     ROOT_TYPES,
     encode_doc,
@@ -876,10 +877,13 @@ async def _write_tree(
         values = db.get(PAGES, type=Map).get(str(row_id))
         row_values[row_id] = (_entries(db, PROPERTIES), values if isinstance(values, Map) else None)
     dest_root_id = root_doc_id(dest_ws)
+    dest_root = await _copy_of(services, dest_root_id)
+    # Gone while the copies were written?
+    await asyncio.to_thread(lambda: check_destination(read_tree(dest_root), parent))
     update = await asyncio.to_thread(
         write_entries,
         read.source_root,
-        await _copy_of(services, dest_root_id),
+        dest_root,
         selection,
         ids,
         parent,
@@ -922,5 +926,6 @@ async def _relink(services: Services, user: Any, source_ws: UUID, item_ids: dict
     for doc_id in sorted(await services.store.mentioning(staying, list(item_ids))):
         stored = (await services.load_doc(doc_id)).get_update()
         update = await asyncio.to_thread(remapped_update, stored, item_ids)
-        if update is not None:
+        # One of them moved away meanwhile: the others still follow.
+        with contextlib.suppress(DocumentRemoved):
             await _apply(services, doc_id, update, user)

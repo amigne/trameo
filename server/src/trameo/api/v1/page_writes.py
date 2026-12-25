@@ -214,11 +214,11 @@ async def _set_properties(
             if updates.db is not None:
                 await services.hub.apply_server_update(str(parent.id), updates.db, user)
             if updates.root is not None:
-                await services.hub.apply_server_update(root_id, updates.root, user)
+                await services.hub.apply_server_update(root_id, updates.root, user, item=page_id)
         else:
             update = set_values(root, page_id, values, members, user.user.id)
             if update is not None:
-                await services.hub.apply_server_update(root_id, update, user)
+                await services.hub.apply_server_update(root_id, update, user, item=page_id)
     except (RowError, OperationError) as exc:
         raise _refused(exc) from exc
 
@@ -386,7 +386,7 @@ async def move(
     except OperationError as exc:
         raise _refused(exc) from exc
     if update is not None:
-        await services.hub.apply_server_update(root_id, update, user)
+        await services.hub.apply_server_update(root_id, update, user, item=page_id)
         await services.projector.flush()
     return PageWrittenOut(id=page_id)
 
@@ -411,6 +411,6 @@ async def tags(
     except OperationError as exc:
         raise _refused(exc) from exc
     if update is not None:
-        await services.hub.apply_server_update(root_id, update, user)
+        await services.hub.apply_server_update(root_id, update, user, item=page_id)
         await services.projector.flush()
     return PageWrittenOut(id=page_id)

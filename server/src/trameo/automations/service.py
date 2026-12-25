@@ -131,8 +131,11 @@ class PageOrigins(Protocol):
 
 
 class Writer(Protocol):
-    async def write(self, doc_id: str, update: bytes, acting: Acting) -> None:
-        """Applies a change to a document for an automation's run (history, sync)."""
+    async def write(
+        self, doc_id: str, update: bytes, acting: Acting, item: UUID | None = None
+    ) -> None:
+        """Applies a change to a document for an automation's run (history, sync). `item`:
+        the entry it changes in a tree, to fail when it is gone."""
         ...
 
 
@@ -237,11 +240,11 @@ class Context:
         if not await self.service.rights.allows(self.acting_id, self.workspace_id, action):
             raise StepError("The automation may not change this workspace.")
 
-    async def write(self, doc_id: str, update_data: bytes) -> None:
+    async def write(self, doc_id: str, update_data: bytes, item: UUID | None = None) -> None:
         writer = self.service.writer
         if writer is None:
             raise StepError("Pages cannot be changed here.")
-        await writer.write(doc_id, update_data, self.acting)
+        await writer.write(doc_id, update_data, self.acting, item)
 
     async def notify(self, events: Sequence[Event]) -> int:
         return await self.service.emit(events)

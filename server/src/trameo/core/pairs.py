@@ -10,7 +10,7 @@ devices', and what it writes of the document is not read back as it was.
 
 import re
 from array import array
-from bisect import bisect_left, insort
+from bisect import bisect_left
 from collections.abc import Sequence
 from typing import Any
 
@@ -52,6 +52,8 @@ class _Scan:
         # What the update cuts: in the document (client, clock), then in itself (offsets).
         self.hit: set[tuple[int, int]] = set()
         self.places = array("Q")
+        # What it holds without a gap: client, start, end.
+        self.runs = array("Q")
         # What must be the start of a unit of its own: client, clock.
         self._cuts = array("Q")
         reader = _Reader(update)
@@ -60,12 +62,18 @@ class _Scan:
             for _ in range(reader.uint()):
                 count, client, clock = reader.uint(), reader.uint(), reader.uint()
                 self._cut(client, clock)
+                since = clock
                 for _ in range(count):
                     info = reader.byte()
-                    if info & 31 in (GC, SKIP):
+                    if info & 31 == SKIP:
+                        self.runs.extend((client, since, clock))
+                        clock += reader.uint()
+                        since = clock
+                    elif info & 31 == GC:
                         clock += reader.uint()
                     else:
                         clock += self._item(reader, structs, info, client, clock)
+                self.runs.extend((client, since, clock))
             for _ in range(reader.uint()):
                 client = reader.uint()
                 for _ in range(reader.uint()):
@@ -169,13 +177,17 @@ class Pairs:
         scan = _Scan(update, self._low)
         return scan if scan.hit or scan.lows else None
 
-    def settle(self, scan: _Scan, update: bytes, state: bytes) -> bytes:
+    def settle(self, scan: _Scan, update: bytes, state: bytes) -> tuple[Pairs, bytes]:
         """The update to apply in its place, to a document of this state vector whose
-        characters in `scan.hit` were halved (`halve`)."""
+        characters in `scan.hit` were halved (`halve`), and the characters it then has. These
+        stay as they are: the update may still be refused."""
+        after = Pairs()
+        after._low = dict(self._low)
+        gone: dict[int, list[int]] = {}
         for client, clock in scan.hit:
-            index = _find(self._low, client, clock)
-            if index is not None:
-                del self._low[client][index]
+            gone.setdefault(client, []).append(clock)
+        for client, clocks in gone.items():
+            after._low[client] = _without(self._low[client], sorted(clocks))
         known = _state(state) if scan.lows else {}
         for client, lows in scan.lows.items():
             first = bisect_left(lows, known.get(client, 0))
@@ -188,13 +200,24 @@ class Pairs:
                 ),
             )
             if kept:
-                there = self._low.setdefault(client, array("Q"))
+                there = after._low.get(client, array("Q")) + kept
                 # Versions before 0.4.2 stored updates that waited for earlier ones.
-                late = bool(there) and kept[0] < there[-1]
-                there.extend(kept)
-                if late:
-                    self._low[client] = array("Q", sorted(there))
-        return scan.halved(update, scan.places)
+                late = len(there) > len(kept) and kept[0] < there[-len(kept) - 1]
+                after._low[client] = array("Q", sorted(there)) if late else there
+        return after, scan.halved(update, scan.places)
+
+
+def _without(places: array[int], gone: Sequence[int]) -> array[int]:
+    """`places` without some of them, both in order: copied once, however many go."""
+    out = array("Q")
+    done = 0
+    for clock in gone:
+        index = bisect_left(places, clock, done)
+        if index < len(places) and places[index] == clock:
+            out.extend(places[done:index])
+            done = index + 1
+    out.extend(places[done:])
+    return out
 
 
 def _holds(places: Sequence[int], at: int) -> bool:
@@ -216,19 +239,19 @@ def halve(state: bytes, hit: set[tuple[int, int]]) -> bytes:
     return scan.halved(state, places)
 
 
-def admit(doc: Doc[Any], pairs: Pairs, update: bytes) -> tuple[Doc[Any], bytes]:
-    """The document and the update, ready for the second to be applied to the first: both
-    as given, unless the update cuts a character of either."""
+def admit(doc: Doc[Any], pairs: Pairs, update: bytes) -> tuple[Doc[Any], Pairs, bytes]:
+    """The document and the update, ready for the second to be applied to the first, and the
+    characters the document then has: all as given, unless the update cuts a character of either."""
     look = pairs.look(update)
     if look is None:
-        return doc, update
+        return doc, pairs, update
     if look.hit:
         state = doc.get_update()
         halved = halve(state, look.hit)
         if halved is not state:
             doc = Doc()
             doc.apply_update(halved)
-    return doc, pairs.settle(look, update, doc.get_state())
+    return doc, *pairs.settle(look, update, doc.get_state())
 
 
 class Cuts:
@@ -238,25 +261,41 @@ class Cuts:
     def __init__(self) -> None:
         self._low: _Places = {}
         self._hit: set[tuple[int, int]] = set()
+        # What was read of each client, from its start and without a gap.
+        self._ends: dict[int, int] = {}
 
     def read(self, update: bytes) -> None:
-        if not self._low and not _WIDE.search(update):
-            return
+        """To be called with every update, in order."""
         try:
             scan = _Scan(update, self._low)
         except UpdateMalformed:
             # Stored by an earlier version, applied as it is.
             return
         self._hit |= scan.hit
-        for client, lows in scan.lows.items():
-            there = self._low.setdefault(client, array("Q"))
-            for low, at in zip(lows, scan.at[client], strict=True):
-                if not there or low > there[-1]:
-                    there.append(low)
-                elif _find(self._low, client, low) is None:
-                    insort(there, low)
-                if _holds(scan.places, at):
-                    self._hit.add((client, low))
+        for index in range(0, len(scan.runs), 3):
+            client, start, end = scan.runs[index : index + 3]
+            read = self._ends.get(client, 0)
+            if start <= read:
+                self._ends[client] = max(read, end)
+            # What is sent again is not read again: only its first content counts.
+            self._add(scan, client, max(start, read), end)
+
+    def _add(self, scan: _Scan, client: int, start: int, end: int) -> None:
+        lows = scan.lows.get(client)
+        if lows is None or start >= end:
+            return
+        first, last = bisect_left(lows, start), bisect_left(lows, end)
+        if first == last:
+            return
+        there = self._low.setdefault(client, array("Q"))
+        # Versions before 0.4.2 stored updates that waited for earlier ones.
+        mixed = bool(there) and lows[first] <= there[-1]
+        there.extend(lows[first:last])
+        if mixed:
+            self._low[client] = array("Q", sorted(set(there)))
+        for low, at in zip(lows[first:last], scan.at[client][first:last], strict=True):
+            if _holds(scan.places, at):
+                self._hit.add((client, low))
 
     def halved(self, update: bytes) -> bytes:
         """One of the updates, ready to be applied."""
@@ -278,6 +317,8 @@ class Cuts:
 def settled(updates: Sequence[bytes]) -> tuple[list[bytes], Pairs]:
     """The updates that make a document, ready to be applied one after the other, and the
     characters of the document they give."""
+    if not any(_WIDE.search(update) for update in updates):
+        return list(updates), Pairs()
     cuts = Cuts()
     for update in updates:
         cuts.read(update)

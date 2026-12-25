@@ -23,7 +23,7 @@ from trameo.ai import AiService, KeyBox
 from trameo.api.page_transfer import TransferSlots
 from trameo.api.print_tickets import PrintTickets
 from trameo.api.sync_tickets import SyncTickets
-from trameo.automations import AutomationService, Limits, full_registry
+from trameo.automations import AutomationService, Limits, StepError, full_registry
 from trameo.automations.webhook import webhook_action
 from trameo.blocks import (
     BlockRegistry,
@@ -90,7 +90,7 @@ from trameo.search import (
     SemanticIndex,
 )
 from trameo.sync import Decision, DocStore, SyncHub
-from trameo.sync.hub import Action
+from trameo.sync.hub import Action, DocumentRemoved
 from trameo.transfer import ImportJobs
 from trameo.transfer.workspace_archive import ROOT_TYPES
 from trameo.workspaces import WorkspaceInfo, WorkspaceService, parse_root_doc_id, root_doc_id
@@ -623,8 +623,13 @@ class HubWriter:
     def __init__(self, hub: SyncHub) -> None:
         self._hub = hub
 
-    async def write(self, doc_id: str, update: bytes, acting: Acting) -> None:
-        await self._hub.apply_server_update(doc_id, update, acting)
+    async def write(
+        self, doc_id: str, update: bytes, acting: Acting, item: UUID | None = None
+    ) -> None:
+        try:
+            await self._hub.apply_server_update(doc_id, update, acting, item=item)
+        except DocumentRemoved as exc:
+            raise StepError("The page was moved to another workspace.") from exc
 
 
 def secrets_box(settings: Settings) -> KeyBox | None:
