@@ -227,13 +227,29 @@ async def test_allowed_network_reaches_the_local_network() -> None:
 async def test_a_local_policy_reaches_only_the_local_network() -> None:
     """A request for a local model (#682) reaches a local address, checked at connection, and
     refuses a public one — even if the host resolved to a local address when it was checked."""
-    async with client_for(AddressPolicy.local()) as client:
+    async with client_for(AddressPolicy(open=True).local()) as client:
         assert isinstance(client._transport, GuardedTransport)
         with pytest.raises(BlockedAddress):
             await client.get("http://8.8.8.8:9/")
         # A local address is reached: nothing listens on port 9.
         with pytest.raises(httpx.ConnectError):
             await client.get("http://127.0.0.1:9/")
+
+
+@pytest.mark.parametrize(
+    ("allowed", "reached"),
+    [([], False), (["10.0.0.0/8"], False), (["127.0.0.0/8"], True), (["localhost"], True)],
+)
+async def test_a_local_request_stays_within_the_networks_allowed(
+    allowed: list[str], reached: bool
+) -> None:
+    async with client_for(AddressPolicy.restricted(allowed).local()) as client:
+        with pytest.raises(httpx.ConnectError if reached else BlockedAddress):
+            await client.get(f"http://{'localhost' if 'localhost' in allowed else '127.0.0.1'}:9/")
+    # A host trusted by its name leads nowhere else than to the local network.
+    async with client_for(AddressPolicy.restricted(["8.8.8.8"]).local()) as client:
+        with pytest.raises(BlockedAddress):
+            await client.get("http://8.8.8.8:9/")
 
 
 # --- Providers ----------------------------------------------------------------------------

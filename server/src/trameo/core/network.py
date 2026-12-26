@@ -21,7 +21,7 @@ from collections import OrderedDict
 from collections.abc import AsyncIterator, Iterable, Iterator, Sequence
 from contextlib import contextmanager, suppress
 from contextvars import ContextVar
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -123,7 +123,7 @@ class AddressPolicy:
     open: bool = False
     networks: Sequence[Network] = field(default_factory=tuple)
     hosts: Sequence[str] = field(default_factory=tuple)
-    # Only the local network: for a request that carries data limited to local models (#682).
+    # Never a public address: for a request that carries data limited to local models (#682).
     local_only: bool = False
 
     @classmethod
@@ -131,21 +131,24 @@ class AddressPolicy:
         networks, hosts = parse_networks(allowed)
         return cls(open=False, networks=tuple(networks), hosts=tuple(hosts))
 
-    @classmethod
-    def local(cls) -> AddressPolicy:
-        """Only the local network (#682): a request for a local model reaches a local address,
-        checked when the connection is made, never a public one the host has rebound to."""
-        return cls(local_only=True)
+    def local(self) -> AddressPolicy:
+        """Of what this policy allows, only the local network (#682): a request for a local
+        model reaches a local address, checked when the connection is made, never a public one
+        the host has rebound to."""
+        return replace(self, local_only=True)
 
     def host_allowed(self, host: str) -> bool:
         return self.open or host.lower().rstrip(".") in self.hosts
 
-    def allows(self, address: Address) -> bool:
-        # A local-model request may reach only the local network, whatever the networks that
-        # the server's firewall otherwise allows (#682).
-        if self.local_only:
-            return not public(address)
-        if self.open or public(address):
+    def unchecked(self, host: str) -> bool:
+        """The host is trusted wherever its address leads."""
+        return self.host_allowed(host) and not self.local_only
+
+    def allows(self, address: Address, host: str = "") -> bool:
+        """`host`: the name that led to the address, when there is one."""
+        if public(address):
+            return not self.local_only
+        if self.host_allowed(host):
             return True
         # Unwrapped as `public` does (#546): a network allowed in IPv4 is allowed through
         # any IPv6 form of it.
@@ -168,7 +171,7 @@ class GuardedBackend(httpcore.AsyncNetworkBackend):
         local_address: str | None = None,
         socket_options: Iterable[Any] | None = None,
     ) -> httpcore.AsyncNetworkStream:
-        if self._policy.host_allowed(host):
+        if self._policy.unchecked(host):
             return await self._inner.connect_tcp(host, port, timeout, local_address, socket_options)
         try:
             literal: Address | None = ipaddress.ip_address(host.strip("[]"))
@@ -183,7 +186,7 @@ class GuardedBackend(httpcore.AsyncNetworkBackend):
             except (OSError, TimeoutError) as exc:
                 raise httpcore.ConnectError(str(exc)) from exc
             addresses = [ipaddress.ip_address(str(info[4][0]).split("%")[0]) for info in infos]
-        if not addresses or not all(self._policy.allows(a) for a in addresses):
+        if not addresses or not all(self._policy.allows(a, host) for a in addresses):
             raise BlockedAddress(host)
         return await self._inner.connect_tcp(
             str(addresses[0]), port, timeout, local_address, socket_options
@@ -254,14 +257,15 @@ def client_for(
     """An HTTP client for one request to an outside service. `transport` replaces the network in
     tests."""
     if transport is None:
-        transport = httpx.AsyncHTTPTransport() if policy.open else GuardedTransport(policy)
+        unguarded = policy.open and not policy.local_only
+        transport = httpx.AsyncHTTPTransport() if unguarded else GuardedTransport(policy)
     # Proxies of the environment only for administrator URLs: a proxy would connect to an
     # address that was not checked.
     return httpx.AsyncClient(
         transport=transport,
         timeout=TIMEOUT,
         follow_redirects=False,
-        trust_env=policy.open,
+        trust_env=policy.open and not policy.local_only,
         headers={"Accept-Encoding": ACCEPT_ENCODING},
     )
 
@@ -319,14 +323,14 @@ def _guarded_create_connection(address: tuple[str, int], *args: Any, **kwargs: A
         return _original_create_connection(address, *args, **kwargs)
     policy = guard.policy
     host, port = address
-    if policy.host_allowed(host):
+    if policy.unchecked(host):
         return _watched_connection(guard, address, *args, **kwargs)
     try:
         addresses: list[Address] = [ipaddress.ip_address(host.strip("[]"))]
     except ValueError:
         infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
         addresses = [ipaddress.ip_address(str(info[4][0]).split("%")[0]) for info in infos]
-    if not addresses or not all(policy.allows(a) for a in addresses):
+    if not addresses or not all(policy.allows(a, host) for a in addresses):
         guard.blocked.append(host)
         raise BlockedAddress(host)
     return _watched_connection(guard, (str(addresses[0]), port), *args, **kwargs)
