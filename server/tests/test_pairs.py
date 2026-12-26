@@ -5,7 +5,7 @@ import time
 from typing import Any
 
 import pytest
-from pycrdt import Doc, Text
+from pycrdt import Doc, Map, Text
 
 from trameo.core.pairs import Pairs, admit, settled
 from trameo.sync.hub import SyncHub
@@ -286,3 +286,20 @@ def test_what_the_document_has_cuts_nothing() -> None:
         doc.apply_update(update)
     assert _text(doc) == _text(one) == GRIN
     assert list(pairs._low[1]) == list(each._low[1]) == [1]
+
+
+@pytest.mark.parametrize("depth", [50, 120])
+def test_a_deep_value_stored_before_its_limit_is_still_read(depth: int) -> None:
+    """Refused from a device since 0.4.2, but already in some documents."""
+    value: Any = "x"
+    for _ in range(depth):
+        value = [value]
+    doc: Doc[Any] = Doc()
+    doc.get("m", type=Map)["deep"] = value
+    doc.get("t", type=Text).insert(0, f"{GRIN} hi")
+    updates, _ = settled([doc.get_update()])
+    again: Doc[Any] = Doc()
+    for update in updates:
+        again.apply_update(update)
+    assert str(again.get("t", type=Text)) == f"{GRIN} hi"
+    assert again.get("m", type=Map)["deep"] == value

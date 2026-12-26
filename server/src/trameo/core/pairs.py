@@ -19,7 +19,7 @@ from pycrdt import Doc
 from trameo.core.update_shape import _GC as GC
 from trameo.core.update_shape import _SKIP as SKIP
 from trameo.core.update_shape import _STRING as STRING
-from trameo.core.update_shape import UpdateMalformed, _Reader, _state, _Structs
+from trameo.core.update_shape import UpdateMalformed, UpdateRefused, _Reader, _state, _Structs
 
 # Places by client, in order.
 type _Places = dict[int, array[int]]
@@ -267,7 +267,7 @@ class Cuts:
         """To be called with every update, in order."""
         try:
             scan = _Scan(update, self._low)
-        except UpdateMalformed:
+        except UpdateMalformed, UpdateRefused:
             # Stored by an earlier version, applied as it is.
             return
         self._hit |= scan.hit
@@ -300,7 +300,7 @@ class Cuts:
         """One of the updates, ready to be applied."""
         try:
             return halve(update, self._hit)
-        except UpdateMalformed:
+        except UpdateMalformed, UpdateRefused:
             return update
 
     def pairs(self) -> Pairs:
