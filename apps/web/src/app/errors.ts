@@ -121,6 +121,7 @@ const MESSAGES: Record<string, (params: Params) => string> = {
   import_interrupted: () => t("The server restarted during the import: send the archive again."),
   import_failed: () => t("Unexpected error during the import (see the log)."),
   import_expired: () => t("The import waited too long for an answer: send the archive again."),
+  import_refused: () => t("You can no longer write in this workspace: nothing was imported."),
   import_too_long: () => t("The import took too long and was stopped."),
   import_not_waiting: () => t("This import does not wait for answers"),
   import_person_unknown: () => t("This person is not part of the import"),

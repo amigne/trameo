@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Any, Protocol
 
+from trameo.core.disk import Room
 from trameo.core.errors import UserError
 
 MAX_ENTRIES = 50_000
@@ -204,7 +205,7 @@ _FEED = 16 * 1024
 _MAX_STREAMS = 100_000
 
 
-def _uncompressed(file: IO[bytes], out: IO[bytes], limit: int) -> bool:
+def _uncompressed(file: IO[bytes], out: IO[bytes], limit: int, room: Room) -> bool:
     """Writes a compressed tar to `out` uncompressed, within `limit` bytes; False for a file
     that is not compressed. Its entries are then read in any order without starting over."""
     machine = _decompressor(file.read(6))
@@ -255,6 +256,7 @@ def _uncompressed(file: IO[bytes], out: IO[bytes], limit: int) -> bool:
             written += len(piece)
             if written > limit:
                 raise _too_large()
+            room.take(len(piece))
             out.write(piece)
     except (OSError, EOFError, zlib.error, lzma.LZMAError) as exc:
         raise tarfile.ReadError(str(exc)) from exc
@@ -344,7 +346,9 @@ class Archive:
             plain = tempfile.TemporaryFile(dir=self._spool_dir)  # noqa: SIM115 - closed with the archive
             self._files.append(plain)
             tarred = _Tar(
-                plain if _uncompressed(file, plain, self._budget + _TAR_OVERHEAD) else file
+                plain
+                if _uncompressed(file, plain, self._budget + _TAR_OVERHEAD, Room(self._spool_dir))
+                else file
             )
             source = tarred
             members = self._tar_members(tarred)
@@ -400,6 +404,7 @@ class Archive:
         spool = tempfile.TemporaryFile(dir=self._spool_dir)  # noqa: SIM115 - closed with the archive
         self._files.append(spool)
         written = 0
+        room = Room(self._spool_dir)
         with entry.open() as source:
             while chunk := source.read(_CHUNK):
                 written += len(chunk)
@@ -409,6 +414,7 @@ class Archive:
                         code="archive_part_too_large",
                         name=entry.name,
                     )
+                room.take(len(chunk))
                 spool.write(chunk)
         spool.flush()
         spool.seek(0)

@@ -20,9 +20,11 @@ from uuid import UUID, uuid4
 import httpx
 from pycrdt import Doc, XmlFragment
 
+from trameo.access import allows
 from trameo.api.bootstrap import NOBODY
 from trameo.api.trameo_import import TrameoTask
 from trameo.blocks import write_fragment
+from trameo.core.disk import DiskFull
 from trameo.core.i18n import language_of, speaking, tr
 from trameo.documents import CONTENT, NewItem, add_items, read_tree
 from trameo.documents.properties import write_database
@@ -273,6 +275,7 @@ class Importer:
             # person who started it (ADR 0027).
             report: dict[str, Any] | None
             async with asyncio.timeout(MAX_SECONDS) as limit:
+                await self._check_rights(job)
                 with speaking(await self._language(job.user_id)):
                     if isinstance(task, TrameoTask):
                         report = await task.write(self.services, job, self._progress(job))
@@ -280,7 +283,7 @@ class Importer:
                         report = await self._run(job, task)
                         if report is None:
                             return
-        except ArchiveError as exc:
+        except (ArchiveError, DiskFull) as exc:
             await jobs.update(
                 job.id,
                 status="failed",
@@ -302,6 +305,19 @@ class Importer:
             return
         await jobs.update(
             job.id, status="done", phase="", folder_id=report.pop("folder_id"), report=report
+        )
+
+    async def _check_rights(self, job: ImportInfo) -> None:
+        """An import may have waited for hours: whoever started it can still write there."""
+        services = self.services
+        if job.user_id is not None:
+            user = await services.identity.get_user(job.user_id)
+            role = await services.access.workspace_role(job.user_id, job.workspace_id)
+            if user is not None and not user.disabled and allows(role, "write"):
+                return
+        raise ArchiveError(
+            "You can no longer write in this workspace: nothing was imported.",
+            code="import_refused",
         )
 
     async def _language(self, user_id: UUID | None) -> str | None:

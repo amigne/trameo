@@ -6,6 +6,7 @@ real backups hold personal data and never enter the repository.
 
 import asyncio
 import sqlite3
+import struct
 import time
 from pathlib import Path
 from typing import Any
@@ -20,7 +21,7 @@ from tests.test_import import PNG, _wait, registry
 from trameo.api.importer import WAITING_SECONDS
 from trameo.core.planned import PlannedPerson
 from trameo.documents import read_tags, read_tree
-from trameo.transfer import ArchiveError
+from trameo.transfer import ArchiveError, affine_backup
 from trameo.transfer.affine_backup import Backup, is_backup
 
 SPACE = "space-1"
@@ -752,3 +753,67 @@ async def test_an_import_that_takes_too_long_is_stopped(
         client, alice, (await client.post(url, headers=alice.headers, content=data)).json()["id"]
     )
     assert (job["status"], job["error_code"]) == ("failed", "import_too_long"), job
+
+
+def test_a_backup_that_repeats_its_content_is_refused(tmp_path: Path) -> None:
+    """Pages of the file that lead to the same one, again and again: SQLite would give far
+    more rows than the file holds."""
+    page = 65536
+    path = tmp_path / "loop.affine"
+    db = sqlite3.connect(path)
+    db.execute(f"PRAGMA page_size = {page}")
+    db.execute("CREATE TABLE meta (space_id TEXT)")
+    db.execute("INSERT INTO meta VALUES ('w')")
+    db.execute("CREATE TABLE blobs (key TEXT, data BLOB, mime TEXT, size INT, deleted_at INT)")
+    db.execute("CREATE TABLE snapshots (doc_id TEXT, data BLOB)")
+    db.executemany("INSERT INTO snapshots VALUES ('w', ?)", [(b"\0\0",)] * 20_000)
+    db.commit()
+    root = db.execute("SELECT rootpage FROM sqlite_master WHERE name = 'snapshots'").fetchone()[0]
+    db.close()
+    raw = bytearray(path.read_bytes())
+    top = raw[(root - 1) * page : root * page]
+    assert top[0] == 5
+    first = struct.unpack(">H", top[12:14])[0]
+    leaf = struct.unpack(">I", top[first : first + 4])[0]
+    again, start = bytearray(page), page - 5 * 9000
+    again[0:12] = struct.pack(">BHHHBI", 5, 0, 9000, start, 0, leaf)
+    for i in range(9000):
+        at = start + 5 * i
+        again[at : at + 5] = struct.pack(">IB", leaf, 1)
+        again[12 + 2 * i : 14 + 2 * i] = struct.pack(">H", at)
+    raw[(root - 1) * page : root * page] = again
+    path.write_bytes(raw)
+    backup = Backup(path)
+    try:
+        with pytest.raises(ArchiveError):
+            backup.plan(None)
+    finally:
+        backup.close()
+
+
+def test_a_query_that_does_not_end_is_stopped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    backup = Backup(sample(tmp_path))
+    monkeypatch.setattr(affine_backup, "_MAX_SQL_SECONDS", 0.2)
+    try:
+        with pytest.raises(ArchiveError):
+            backup._rows(
+                "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) "
+                "SELECT i FROM n WHERE i < 0"
+            )
+    finally:
+        backup.close()
+
+
+def test_documents_that_all_share_one_content_are_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    backup = Backup(sample(tmp_path))
+    try:
+        assert backup.doc("server") is not None
+        monkeypatch.setattr(backup, "_docs_left", 10)
+        with pytest.raises(ArchiveError):
+            backup.doc("server")
+    finally:
+        backup.close()

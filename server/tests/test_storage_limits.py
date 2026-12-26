@@ -6,6 +6,9 @@ import os
 import uuid
 import zipfile
 from collections.abc import AsyncIterator
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
 from uuid import UUID
 
 import httpx
@@ -13,8 +16,11 @@ import pytest
 from fastapi import FastAPI
 
 from tests.conftest import Account
-from tests.test_import import _wait, zip_bytes
+from tests.test_import import PNG, _wait, zip_bytes
 from trameo.api.storage import MAX_IMPORTS
+from trameo.core import disk
+from trameo.files.storage import LocalStorage
+from trameo.transfer.archive import Archive
 
 pytestmark = pytest.mark.db
 
@@ -155,3 +161,68 @@ async def test_imported_files_count_against_the_quota(
     assert left_out == ["Storage quota used up, file ignored: f3.bin"]
     used = (await services.files.used_by([UUID(alice.user_id)]))[UUID(alice.user_id)]
     assert used <= MB
+
+
+async def test_the_disk_is_looked_at_while_content_is_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """What is written is not known at the start: an archive holds more than its size."""
+    free = 100 * MB
+    monkeypatch.setattr(disk, "_reserve", 60 * MB)
+    monkeypatch.setattr(disk, "free_bytes", lambda folder: free)
+
+    async def body() -> AsyncIterator[bytes]:
+        nonlocal free
+        for _ in range(100):
+            yield bytes(MB)
+            free -= MB
+
+    storage = LocalStorage(tmp_path / "files")
+    with pytest.raises(disk.DiskFull):
+        await storage.stage(body(), 1000 * MB)
+    assert free > 40 * MB
+    assert list((tmp_path / "files" / "tmp").iterdir()) == []
+
+    # A part of an archive, uncompressed next to it.
+    free = 61 * MB
+    part = zip_bytes({"Note.md": "x" * (3 * MB)})
+    outer = io.BytesIO()
+    with zipfile.ZipFile(outer, "w") as archive:
+        archive.writestr("Part-1.zip", part)
+    path = tmp_path / "parts.zip"
+    path.write_bytes(outer.getvalue())
+    Archive(path).close()
+    free = 59 * MB
+    with pytest.raises(disk.DiskFull):
+        Archive(path)
+
+
+async def test_an_import_stops_before_the_disk_is_full(
+    client: httpx.AsyncClient, alice: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    archive = zip_bytes({"Note.md": "![](a.png)", "a.png": PNG})
+    monkeypatch.setattr(disk, "_reserve", 10**18)
+    sent = await client.post(_import(alice), headers=alice.headers, content=archive)
+    assert sent.status_code == 202, sent.text
+    job = await _wait(client, alice, sent.json()["id"])
+    assert job["status"] == "failed"
+    assert job["error_code"] == "storage_full"
+
+
+async def test_an_import_checks_rights_when_its_turn_comes(
+    app: FastAPI, client: httpx.AsyncClient, alice: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    identity = app.state.services.identity
+    get_user = identity.get_user
+
+    async def disabled(user_id: UUID) -> Any:
+        return replace(await get_user(user_id), disabled=True)
+
+    monkeypatch.setattr(identity, "get_user", disabled)
+    sent = await client.post(
+        _import(alice), headers=alice.headers, content=zip_bytes({"Note.md": "x"})
+    )
+    assert sent.status_code == 202, sent.text
+    job = await _wait(client, alice, sent.json()["id"])
+    assert job["status"] == "failed"
+    assert job["error_code"] == "import_refused"

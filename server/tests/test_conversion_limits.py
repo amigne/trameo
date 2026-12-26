@@ -17,6 +17,7 @@ import pytest
 from pycrdt import Doc, XmlFragment
 
 from trameo.blocks import BlockRegistry, Node, fragment_to_json, installed_modules, write_fragment
+from trameo.core.disk import Room
 from trameo.documents.automation_ops import insert_blocks, replace_content, replace_section
 from trameo.documents.row_template import (
     MAX_FILLED,
@@ -302,7 +303,7 @@ def test_a_backup_holds_what_it_says(tmp_path: Path, computed: bool) -> None:
 
 
 @pytest.mark.parametrize("compress", [gzip.compress, bz2.compress, lzma.compress])
-def test_a_tar_compressed_in_several_streams_is_read_whole(compress: Any) -> None:
+def test_a_tar_compressed_in_several_streams_is_read_whole(tmp_path: Path, compress: Any) -> None:
     plain = io.BytesIO()
     with tarfile.open(fileobj=plain, mode="w") as tar:
         for name in ("a.md", "b.md"):
@@ -313,5 +314,5 @@ def test_a_tar_compressed_in_several_streams_is_read_whole(compress: Any) -> Non
     for cut in (len(data), 50_000):
         packed = compress(data[:cut]) + (compress(data[cut:]) if cut < len(data) else b"")
         out = io.BytesIO()
-        assert archive_module._uncompressed(io.BytesIO(packed), out, 10_000_000)
+        assert archive_module._uncompressed(io.BytesIO(packed), out, 10_000_000, Room(tmp_path))
         assert out.getvalue() == data

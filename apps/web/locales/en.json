@@ -2072,6 +2072,7 @@
   "You are told when someone else changes a page you watch.": "You are told when someone else changes a page you watch.",
   "you become the owner of the shared workspaces they alone owned: {{list}}": "you become the owner of the shared workspaces they alone owned: {{list}}",
   "You can no longer add files to this workspace.": "You can no longer add files to this workspace.",
+  "You can no longer write in this workspace: nothing was imported.": "You can no longer write in this workspace: nothing was imported.",
   "You can open up to {{count}} tabs. Close one to open another._one": "You can open up to {{count}} tab. Close it to open another.",
   "You can open up to {{count}} tabs. Close one to open another._other": "You can open up to {{count}} tabs. Close one to open another.",
   "You cannot do this to your own account": "You cannot do this to your own account",

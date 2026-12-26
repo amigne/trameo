@@ -2132,6 +2132,7 @@
   "You are told when someone else changes a page you watch.": "Vous êtes averti quand quelqu'un d'autre modifie une page que vous suivez.",
   "you become the owner of the shared workspaces they alone owned: {{list}}": "vous devenez propriétaire des espaces partagés dont il ou elle était seul·e propriétaire : {{list}}",
   "You can no longer add files to this workspace.": "Vous ne pouvez plus ajouter de fichiers dans cet espace.",
+  "You can no longer write in this workspace: nothing was imported.": "Vous ne pouvez plus écrire dans cet espace : rien n'a été importé.",
   "You can open up to {{count}} tabs. Close one to open another._one": "Vous pouvez ouvrir jusqu'à {{count}} onglet. Fermez-en un pour en ouvrir un autre.",
   "You can open up to {{count}} tabs. Close one to open another._many": "Vous pouvez ouvrir jusqu'à {{count}} onglets. Fermez-en un pour en ouvrir un autre.",
   "You can open up to {{count}} tabs. Close one to open another._other": "Vous pouvez ouvrir jusqu'à {{count}} onglets. Fermez-en un pour en ouvrir un autre.",

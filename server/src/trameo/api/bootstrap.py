@@ -42,6 +42,7 @@ from trameo.comments import (
 )
 from trameo.core.actor import Acting
 from trameo.core.config import Settings
+from trameo.core.disk import keep_free
 from trameo.core.i18n import tr
 from trameo.documents import (
     CONTENT,
@@ -344,6 +345,7 @@ def page_file_ids(doc: Doc[Any]) -> set[UUID]:
 
 
 def build_services(engine: AsyncEngine, settings: Settings) -> Services:
+    keep_free(settings.min_free_disk_bytes)
     store = DocStore(engine)
     documents = DocumentService(engine)
     projector = TreeProjector(documents)

@@ -22,6 +22,7 @@ import math
 import mimetypes
 import sqlite3
 import threading
+import time
 import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -159,6 +160,18 @@ class _Blob:
     size: int
 
 
+# A forged file can make SQLite read the same place without end, and give more than it holds.
+_MAX_ROWS = 500_000
+_MAX_SQL_SECONDS = 1800.0
+_SQL_STEPS = 100_000
+# Every document is read once; the same content could be given for each of them.
+_MORE_DOCS = 16 * 1024**2
+
+
+def _unreadable() -> ArchiveError:
+    return ArchiveError("Unreadable AFFiNE backup", code="affine_unreadable")
+
+
 class Backup:
     """An open `.affine` file. Files are read lazily, after planning, from whichever
     thread writes them: the connection is shared behind a lock."""
@@ -170,6 +183,10 @@ class Backup:
         except sqlite3.Error as exc:
             raise ArchiveError("Unreadable AFFiNE backup", code="affine_unreadable") from exc
         self._lock = threading.Lock()
+        self._sql_seconds = 0.0
+        self._docs_left = 4 * path.stat().st_size + _MORE_DOCS
+        self._sql_started = time.monotonic()
+        self._db.set_progress_handler(self._too_long, _SQL_STEPS)
         try:
             self._db.execute("PRAGMA trusted_schema = OFF")
             self._db.execute("PRAGMA query_only = ON")
@@ -212,9 +229,28 @@ class Backup:
         with self._lock:
             self._db.close()
 
+    def _too_long(self) -> bool:
+        """Asked by SQLite while it works: whether to stop it."""
+        return self._sql_seconds + time.monotonic() - self._sql_started > _MAX_SQL_SECONDS
+
     def _rows(self, sql: str, *args: Any) -> list[tuple[Any, ...]]:
+        """The rows of one query: together, they cannot hold more than the file."""
+        rows: list[tuple[Any, ...]] = []
+        left = self._size
         with self._lock:
-            return self._db.execute(sql, args).fetchall()
+            self._sql_started = time.monotonic()
+            try:
+                for row in self._db.execute(sql, args):
+                    left -= sum(len(v) for v in row if isinstance(v, str | bytes))
+                    if left < 0 or len(rows) >= _MAX_ROWS:
+                        raise _unreadable()
+                    rows.append(row)
+            except sqlite3.Error as exc:
+                raise _unreadable() from exc
+            finally:
+                self._sql_seconds += time.monotonic() - self._sql_started
+                self._sql_started = time.monotonic()
+        return rows
 
     def doc_ids(self) -> set[str]:
         return {r[0] for r in self._rows("SELECT doc_id FROM snapshots") if isinstance(r[0], str)}
@@ -230,6 +266,9 @@ class Backup:
         parts = [r[0] for r in [*snapshot, *updates] if isinstance(r[0], bytes)]
         if not parts or sum(map(len, parts)) > self._size:
             return None
+        self._docs_left -= sum(map(len, parts))
+        if self._docs_left < 0:
+            raise _unreadable()
         doc: Doc[Any] = Doc()
         try:
             deep = 0
