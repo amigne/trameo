@@ -1798,6 +1798,7 @@
   "The module “{{module}}” is not available in this workspace.": "Le module « {{module}} » n'est pas disponible dans cet espace de travail.",
   "The modules of this server have changed.": "Les modules de ce serveur ont changé.",
   "The name must have 1 to {{max}} characters": "Le nom doit compter de 1 à {{max}} caractères",
+  "The network dropped: the automation may have run. Check before clicking again.": "Le réseau a été coupé : l'automatisation a peut-être été exécutée. Vérifiez avant de cliquer à nouveau.",
   "The Notion connection can access no page: in Notion, open the pages to import, then “⋯ › Connections” and add the connection.": "La connexion Notion n'a accès à aucune page : dans Notion, ouvrez les pages à importer, puis « ⋯ › Connexions » et ajoutez la connexion.",
   "The Notion import failed.": "L'import depuis Notion a échoué.",
   "The open tasks are shown when the server can be reached.": "Les tâches ouvertes s'affichent quand le serveur est joignable.",

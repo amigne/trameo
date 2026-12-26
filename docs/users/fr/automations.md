@@ -126,7 +126,7 @@ Un bouton cliqué sans réseau exécute son automatisation sur votre appareil, s
 
 ![Un bouton exécuté sans réseau, qui se termine au retour du réseau](images/automation-offline.png)
 
-Chaque exécution est envoyée au serveur dès que l'appareil est de nouveau en ligne, et apparaît dans le **Journal des exécutions** avec l'appareil. Elle n'est jamais exécutée deux fois. Les automatisations démarrées par une modification (une page créée, une propriété modifiée) s'exécutent sur le serveur, dès que la modification lui parvient.
+Chaque exécution est envoyée au serveur dès que l'appareil est de nouveau en ligne, et apparaît dans le **Journal des exécutions** avec l'appareil. Elle n'est jamais exécutée deux fois. Si le réseau est coupé pendant l'envoi d'un clic, le bouton indique que l'automatisation a peut-être été exécutée : vérifiez avant de cliquer à nouveau. Les automatisations démarrées par une modification (une page créée, une propriété modifiée) s'exécutent sur le serveur, dès que la modification lui parvient.
 
 ## Boutons
 
