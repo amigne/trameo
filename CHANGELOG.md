@@ -6,6 +6,35 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-26
+
+A security release, with no new feature. [Notes](docs/releases/v0.4.3.md)
+
+### Changed
+
+- The database records which automation a button may run, and who chose it. A copy of a button asks before it runs.
+- `docker-compose.yml`: the containers run with fewer privileges. Download the file again when updating.
+- When an instance encrypts its backups, `verify` and `restore` refuse a backup in clear unless `--allow-clear` is given.
+- The automations of a disabled account are suspended.
+- An access token limited to some workspaces can no longer change the notification settings or the personal AI keys of the account.
+- An import runs for at most 12 hours, and a workspace holds at most 500 automations.
+
+### Fixed
+
+- A click on a button no longer runs its automation twice when the network drops (#894).
+- A change in the middle of an emoji no longer leaves a document that cannot be loaded again (#881).
+- An edit made while its page moves to another workspace, or while a backup runs, is kept.
+- A very large number no longer stops the imports, nor the reading and the export of a database.
+- A backup interrupted before its end no longer leaves files behind.
+
+### Security
+
+- Accounts: sessions, access tokens and OAuth codes end together when the password changes or the account is disabled. Signing out without a network ends the session once the network is back.
+- AI: a conversation or an automation that used a local model stays with local models, and keys only reach the networks the administrator allows.
+- An AI answer counts in the quota even when it is interrupted.
+- Moves of pages, imports, exports, uploads, cover images and automations have stricter limits on time, memory and disk space.
+- Secret addresses are no longer written to the logs.
+
 ## [0.4.2] - 2026-12-25
 
 A consolidation release, with no new feature. [Notes](docs/releases/v0.4.2.md)
