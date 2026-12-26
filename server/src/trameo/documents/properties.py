@@ -33,6 +33,7 @@ from pycrdt import Doc, Map, Text
 
 from trameo.core.attributes import is_day
 from trameo.core.i18n import tr
+from trameo.core.numbers import storable
 from trameo.core.planned import (  # noqa: F401  (re-exported)
     PlannedColumn,
     PlannedFilter,
@@ -1042,6 +1043,7 @@ class PropertyWriter:
                     [str(v) for v in value if _valid_id(str(v))] if isinstance(value, list) else []
                 )
                 value = list(dict.fromkeys(ids))[:MAX_MULTI] or None
+            value = storable(value)
             if value is not None:
                 out[PROP_PREFIX + property_id] = value
         return out

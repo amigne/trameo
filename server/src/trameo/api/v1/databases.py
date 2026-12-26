@@ -21,6 +21,7 @@ from trameo.documents.linked import load_linked
 from trameo.documents.models import Page
 from trameo.documents.properties import (
     COMPUTED_TYPES,
+    MAX_TIME_MS,
     LinkedColumns,
     PropertyDef,
     ValueReader,
@@ -89,7 +90,10 @@ class ColumnOut(BaseModel):
 
 
 def _time(ms: float | None) -> datetime | None:
-    return datetime.fromtimestamp(ms / 1000, tz=UTC) if ms is not None else None
+    # Written by devices: a date Python cannot hold is left out, not an error.
+    if ms is None or not 0 <= ms <= MAX_TIME_MS:
+        return None
+    return datetime.fromtimestamp(ms / 1000, tz=UTC)
 
 
 class RowOut(BaseModel):
@@ -167,7 +171,9 @@ async def _apply(services: Services, page: Page, updates: RowUpdates, user: Sess
     if updates.db is not None:
         await services.hub.apply_server_update(str(page.id), updates.db, user)
     if updates.root is not None:
-        await services.hub.apply_server_update(root_doc_id(page.workspace_id), updates.root, user)
+        await services.hub.apply_server_update(
+            root_doc_id(page.workspace_id), updates.root, user, item=page.id
+        )
 
 
 async def _linked(services: Services, page: Page, root: Doc[Any], db: Doc[Any]) -> LinkedColumns:
@@ -304,6 +310,8 @@ async def trash_database_row(
         raise ApiError(status.HTTP_404_NOT_FOUND, "row_not_found", "Row not found in this database")
     update = trash_row(root.doc, row_id)
     if update is not None:
-        await services.hub.apply_server_update(root_doc_id(page.workspace_id), update, user)
+        await services.hub.apply_server_update(
+            root_doc_id(page.workspace_id), update, user, item=row_id
+        )
         await services.projector.flush()
     return Response(status_code=204)

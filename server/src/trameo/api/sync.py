@@ -86,6 +86,14 @@ class WebSocketPeer:
         """Returns once little is left to send, or the connection closes."""
         await self._drained.wait()
 
+    @property
+    def closing(self) -> bool:
+        return self._closing is not None
+
+    @property
+    def left(self) -> bool:
+        return self.closing or self._gone
+
     def close(self) -> None:
         self._close(CLOSE_RIGHTS_CHANGED)
 
@@ -215,6 +223,26 @@ async def watch_session(identity: SessionChecker, token: str, peer: WebSocketPee
             return
 
 
+async def answer(hub: SyncHub, peer: WebSocketPeer, inbox: Inbox) -> int | None:
+    """Handles what a client sends, until it leaves; the code to close the connection with
+    when it is at fault."""
+    while True:
+        message = await inbox.next()
+        # What was received before the connection was closed is not read after it: its
+        # session may be over. A client still allowed sends it again on reconnecting.
+        if peer.closing or message["type"] == "websocket.disconnect":
+            return None
+        data = message.get("bytes")
+        if data is None:
+            return CLOSE_UNSUPPORTED
+        peer.active = True
+        try:
+            await hub.handle(peer, decode_frame(data))
+        except ProtocolError as exc:
+            logger.warning("sync: frame rejected (%s)", exc)
+            return CLOSE_PROTOCOL_ERROR
+
+
 @router.websocket("/sync")
 async def sync_endpoint(websocket: WebSocket) -> None:
     hub: SyncHub = websocket.app.state.sync_hub
@@ -258,21 +286,11 @@ async def sync_endpoint(websocket: WebSocket) -> None:
     watcher = asyncio.create_task(watch_session(checker, token, peer))
     close_code: int | None = None
     try:
-        while True:
-            message = await inbox.next()
-            if message["type"] == "websocket.disconnect":
-                break
-            data = message.get("bytes")
-            if data is None:
-                close_code = CLOSE_UNSUPPORTED
-                break
-            peer.active = True
-            try:
-                await hub.handle(peer, decode_frame(data))
-            except ProtocolError as exc:
-                logger.warning("sync: frame rejected (%s)", exc)
-                close_code = CLOSE_PROTOCOL_ERROR
-                break
+        # Ended while the connection was opening: whoever closes connections did not see it.
+        if await checker.resolve_session(token, touch=False) is None:
+            close_code = CLOSE_UNAUTHORIZED
+        else:
+            close_code = await answer(hub, peer, inbox)
     except WebSocketDisconnect:
         pass
     finally:

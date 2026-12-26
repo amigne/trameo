@@ -10,6 +10,7 @@ import tarfile
 import time
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from uuid import uuid4
 
@@ -17,6 +18,7 @@ import pytest
 from pycrdt import Doc, XmlFragment
 
 from trameo.blocks import BlockRegistry, Node, fragment_to_json, installed_modules, write_fragment
+from trameo.core.disk import Room
 from trameo.documents.automation_ops import insert_blocks, replace_content, replace_section
 from trameo.documents.row_template import (
     MAX_FILLED,
@@ -25,12 +27,20 @@ from trameo.documents.row_template import (
     render_row_template,
 )
 from trameo.documents.tree import CONTENT
+from trameo.transfer import affine
 from trameo.transfer import archive as archive_module
 from trameo.transfer.affine import Context, Snapshot
 from trameo.transfer.affine_backup import Backup
 from trameo.transfer.archive import Archive, ArchiveError
 from trameo.transfer.common import natural_key, pretty_json
-from trameo.transfer.markdown_in import MAX_BLOCKS, Options, Outcome, convert, split_front_matter
+from trameo.transfer.markdown_in import (
+    MAX_BLOCKS,
+    Options,
+    Outcome,
+    PageTarget,
+    convert,
+    split_front_matter,
+)
 from trameo.transfer.sources import build_plan, front_matter_property
 
 # Well above what these take, well below what they took.
@@ -302,7 +312,7 @@ def test_a_backup_holds_what_it_says(tmp_path: Path, computed: bool) -> None:
 
 
 @pytest.mark.parametrize("compress", [gzip.compress, bz2.compress, lzma.compress])
-def test_a_tar_compressed_in_several_streams_is_read_whole(compress: Any) -> None:
+def test_a_tar_compressed_in_several_streams_is_read_whole(tmp_path: Path, compress: Any) -> None:
     plain = io.BytesIO()
     with tarfile.open(fileobj=plain, mode="w") as tar:
         for name in ("a.md", "b.md"):
@@ -313,5 +323,61 @@ def test_a_tar_compressed_in_several_streams_is_read_whole(compress: Any) -> Non
     for cut in (len(data), 50_000):
         packed = compress(data[:cut]) + (compress(data[cut:]) if cut < len(data) else b"")
         out = io.BytesIO()
-        assert archive_module._uncompressed(io.BytesIO(packed), out, 10_000_000)
+        assert archive_module._uncompressed(io.BytesIO(packed), out, 10_000_000, Room(tmp_path))
         assert out.getvalue() == data
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "[^1] " * 6000 + "\n\n[^1]: " + "x" * 30_000,
+        "[a] " * 6000 + "\n\n[a]: https://a.example/" + "x" * 30_000,
+        "[a *b* " + "c *d* " * 5000 + "](https://a.example/" + "x" * 30_000 + ")",
+        "![a] " * 6000 + "\n\n[a]: https://a.example/" + "x" * 30_000,
+        "[a] " * 6000 + "\n\n[a]: Missing" + "x" * 30_000,
+        "<u><sup><sub><mark><s><b><i>" + "a\n" * 50_000,
+    ],
+)
+def test_what_a_page_repeats_does_not_multiply_its_size(text: str) -> None:
+    made = json.dumps(convert(text, _NoLinks(), Options("api")).doc)
+    assert len(made) < 8_000_000
+
+
+def test_a_long_page_of_links_is_converted() -> None:
+    """Addresses written once each, whatever the format of their text."""
+    address = "https://a.example/" + "x" * 90
+    signed = "https://a.example/?signature=" + "x" * 1300
+    for text in (
+        "\n".join(f"- [**A** b `c` d]({address}{i})" for i in range(3000)),
+        "\n".join(f"- [file]({signed}{i})" for i in range(1500)),
+        "\n".join(f"- [site {i}]({address}{i})" for i in range(9000)),
+        "\n".join(f"- <{address}{i}>" for i in range(9000)),
+        "\n\n".join("***a** b* `c` ~~d~~\n" * 5 for i in range(4000)),
+    ):
+        out = convert(text, _NoLinks(), Options("api"))
+        assert out.imported_blocks == 0, out.warnings
+
+
+def test_the_titles_of_linked_pages_are_counted() -> None:
+    class Titled(_NoLinks):
+        def page(self, target: str) -> Any:
+            return PageTarget(uuid4(), "T" * 500)
+
+    made = convert("[[p]] " * 30_000, Titled(), Options("obsidian", obsidian=True))
+    assert len(json.dumps(made.doc)) < 12_000_000
+
+
+def test_columns_of_the_same_name_are_numbered_quickly() -> None:
+    start = time.perf_counter()
+    columns = [{"id": str(i), "type": "rich-text", "name": "Same"} for i in range(20_000)]
+    made = affine.Snapshot._planned_database(
+        SimpleNamespace(c=None),  # type: ignore[arg-type]
+        "Base",
+        columns,
+        {},
+        {},
+        [],
+    )
+    assert [c.name for c in made.columns[:3]] == ["Same", "Same (2)", "Same (3)"]
+    assert len({c.name for c in made.columns}) == 20_000
+    assert time.perf_counter() - start < SECONDS

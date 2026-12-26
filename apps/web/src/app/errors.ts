@@ -19,6 +19,7 @@ const MESSAGES: Record<string, (params: Params) => string> = {
           module: String(p.message ?? ""),
         })
       : t("This automation is not valid ({{where}}).", { where: String(p.where ?? "") }),
+  too_many_automations: () => t("This workspace holds too many automations: delete some first."),
   button_refused: () => t("This button cannot be used."),
   comment_not_own: () => t("Only its author may do this."),
   invalid_comment: (p) =>
@@ -120,6 +121,8 @@ const MESSAGES: Record<string, (params: Params) => string> = {
   import_interrupted: () => t("The server restarted during the import: send the archive again."),
   import_failed: () => t("Unexpected error during the import (see the log)."),
   import_expired: () => t("The import waited too long for an answer: send the archive again."),
+  import_refused: () => t("You can no longer write in this workspace: nothing was imported."),
+  import_too_long: () => t("The import took too long and was stopped."),
   import_not_waiting: () => t("This import does not wait for answers"),
   import_person_unknown: () => t("This person is not part of the import"),
   member_unknown: () => t("This account is not a member of the workspace"),
@@ -212,6 +215,8 @@ export function reasonText(reason: string): string {
       return t("The provider's answer is too large.");
     case "image_too_large":
       return t("The image is larger than the files this server accepts.");
+    case "storage_full":
+      return t("The server is running out of disk space: ask the administrator");
     case "storage_quota_exceeded":
       return t("Your storage quota is used up: remove files or ask the administrator.");
     case "not_supported":

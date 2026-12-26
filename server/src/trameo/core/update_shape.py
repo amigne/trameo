@@ -9,6 +9,7 @@ Reads the first encoding of updates (`encodeStateAsUpdate`), without building an
 """
 
 import re
+from array import array
 from bisect import bisect_right
 from collections.abc import Collection
 from dataclasses import dataclass
@@ -16,11 +17,16 @@ from dataclasses import dataclass
 # Nesting of a value (an attribute, a property), and of the shared types of one update.
 MAX_VALUE_DEPTH = 100
 MAX_TYPE_DEPTH = 250
+# Clients (one per opening of a page) named by one update.
+MAX_CLIENTS = 100_000
 
 _GC, _DELETED, _JSON, _BINARY, _STRING, _EMBED, _FORMAT, _TYPE, _ANY, _DOC, _SKIP = range(11)
 # Shared types that carry a name: XML elements and hooks.
 _NAMED_TYPES = (3, 5)
 _KNOWN_TYPES = 7
+# What an item is in: a top-level type (or nothing), a parent, the parent of a neighbour;
+# and a range left out.
+_TOP, _INSIDE, _BESIDE, _LEFT_OUT = range(4)
 # A string is read to its end even when nothing closes it: no place is read twice.
 _JSON_TOKEN = re.compile(rb'"[^"\\]*+(?:\\.[^"\\]*+)*+"?|[\[{]|[\]}]', re.S)
 
@@ -48,10 +54,12 @@ class Shape:
 
 
 class _Reader:
-    __slots__ = ("data", "pos")
+    __slots__ = ("data", "deepest", "pos")
 
-    def __init__(self, data: bytes) -> None:
+    def __init__(self, data: bytes, deepest: float = MAX_VALUE_DEPTH) -> None:
         self.data = data
+        # Levels a value may have.
+        self.deepest = deepest
         self.pos = 0
 
     def byte(self) -> int:
@@ -89,13 +97,13 @@ class _Reader:
 
     def json(self) -> None:
         raw = self.text()
-        if raw.count(b"[") + raw.count(b"{") <= MAX_VALUE_DEPTH:
+        if raw.count(b"[") + raw.count(b"{") <= self.deepest:
             return
         depth = 0
         for token in _JSON_TOKEN.finditer(raw):
             if token[0] in (b"[", b"{"):
                 depth += 1
-                if depth > MAX_VALUE_DEPTH:
+                if depth > self.deepest:
                     raise UpdateRefused("value nested too deep")
             elif token[0] in (b"]", b"}"):
                 depth -= 1
@@ -125,7 +133,7 @@ class _Reader:
             elif kind in (119, 116):
                 self.text()
             elif kind in (118, 117):
-                if len(left) > MAX_VALUE_DEPTH:
+                if len(left) > self.deepest:
                     raise UpdateRefused("value nested too deep")
                 left.append(self.uint())
                 keyed.append(kind == 118)
@@ -140,85 +148,119 @@ def _units(raw: bytes) -> int:
     return len(raw.decode("utf-8").encode("utf-16-le")) // 2
 
 
+def _find(starts: array[int], low: int, high: int, clock: int) -> int:
+    return bisect_right(starts, clock, low, high) - 1
+
+
 class _Structs:
-    """The items of an update: where each starts, and what says which type it is in."""
+    """The items of an update: where each starts, and what says which type it is in. A large
+    update holds millions of them: they are kept in arrays."""
 
     def __init__(self) -> None:
-        # By client: the first clock of each item, and the clock after the last one.
-        self.starts: dict[int, list[int]] = {}
-        self.ends: dict[int, int] = {}
-        # What each item is in: its parent, or a neighbour (True) in the same parent; None
-        # at the top level.
-        self.within: dict[int, list[tuple[_Id, bool] | None]] = {}
-        self.types: list[_Id] = []
-        self.needs: set[_Id] = set()
-        # The ranges an update leaves out between its items: (client, first clock, end).
-        self.gaps: list[tuple[int, int, int]] = []
-        self._left_out: dict[int, set[int]] = {}
+        # By client: its items in the arrays below (first, after the last) and the clock
+        # after the last one.
+        self.spans: dict[int, tuple[int, int, int]] = {}
+        # The first clock of each item, and what it is in: a client and a clock, of its
+        # parent or of a neighbour in the same parent.
+        self.starts = array("Q")
+        self.clients = array("Q")
+        self.clocks = array("Q")
+        self.kinds = bytearray()
+        # The items that are shared types.
+        self.types = array("Q")
+        # What the update refers to and the document does not have: client, clock.
+        self.needs = array("Q")
+        # The ranges an update leaves out between its items: client, end.
+        self.gaps: dict[int, int] = {}
 
-    def gap(self, client: int, start: int, end: int) -> None:
-        self.gaps.append((client, start, end))
-        self._left_out.setdefault(client, set()).add(start)
+    def add(self, clock: int, kind: int, client: int = 0, inside: int = 0) -> None:
+        self.starts.append(clock)
+        self.clients.append(client)
+        self.clocks.append(inside)
+        self.kinds.append(kind)
 
-    def holds(self, item: _Id) -> bool:
-        starts = self.starts.get(item[0])
-        if not starts or not starts[0] <= item[1] < self.ends[item[0]]:
-            return False
-        left_out = self._left_out.get(item[0])
-        if not left_out:
-            return True
-        return starts[bisect_right(starts, item[1]) - 1] not in left_out
+    def index(self, client: int, clock: int) -> int | None:
+        """The item that holds a clock, None when the update does not have it."""
+        span = self.spans.get(client)
+        if span is None or span[0] == span[1]:
+            return None
+        if not self.starts[span[0]] <= clock < span[2]:
+            return None
+        found = _find(self.starts, span[0], span[1], clock)
+        return None if self.kinds[found] == _LEFT_OUT else found
 
     def shape(self) -> Shape:
         """How deep its shared types go, starting from those it does not hold."""
-        # Types of the update around an item.
-        around: dict[_Id, int] = {}
+        # Types of the update around each item, plus one; 0: not known yet.
+        around = array("I", bytes(4 * len(self.starts))) if self.types else array("I")
         extends = False
+        deepest = 0
+        path = array("Q")
+        on_path = bytearray(len(around))
         for start in self.types:
-            path: dict[_Id, int] = {}
             current = start
-            while current not in around:
-                index = bisect_right(self.starts[current[0]], current[1]) - 1
-                within = self.within[current[0]][index]
-                if within is None or not self.holds(within[0]):
-                    extends = extends or within is not None
-                    around[current] = 0
+            del path[:]
+            while not around[current]:
+                kind = self.kinds[current]
+                parent = (
+                    None
+                    if kind == _TOP
+                    else self.index(self.clients[current], self.clocks[current])
+                )
+                if parent is None:
+                    extends = extends or kind != _TOP
+                    around[current] = 1
                     break
-                if current in path:
+                if on_path[current]:
                     raise UpdateRefused("types inside each other")
-                path[current] = 0 if within[1] else 1
-                current = within[0]
+                on_path[current] = 1
+                path.append(current)
+                current = parent
             level = around[current]
-            for item, more in reversed(path.items()):
-                level += more
+            for item in reversed(path):
+                level += self.kinds[item] == _INSIDE
                 around[item] = level
-        deepest = max((around[item] + 1 for item in self.types), default=0)
+                on_path[item] = 0
+            deepest = max(deepest, around[start])
         return Shape(deepest, extends)
 
-    def item(self, reader: _Reader, info: int, item: _Id, roots: Collection[str] | None) -> int:
+    def item(
+        self,
+        reader: _Reader,
+        info: int,
+        clock: int,
+        roots: Collection[str] | None,
+        known: dict[int, int],
+    ) -> int:
         """Reads an item; returns its length."""
         origin = reader.id() if info & 0x80 else None
         right = reader.id() if info & 0x40 else None
-        within: tuple[_Id, bool] | None = None
-        self.needs.update(i for i in (origin, right) if i is not None)
         beside = origin if origin is not None else right
-        if beside is not None:
-            within = (beside, True)
-        else:
+        parent: _Id | None = None
+        if beside is None:
             if reader.uint() == 1:
                 name = reader.text().decode("utf-8")
                 if roots is not None and name not in roots:
                     raise UpdateRefused("unknown top-level type")
             else:
                 parent = reader.id()
-                self.needs.add(parent)
-                within = (parent, False)
             if info & 0x20:
                 reader.text()
-        self.within[item[0]].append(within)
-        return self._content(reader, info & 31, item)
+        for need in (origin, right, parent):
+            if need is not None and need[1] >= known.get(need[0], 0):
+                self.needs.extend(need)
+        if beside is not None:
+            self.add(clock, _BESIDE, *beside)
+        elif parent is not None:
+            self.add(clock, _INSIDE, *parent)
+        else:
+            self.add(clock, _TOP)
+        if info & 31 == _TYPE:
+            self.types.append(len(self.starts) - 1)
+        return self.content(reader, info & 31)
 
-    def _content(self, reader: _Reader, ref: int, item: _Id) -> int:
+    def content(self, reader: _Reader, ref: int) -> int:
+        """Goes past what an item holds; returns its length."""
         if ref == _DELETED:
             return reader.uint()
         if ref == _STRING:
@@ -244,7 +286,6 @@ class _Structs:
                 raise UpdateMalformed("unknown shared type")
             if kind in _NAMED_TYPES:
                 reader.text()
-            self.types.append(item)
         elif ref == _DOC:
             reader.text()
             reader.any()
@@ -258,14 +299,17 @@ def _state(encoded: bytes) -> dict[int, int]:
     return dict(reader.id() for _ in range(reader.uint()))
 
 
-def _deleted(reader: _Reader) -> list[tuple[int, int]]:
-    """By client, the clock after each range the update deletes."""
-    ends: list[tuple[int, int]] = []
+def _deleted(reader: _Reader) -> dict[int, int]:
+    """By client, the clock after the last range the update deletes."""
+    ends: dict[int, int] = {}
     for _ in range(reader.uint()):
-        client = reader.uint()
+        client, end = reader.uint(), 0
         for _ in range(reader.uint()):
             clock = reader.uint()
-            ends.append((client, clock + reader.uint()))
+            end = max(end, clock + reader.uint())
+        ends[client] = max(end, ends.get(client, 0))
+        if len(ends) > MAX_CLIENTS:
+            raise UpdateRefused("too many clients")
     return ends
 
 
@@ -278,47 +322,48 @@ def shape_of(
     document does not have."""
     reader = _Reader(update)
     found = _Structs()
+    known = {} if state is None else _state(state)
     first: dict[int, int] = {}
     try:
         for _ in range(reader.uint()):
             count, client, clock = reader.uint(), reader.uint(), reader.uint()
             if client in first:
                 raise UpdateMalformed("a client given twice")
+            if len(first) == MAX_CLIENTS:
+                raise UpdateRefused("too many clients")
             first[client] = clock
-            starts = found.starts[client] = []
-            found.within[client] = []
+            begin = len(found.starts)
             for _ in range(count):
                 info = reader.byte()
-                starts.append(clock)
                 if info & 31 in (_GC, _SKIP):
-                    found.within[client].append(None)
-                    length = reader.uint()
-                    if info & 31 == _SKIP:
-                        found.gap(client, clock, clock + length)
-                    clock += length
+                    kind = _TOP if info & 31 == _GC else _LEFT_OUT
+                    # What is gone is told once, however many pieces it is in.
+                    if len(found.starts) == begin or found.kinds[-1] != kind:
+                        found.add(clock, kind)
+                    clock += reader.uint()
+                    if kind == _LEFT_OUT:
+                        found.gaps[client] = clock
                 else:
-                    clock += found.item(reader, info, (client, clock), roots)
-            found.ends[client] = clock
+                    clock += found.item(reader, info, clock, roots, known)
+            found.spans[client] = (begin, len(found.starts), clock)
         # What it deletes, read only to tell an update that is whole from one that is not.
-        deleted = [] if state is None else _deleted(reader)
-    except (IndexError, UnicodeDecodeError) as exc:
+        deleted = {} if state is None else _deleted(reader)
+    except (IndexError, OverflowError, UnicodeDecodeError) as exc:
         raise UpdateMalformed("truncated or malformed update") from exc
     shape = found.shape()
     if shape.depth > MAX_TYPE_DEPTH:
         raise UpdateRefused("shared types nested too deep")
     if state is not None:
-        known = _state(state)
+        needs = found.needs
         if (
             any(clock > known.get(client, 0) for client, clock in first.items())
-            or any(
-                item[1] >= known.get(item[0], 0) and not found.holds(item) for item in found.needs
-            )
+            or any(found.index(needs[at], needs[at + 1]) is None for at in range(0, len(needs), 2))
             # Left out and not in the document either: what follows would wait for it.
-            or any(end > known.get(client, 0) for client, _, end in found.gaps)
+            or any(end > known.get(client, 0) for client, end in found.gaps.items())
             # Deleting what nobody wrote yet would wait as well, and delete it on arrival.
             or any(
-                end > max(known.get(client, 0), found.ends.get(client, 0))
-                for client, end in deleted
+                end > max(known.get(client, 0), found.spans.get(client, (0, 0, 0))[2])
+                for client, end in deleted.items()
             )
         ):
             raise UpdateIncomplete("changes are missing before these")

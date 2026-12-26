@@ -561,6 +561,7 @@ class ReferenceProjector:
         self._debouncer = Debouncer(self._record, lambda: self.delay)
 
     def notify(self, page_id: UUID, doc: Any, writer: UUID | None) -> None:
+        """`doc`: the document, or the files it cites (a frozenset, from `extract`)."""
         self._writers.setdefault(page_id, set()).add(writer)
         self._debouncer.put(page_id, doc)
 
@@ -593,7 +594,7 @@ class ReferenceProjector:
     async def _record(self, page_id: UUID, doc: Any) -> None:
         try:
             writers = self._writers.pop(page_id, set())
-            ids = frozenset(self.extract(doc))
+            ids = doc if isinstance(doc, frozenset) else frozenset(self.extract(doc))
             if self._known.get(page_id) == ids:
                 return
             workspace_id = await self.workspace_of(page_id)

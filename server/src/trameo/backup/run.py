@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import fcntl
 import hashlib
 import logging
 import os
@@ -10,7 +11,7 @@ import secrets
 import shlex
 import shutil
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -35,6 +36,7 @@ from trameo.backup.layout import (
     write_json,
 )
 from trameo.blocks import fragment_to_json
+from trameo.core.pairs import settled
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +64,11 @@ MAX_DOCS = 1000
 ROOT_PREFIX = "space-"
 BLOB_SAMPLE = 50
 _CHUNK = 1024 * 1024
+# Folder that holds the clear dump of a sealed backup while it is read, and its lock.
+_OPEN = ".open-"
+_OPEN_LOCK = "lock"
+# Clear files without a lock are left alone for this long: they may still be in use.
+_LEFT_OVER_SECONDS = 3600.0
 
 
 class BackupError(RuntimeError):
@@ -295,14 +302,18 @@ class _Checks:
             self.errors.append(f"{name} : {detail}")
 
 
-async def verify_backup(config: BackupConfig, name: str) -> dict[str, Any]:
+async def verify_backup(
+    config: BackupConfig, name: str, *, allow_clear: bool = False
+) -> dict[str, Any]:
     """Restores the backup into a throwaway database and checks it; writes and returns the
-    result (`ok`, `checks`, `errors`)."""
+    result (`ok`, `checks`, `errors`). `allow_clear`: see `_refuse_clear`."""
     layout = Layout(config.root)
     folder = layout.dir(name)
     started = time.monotonic()
     checks = _Checks([], [])
     manifest = read_json(folder / MANIFEST)
+    if manifest is not None and not allow_clear:
+        _refuse_clear(config, folder, manifest)
     if manifest is None:
         checks.add("manifest", False, "missing or unreadable")
     else:
@@ -330,10 +341,39 @@ async def verify_backup(config: BackupConfig, name: str) -> dict[str, Any]:
     return result
 
 
+def _in_clear(folder: Path, manifest: dict[str, Any]) -> bool:
+    """Whether the dump that would be read is a clear one, whatever the manifest says."""
+    return sealed_key(manifest) is None or (
+        (folder / DUMP).is_file() and not _sealed(folder, manifest)
+    )
+
+
+def _refuse_clear(config: BackupConfig, folder: Path, manifest: dict[str, Any]) -> None:
+    """An instance that seals its backups does not run a clear dump found among them."""
+    if config.sealer is not None and _in_clear(folder, manifest):
+        raise BackupError(
+            "this backup is not encrypted, while this instance encrypts its backups: make sure"
+            " that it is yours (made before the encryption was set, for example), then run"
+            " again with --allow-clear"
+        )
+
+
+def forget_interrupted(config: BackupConfig, names: Iterable[str]) -> None:
+    """Removes the clear dumps of backups interrupted before their proof, once a later one
+    is proved. They are never sealed afterwards: anyone may have put them there."""
+    for name in names:
+        with contextlib.suppress(OSError):
+            (Layout(config.root).dir(name) / DUMP).unlink(missing_ok=True)
+
+
 def _seal_dump(config: BackupConfig, folder: Path, manifest: dict[str, Any]) -> None:
     """Seals the clear dump of a backup, then removes it (#295)."""
     sealer = config.sealer
     clear = folder / DUMP
+    if _sealed(folder, manifest):
+        # Done before: only the clear copy was left.
+        clear.unlink(missing_ok=True)
+        return
     if sealer is None or sealer.key_id != sealed_key(manifest):
         clear.unlink(missing_ok=True)
         raise BackupError("the key changed while the backup was made: clear dump removed")
@@ -342,11 +382,12 @@ def _seal_dump(config: BackupConfig, folder: Path, manifest: dict[str, Any]) -> 
         if sealer.seal_file(clear, target) != manifest.get("dump_sha256"):
             target.unlink(missing_ok=True)
             raise BackupError("dump changed while it was sealed")
+        manifest["dump_sealed_sha256"] = _sha256(target)
+        manifest["dump_sealed_size"] = target.stat().st_size
+        # Before the clear dump goes: a process stopped in between seals it again.
+        write_json(folder / MANIFEST, manifest)
     finally:
         clear.unlink(missing_ok=True)
-    manifest["dump_sealed_sha256"] = _sha256(target)
-    manifest["dump_sealed_size"] = target.stat().st_size
-    write_json(folder / MANIFEST, manifest)
 
 
 def _holder(config: BackupConfig, manifest: dict[str, Any]) -> Sealing:
@@ -377,15 +418,21 @@ def _clear_dump(
     """The clear dump of a backup, opened into a temporary file when it is sealed; None
     when the instance cannot read it back (public key without the private key)."""
     clear = folder / DUMP
-    if sealed_key(manifest) is None or clear.is_file():
+    if _in_clear(folder, manifest):
         yield clear
         return
     sealer = _opener(config, manifest)
     if sealer is None:
         yield None
         return
-    tmp = folder / f".{DUMP}.{secrets.token_hex(4)}.open"
+    place = folder / f"{_OPEN}{secrets.token_hex(4)}"
+    place.mkdir(mode=0o700)
+    tmp = place / DUMP
+    # Locked while it is in use: the lock goes with the process, even killed.
+    lock = (place / _OPEN_LOCK).open("wb")
     try:
+        with contextlib.suppress(OSError):
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         try:
             digest = sealer.open_file(folder / sealed_dump(manifest), tmp)
         except CryptoError as exc:
@@ -394,7 +441,88 @@ def _clear_dump(
             raise BackupError("sealed dump: digest differs")
         yield tmp
     finally:
-        tmp.unlink(missing_ok=True)
+        shutil.rmtree(place, ignore_errors=True)
+        lock.close()
+
+
+def never_sealed(config: BackupConfig) -> list[str]:
+    """Backups to seal whose dump is still in clear, interrupted before their proof: see
+    `forget_interrupted`."""
+    layout = Layout(config.root)
+    found = []
+    for name in layout.names():
+        folder = layout.dir(name)
+        manifest = read_json(folder / MANIFEST)
+        with contextlib.suppress(OSError):
+            if (
+                manifest is not None
+                and sealed_key(manifest) is not None
+                and (folder / DUMP).is_file()
+                and not _sealed(folder, manifest)
+                and _old(folder / DUMP)
+            ):
+                found.append(name)
+    return found
+
+
+def _sealed(folder: Path, manifest: dict[str, Any]) -> bool:
+    """Whether the dump was sealed to the end: the manifest then holds its digest."""
+    return (
+        manifest.get("dump_sealed_sha256") is not None
+        and (folder / sealed_dump(manifest)).is_file()
+    )
+
+
+def _old(path: Path) -> bool:
+    return time.time() - path.stat().st_mtime > _LEFT_OVER_SECONDS
+
+
+def _abandoned(place: Path) -> bool:
+    """Whether the process that opened a dump there is gone."""
+    try:
+        with (place / _OPEN_LOCK).open("rb") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except FileNotFoundError:
+        return _old(place)
+    except OSError:
+        return False
+
+
+def remove_clear_leftovers(config: BackupConfig, *, alone: bool = False) -> int:
+    """Removes the clear dumps that a process killed in the middle of its work left next to
+    sealed backups. Returns how many. `alone`: the caller holds the lock of the backups;
+    otherwise one may be in progress, whose dump waits in clear for its files."""
+    layout = Layout(config.root)
+    removed = 0
+    for name in layout.names():
+        folder = layout.dir(name)
+        try:
+            for place in folder.glob(f"{_OPEN}*"):
+                if _abandoned(place):
+                    shutil.rmtree(place, ignore_errors=True)
+                    removed += 1
+            # As versions before 0.4.3 named them.
+            for path in folder.glob(f".{DUMP}.*.open*"):
+                if _old(path):
+                    path.unlink(missing_ok=True)
+                    removed += 1
+            clear = folder / DUMP
+            manifest = read_json(folder / MANIFEST)
+            if manifest is None and not alone and layout.running() is not None:
+                continue
+            sealed = config.sealer is not None if manifest is None else sealed_key(manifest)
+            # Stopped before its dump was sealed. When it only misses its proof, see
+            # `never_sealed`.
+            finished = manifest is None or _sealed(folder, manifest)
+            if sealed and finished and clear.is_file() and _old(clear):
+                clear.unlink(missing_ok=True)
+                removed += 1
+        except OSError, RuntimeError:
+            logger.exception("clear files of backup %s", name)
+    if removed:
+        logger.warning("backups: %d clear dumps left by an interrupted run removed", removed)
+    return removed
 
 
 async def _verify(
@@ -405,7 +533,7 @@ async def _verify(
     checks: _Checks,
 ) -> None:
     sealed = sealed_key(manifest) is not None
-    if sealed and not (folder / DUMP).is_file():
+    if not _in_clear(folder, manifest):
         # An older backup: the sealed file is checked first, then opened when possible.
         target = folder / sealed_dump(manifest)
         if not target.is_file():
@@ -546,7 +674,7 @@ async def _check_database(
 
 async def _load_doc(conn: AsyncConnection[Any], doc_id: str) -> Doc[Any]:
     """Like `DocStore.load`: the latest snapshot, then the following updates."""
-    doc: Doc[Any] = Doc()
+    parts: list[bytes] = []
     cur = await conn.execute(
         "SELECT upto_update_id, state FROM doc_snapshots WHERE doc_id = %s "
         "ORDER BY upto_update_id DESC LIMIT 1",
@@ -556,13 +684,15 @@ async def _load_doc(conn: AsyncConnection[Any], doc_id: str) -> Doc[Any]:
     after = 0
     if row is not None:
         after = int(row[0])
-        doc.apply_update(bytes(row[1]))
+        parts.append(bytes(row[1]))
     cur = await conn.execute(
         "SELECT data FROM doc_updates WHERE doc_id = %s AND id > %s ORDER BY id",
         (doc_id, after),
     )
-    for (data,) in await cur.fetchall():
-        doc.apply_update(bytes(data))
+    parts += [bytes(data) for (data,) in await cur.fetchall()]
+    doc: Doc[Any] = Doc()
+    for part in settled(parts)[0]:
+        doc.apply_update(part)
     return doc
 
 
@@ -627,8 +757,11 @@ def _check_blobs(
 # --- Restore -----------------------------------------------------------------------------
 
 
-async def restore_backup(config: BackupConfig, name: str) -> dict[str, int]:
+async def restore_backup(
+    config: BackupConfig, name: str, *, allow_clear: bool = False
+) -> dict[str, int]:
     """Replaces the database and completes the instance's attached files from the backup.
+    `allow_clear`: see `_refuse_clear`.
 
     To run with the API and the worker stopped. Checks the dump and the expected files first."""
     layout = Layout(config.root)
@@ -636,6 +769,8 @@ async def restore_backup(config: BackupConfig, name: str) -> dict[str, int]:
     manifest = read_json(folder / MANIFEST)
     if manifest is None:
         raise BackupError("manifest missing or unreadable")
+    if not allow_clear:
+        _refuse_clear(config, folder, manifest)
     opener: Sealing | None = None
     if sealed_key(manifest) is not None:
         opener = _opener(config, manifest)

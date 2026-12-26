@@ -126,7 +126,7 @@ Un bouton cliqué sans réseau exécute son automatisation sur votre appareil, s
 
 ![Un bouton exécuté sans réseau, qui se termine au retour du réseau](images/automation-offline.png)
 
-Chaque exécution est envoyée au serveur dès que l'appareil est de nouveau en ligne, et apparaît dans le **Journal des exécutions** avec l'appareil. Elle n'est jamais exécutée deux fois. Les automatisations démarrées par une modification (une page créée, une propriété modifiée) s'exécutent sur le serveur, dès que la modification lui parvient.
+Chaque exécution est envoyée au serveur dès que l'appareil est de nouveau en ligne, et apparaît dans le **Journal des exécutions** avec l'appareil. Elle n'est jamais exécutée deux fois. Si le réseau est coupé pendant l'envoi d'un clic, le bouton indique que l'automatisation a peut-être été exécutée : vérifiez avant de cliquer à nouveau. Les automatisations démarrées par une modification (une page créée, une propriété modifiée) s'exécutent sur le serveur, dès que la modification lui parvient.
 
 ## Boutons
 
@@ -137,12 +137,14 @@ Un bloc **Bouton** (`/button` dans une page) exécute une automatisation quand o
 La roue dentée à côté du bouton ouvre ses réglages :
 
 - **Libellé**, **Icône** et **Style** (**Plein** ou **Contour**). Sans libellé, le bouton affiche le nom de son automatisation.
-- **Automatisation** : celle qu'il exécute. Seul le propriétaire de l'espace peut la choisir, parmi les automatisations lancées par une personne : **Exécution manuelle** et déclencheurs de page, pas les planifications, les dates ni les webhooks entrants.
+- **Automatisation** : celle qu'il exécute. La choisir demande le réseau. Le propriétaire de l'espace peut choisir n'importe laquelle des automatisations lancées par une personne, et un membre qui gère ses propres automatisations l'une des siennes : **Exécution manuelle** et déclencheurs de page, pas les planifications, les dates ni les webhooks entrants.
 - **Qui peut cliquer** : **Les éditeurs de la page** (par défaut), ou **Toute personne qui peut lire la page**.
 
 L'exécution agit avec les droits de la personne qui clique, et la page est sa donnée de déclenchement. Après un clic, le bouton indique si l'exécution est en cours, faite ou en échec ; le propriétaire de l'espace a un lien vers le journal.
 
-Un bouton est désactivé, avec la raison au survol, quand vous ne pouvez pas l'utiliser, quand son automatisation est en pause, suspendue ou supprimée, quand son automatisation est une planification, une date ou un webhook entrant, ou, sans réseau, quand cet appareil ne l'a jamais affiché en ligne.
+Un bouton est désactivé, avec la raison au survol, quand vous ne pouvez pas l'utiliser, quand son automatisation est en pause, suspendue ou supprimée, quand son automatisation est une planification, une date ou un webhook entrant, quand son automatisation doit être choisie de nouveau, ou, sans réseau, quand cet appareil ne l'a jamais affiché en ligne.
+
+Une automatisation doit être choisie de nouveau dans les réglages de son bouton quand la personne qui l'a choisie ne la gère plus. Les boutons placés avant la version 0.4.3 fonctionnent jusqu'à la modification de leur automatisation : choisissez-la alors de nouveau, avec **Choisir de nouveau cette automatisation**. La copie d'un bouton dans une autre page, par exemple une page créée depuis un modèle, demande confirmation avant l'exécution et affiche le nom de l'automatisation. Avec **Choisir de nouveau cette automatisation** dans ses réglages, la copie ne demande plus. Un bouton demande aussi confirmation quand une automatisation qu'il lançait avant y est remise. Toute personne qui peut modifier la page d'un bouton peut changer son libellé, ou y remettre un bouton supprimé.
 
 Dans un export Markdown, un bouton devient son libellé.
 
@@ -162,6 +164,7 @@ Une automatisation ne modifie que des pages de son propre espace.
 
 ## Limites
 
+- Un espace contient au plus 500 automatisations.
 - Une automatisation ne se redémarre pas elle-même par ses propres modifications, et des automatisations qui se démarrent les unes les autres s'arrêtent au bout de quelques niveaux.
 - Une automatisation exécutée trop souvent est refusée, puis suspendue. Les clics d'un bouton sont comptés pour chaque personne séparément : une personne qui clique beaucoup n'est pas refusée pour les autres et ne la suspend pas.
 - Une exécution trop longue est arrêtée.

@@ -14,11 +14,14 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.sql.elements import ColumnElement
 
+from trameo.core.pairs import Pairs, settled
 from trameo.sync.models import DocSnapshot, DocUpdate
 from trameo.sync.touched import Touched
 
 # Ids per statement (PostgreSQL limits bound parameters).
 _BATCH = 5000
+# Size from which a snapshot is looked at in a thread.
+_LARGE_STATE = 64 * 1024
 # Updates read at a time by `mentioning`.
 _SCAN_ROWS = 500
 # An id missing below committed ones for this long (seconds) was rolled back (#550): an
@@ -84,6 +87,7 @@ class LoadedDoc:
     doc: Doc[Any]
     last_update_id: int
     updates_since_snapshot: int
+    pairs: Pairs | None = None
 
 
 class DocStore:
@@ -92,7 +96,7 @@ class DocStore:
 
     async def load(self, doc_id: str) -> LoadedDoc:
         """Rebuilds a document: the latest snapshot, then the following updates."""
-        doc: Doc[Any] = Doc()
+        parts: list[bytes] = []
         async with self._engine.connect() as conn:
             snapshot = (
                 await conn.execute(
@@ -105,7 +109,7 @@ class DocStore:
             after = 0
             if snapshot is not None:
                 after = snapshot.upto_update_id
-                doc.apply_update(snapshot.state)
+                parts.append(snapshot.state)
             rows = await conn.stream(
                 select(DocUpdate.id, DocUpdate.data)
                 .where(DocUpdate.doc_id == doc_id, DocUpdate.id > after)
@@ -114,10 +118,11 @@ class DocStore:
             last = after
             count = 0
             async for row in rows:
-                doc.apply_update(row.data)
+                parts.append(row.data)
                 last = row.id
                 count += 1
-        return LoadedDoc(doc=doc, last_update_id=last, updates_since_snapshot=count)
+        doc, pairs = await _made_of(parts)
+        return LoadedDoc(doc=doc, last_update_id=last, updates_since_snapshot=count, pairs=pairs)
 
     async def append(
         self,
@@ -313,7 +318,7 @@ class DocStore:
     async def state_at(self, doc_id: str, upto_update_id: int) -> Doc[Any]:
         """A document as it was once the update `upto_update_id` was applied: the latest
         snapshot taken before, then the updates up to it (time travel, #87)."""
-        doc: Doc[Any] = Doc()
+        parts: list[bytes] = []
         async with self._engine.connect() as conn:
             snapshot = (
                 await conn.execute(
@@ -329,7 +334,7 @@ class DocStore:
             after = 0
             if snapshot is not None:
                 after = snapshot.upto_update_id
-                doc.apply_update(snapshot.state)
+                parts.append(snapshot.state)
             rows = await conn.stream(
                 select(DocUpdate.data)
                 .where(
@@ -340,8 +345,8 @@ class DocStore:
                 .order_by(DocUpdate.id)
             )
             async for row in rows:
-                doc.apply_update(row.data)
-        return doc
+                parts.append(row.data)
+        return (await _made_of(parts))[0]
 
     async def snapshot(self, doc_id: str, upto_update_id: int, state: bytes) -> None:
         """Stores a full state, then drops the snapshots no longer needed (#577): the last
@@ -409,6 +414,18 @@ class DocStore:
                 batch = doc_ids[start : start + _BATCH]
                 await conn.execute(delete(DocUpdate).where(DocUpdate.doc_id.in_(batch)))
                 await conn.execute(delete(DocSnapshot).where(DocSnapshot.doc_id.in_(batch)))
+
+
+async def _made_of(parts: list[bytes]) -> tuple[Doc[Any], Pairs]:
+    """The document made of these updates. They are read in a thread when they are long."""
+    if sum(map(len, parts)) < _LARGE_STATE:
+        ready, pairs = settled(parts)
+    else:
+        ready, pairs = await asyncio.to_thread(settled, parts)
+    doc: Doc[Any] = Doc()
+    for part in ready:
+        doc.apply_update(part)
+    return doc, pairs
 
 
 def _after(after: int, upto: int | None) -> list[ColumnElement[bool]]:

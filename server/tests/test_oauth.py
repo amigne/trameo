@@ -675,3 +675,78 @@ def test_private_schemes_are_not_hosts() -> None:
     assert host_allowed(redirect_host(check_redirect_uri("com.example.app:/cb")), allowed)
     assert host_allowed(redirect_host(check_redirect_uri("https://claude.ai/cb")), allowed)
     assert host_allowed(redirect_host(check_redirect_uri("https://x.anthropic.com/cb")), allowed)
+
+
+async def test_any_used_refresh_token_revokes_the_grant(
+    client: httpx.AsyncClient, admin: Account, alice: Account
+) -> None:
+    """Not only the last one replaced: an older one shows a stolen token as well."""
+    await _policy(client, admin, "open")
+    client_id = (await _register(client)).json()["client_id"]
+    for used in range(3):
+        grant = await _grant(client, alice, client_id, access="read", workspace_ids=None)
+        chain = [grant]
+        for _ in range(3):
+            renewed = await _token(
+                client,
+                grant_type="refresh_token",
+                refresh_token=chain[-1]["refresh_token"],
+                client_id=client_id,
+            )
+            assert renewed.status_code == 200, renewed.text
+            chain.append(renewed.json())
+        assert (await _mcp(client, chain[-1]["access_token"])).status_code == 200
+        reused = await _token(
+            client,
+            grant_type="refresh_token",
+            refresh_token=chain[used]["refresh_token"],
+            client_id=client_id,
+        )
+        assert reused.json()["error"] == "invalid_grant"
+        assert (await _mcp(client, chain[-1]["access_token"])).status_code == 401
+
+
+async def test_a_new_password_ends_the_pending_codes(
+    client: httpx.AsyncClient, admin: Account, alice: Account
+) -> None:
+    await _policy(client, admin, "open")
+    client_id = (await _register(client)).json()["client_id"]
+    verifier, query = await _consent(client, alice, client_id)
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    await services.identity.revoke_tokens(UUID(alice.user_id))
+    late = await _token(
+        client,
+        grant_type="authorization_code",
+        code=query["code"][0],
+        client_id=client_id,
+        redirect_uri=REDIRECT,
+        code_verifier=verifier,
+    )
+    assert late.json()["error"] == "invalid_grant"
+
+
+async def test_a_new_password_during_the_exchange_leaves_no_token(
+    client: httpx.AsyncClient, admin: Account, alice: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await _policy(client, admin, "open")
+    client_id = (await _register(client)).json()["client_id"]
+    verifier, query = await _consent(client, alice, client_id)
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    create = services.oauth._tokens.create
+
+    async def meanwhile(*args: Any, **kwargs: Any) -> Any:
+        # The code was read; the password changes before the token is made.
+        await services.identity.revoke_tokens(UUID(alice.user_id))
+        return await create(*args, **kwargs)
+
+    monkeypatch.setattr(services.oauth._tokens, "create", meanwhile)
+    late = await _token(
+        client,
+        grant_type="authorization_code",
+        code=query["code"][0],
+        client_id=client_id,
+        redirect_uri=REDIRECT,
+        code_verifier=verifier,
+    )
+    assert late.json()["error"] == "invalid_grant"
+    assert not await services.tokens.of_user(UUID(alice.user_id))

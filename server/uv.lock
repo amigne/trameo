@@ -1183,7 +1183,7 @@ wheels = [
 
 [[package]]
 name = "trameo"
-version = "0.4.2"
+version = "0.4.3"
 source = { editable = "." }
 default-groups = ["dev", "examples", "modules"]
 dependencies = [

@@ -2888,6 +2888,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pages/{page_id}/buttons/{block_id}/automation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Link Button
+         * @description Chooses the automation a button runs, among those the person manages. The device
+         *     then writes it in the page.
+         */
+        put: operations["linkButton"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pages/{page_id}/buttons/{block_id}/run": {
         parameters: {
             query?: never;
@@ -2900,7 +2921,8 @@ export interface paths {
         /**
          * Run Button
          * @description A click: the automation runs with the rights of the person who clicks, with the
-         *     page as its trigger data.
+         *     page as its trigger data. `confirmed`: the automation they were
+         *     asked about first (`confirm`).
          */
         post: operations["runButton"];
         delete?: never;
@@ -2922,7 +2944,7 @@ export interface paths {
          * Send Device Run
          * @description A click made without a network (#246): the run as the device made it, recorded in
          *     the log, and continued here when the device stopped at a step that needs the server.
-         *     The person must still be allowed to click.
+         *     The person must still be allowed to click; the device asked them first when needed.
          */
         post: operations["sendButtonDeviceRun"];
         delete?: never;
@@ -3433,6 +3455,14 @@ export interface components {
             /** Local Actions */
             local_actions: string[];
         };
+        /** ButtonLinkIn */
+        ButtonLinkIn: {
+            /**
+             * Automation Id
+             * @description None: the button runs nothing any more.
+             */
+            automation_id: string | null;
+        };
         /** ButtonOut */
         ButtonOut: {
             /** Automation Id */
@@ -3447,6 +3477,8 @@ export interface components {
             can_click: boolean;
             /** Reason */
             reason: string | null;
+            /** Confirm */
+            confirm: boolean;
             /** Can See Log */
             can_see_log: boolean;
             definition?: components["schemas"]["ButtonDefinition"] | null;
@@ -12742,9 +12774,45 @@ export interface operations {
             };
         };
     };
-    runButton: {
+    linkButton: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+                block_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ButtonLinkIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    runButton: {
+        parameters: {
+            query?: {
+                confirmed?: string | null;
+            };
             header?: never;
             path: {
                 page_id: string;

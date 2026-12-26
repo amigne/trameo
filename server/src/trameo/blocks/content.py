@@ -11,6 +11,8 @@ from typing import Any
 
 from pycrdt import XmlElement, XmlFragment, XmlText
 
+from trameo.core.numbers import storable
+
 type Node = Mapping[str, Any]
 """Node in ProseMirror's JSON format: type, attrs, content, text, marks."""
 
@@ -115,7 +117,8 @@ def _insert(children: Any, index: int, nodes: Sequence[Node]) -> None:
             runs.append(node)
             continue
         flush()
-        attrs = {k: v for k, v in (node.get("attrs") or {}).items() if v is not None}
+        attrs = storable({k: v for k, v in (node.get("attrs") or {}).items() if v is not None})
+        attrs = {k: v for k, v in attrs.items() if v is not None}
         element = children.insert(index, XmlElement(node["type"], attrs))
         if content := node.get("content"):
             _insert(element.children, 0, content)
@@ -126,7 +129,9 @@ def _write_runs(text: XmlText, runs: Sequence[Node]) -> None:
     joined: list[tuple[list[str], dict[str, dict[str, Any]]]] = []
     for run in runs:
         marks = _compatible(
-            _safe_links({m["type"]: dict(m.get("attrs") or {}) for m in run.get("marks", [])})
+            _safe_links(
+                {m["type"]: storable(dict(m.get("attrs") or {})) for m in run.get("marks", [])}
+            )
         )
         if joined and joined[-1][1] == marks:
             joined[-1][0].append(run.get("text", ""))

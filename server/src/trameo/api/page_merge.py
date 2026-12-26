@@ -8,6 +8,7 @@ pages follow at once."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import time
 from typing import TYPE_CHECKING, Any, Final
 from uuid import UUID
@@ -15,6 +16,7 @@ from uuid import UUID
 from pycrdt import Doc, Map, XmlFragment
 
 from trameo.documents.tree import AI_ACCESS, CONTENT, PAGES, ai_levels, effective_parents, read_tree
+from trameo.sync.hub import DocumentRemoved
 from trameo.transfer.workspace_archive import append_children, remap_in_place, remapped_update
 from trameo.workspaces.service import root_doc_id
 
@@ -35,17 +37,14 @@ MAX_MERGED: Final = 16 * 1024 * 1024
 MAX_MERGED_BLOCKS: Final = 10_000_000
 
 
-async def _copy_of(services: Services, doc_id: str) -> Doc[Any]:
-    source = await services.load_doc(doc_id)
+def _document(state: bytes) -> Doc[Any]:
     doc: Doc[Any] = Doc()
-    doc.apply_update(source.get_update())
+    doc.apply_update(state)
     return doc
 
 
-async def _apply(services: Services, doc_id: str, doc: Doc[Any], before: bytes, user: Any) -> None:
-    update = doc.get_update(before)
-    if update:
-        await services.hub.apply_server_update(doc_id, update, user)
+async def _copy_of(services: Services, doc_id: str) -> Doc[Any]:
+    return await asyncio.to_thread(_document, (await services.load_doc(doc_id)).get_update())
 
 
 def merged_update(kept: bytes, other: bytes, ids: dict[str, str]) -> bytes:
@@ -67,6 +66,46 @@ def merged_update(kept: bytes, other: bytes, ids: dict[str, str]) -> bytes:
         # Links of the moved content to the merged page now lead to the kept one.
         remap_in_place(content, ids)
     return target.get_update(before)
+
+
+def _merged_tree(root: Doc[Any], kept_id: UUID, other_id: UUID, ids: dict[str, str]) -> bytes:
+    """What the merge changes in the tree. The kept page takes the AI access of the merged
+    one when it is more restricted (#735)."""
+    entries = root.get(PAGES, type=Map)
+    nodes = read_tree(root)
+    parents = effective_parents(nodes)
+    levels = ai_levels(nodes, parents)
+    # The kept page may be under the merged one: it takes its place in the tree, since it
+    # would otherwise end up under itself.
+    above = parents.get(kept_id)
+    while above is not None and above != other_id:
+        above = parents[above]
+    strictness = {"all": 0, "local": 1, "off": 2}
+    stricter = levels.get(other_id, "all")
+    before = root.get_state()
+    with root.transaction(origin="merge"):
+        kept_entry = entries.get(str(kept_id))
+        if isinstance(kept_entry, Map) and strictness.get(stricter, 0) > strictness.get(
+            levels.get(kept_id, "all"), 0
+        ):
+            kept_entry[AI_ACCESS] = stricter
+        if isinstance(kept_entry, Map) and above == other_id:
+            place = parents[other_id]
+            kept_entry["parent"] = str(place) if place is not None else None
+            # What it had from the pages it leaves, it keeps as its own.
+            had = max(stricter, levels.get(kept_id, "all"), key=lambda v: strictness.get(v, 0))
+            there = levels.get(place, "all") if place is not None else "all"
+            if strictness.get(had, 0) > strictness.get(there, 0):
+                kept_entry[AI_ACCESS] = had
+        for key, entry in list(entries.items()):
+            if key != str(other_id) and isinstance(entry, Map):
+                remap_in_place(entry, ids)
+        merged = entries.get(str(other_id))
+        if isinstance(merged, Map):
+            merged["trashedAt"] = float(time.time() * 1000)
+            if "eraseAt" in merged:
+                del merged["eraseAt"]
+    return root.get_update(before)
 
 
 async def merge_pages(
@@ -118,42 +157,12 @@ async def merge_pages(
         stored = (await services.load_doc(doc_id)).get_update()
         update = await asyncio.to_thread(remapped_update, stored, ids)
         if update is not None:
-            await services.hub.apply_server_update(doc_id, update, user)
+            # One of them moved away meanwhile: the others still follow.
+            with contextlib.suppress(DocumentRemoved):
+                await services.hub.apply_server_update(doc_id, update, user)
 
-    # The tree: relations and subpages follow; the merged page goes to the trash. The kept
-    # page takes the AI access of the merged one when it is more restricted (#735).
-    nodes = read_tree(root)
-    parents = effective_parents(nodes)
-    levels = ai_levels(nodes, parents)
-    # The kept page may be under the merged one: it takes its place in the tree, since it
-    # would otherwise end up under itself.
-    above = parents.get(kept_id)
-    while above is not None and above != other_id:
-        above = parents[above]
-    strictness = {"all": 0, "local": 1, "off": 2}
-    stricter = levels.get(other_id, "all")
-    before = root.get_state()
-    with root.transaction(origin="merge"):
-        kept_entry = entries.get(str(kept_id))
-        if isinstance(kept_entry, Map) and strictness.get(stricter, 0) > strictness.get(
-            levels.get(kept_id, "all"), 0
-        ):
-            kept_entry[AI_ACCESS] = stricter
-        if isinstance(kept_entry, Map) and above == other_id:
-            place = parents[other_id]
-            kept_entry["parent"] = str(place) if place is not None else None
-            # What it had from the pages it leaves, it keeps as its own.
-            had = max(stricter, levels.get(kept_id, "all"), key=lambda v: strictness.get(v, 0))
-            there = levels.get(place, "all") if place is not None else "all"
-            if strictness.get(had, 0) > strictness.get(there, 0):
-                kept_entry[AI_ACCESS] = had
-        for key, entry in list(entries.items()):
-            if key != str(other_id) and isinstance(entry, Map):
-                remap_in_place(entry, ids)
-        merged = entries.get(str(other_id))
-        if isinstance(merged, Map):
-            merged["trashedAt"] = float(time.time() * 1000)
-            if "eraseAt" in merged:
-                del merged["eraseAt"]
-    await _apply(services, root_id, root, before, user)
+    # The tree: relations and subpages follow; the merged page goes to the trash.
+    update = await asyncio.to_thread(_merged_tree, root, kept_id, other_id, ids)
+    if update:
+        await services.hub.apply_server_update(root_id, update, user)
     await services.projector.flush()

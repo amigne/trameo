@@ -119,7 +119,7 @@ def _tokenize(source: str) -> list[Token]:
             if number is None:  # pragma: no cover - a digit always matches
                 raise FormulaError("syntax")
             i = number.end()
-            tokens.append(Token("num", float(number.group())))
+            tokens.append(Token("num", _finite(float(number.group()))))
             continue
         if c == '"':
             out = []
@@ -869,3 +869,6 @@ def run_formula(source: str | Node, ctx: Context) -> Result:
         return Result(error=error)
     except RecursionError:
         return Result(error=FormulaError("syntax", "too deep"))
+    except ArithmeticError, ValueError, OSError:
+        # A number too large for what it is used for, such as a date.
+        return Result(error=FormulaError("number"))

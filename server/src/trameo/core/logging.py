@@ -58,6 +58,10 @@ class AccessLogRedactor(logging.Filter):
         return True
 
 
+# Loggers of the HTTP client, which write the full address of each request sent: webhooks,
+# push endpoints and covers have their secret in it.
+_CLIENT_LOGGERS: Final = ("httpx", "httpcore")
+
 # Uvicorn's loggers that write request addresses.
 _REQUEST_LOGGERS: Final = ("uvicorn.access", "uvicorn.error")
 
@@ -68,6 +72,9 @@ def configure_logging(level: str) -> None:
     root = logging.getLogger()
     root.handlers[:] = [handler]
     root.setLevel(level)
+    for name in _CLIENT_LOGGERS:
+        # Whatever the level asked for.
+        logging.getLogger(name).setLevel(logging.WARNING)
     for name in _REQUEST_LOGGERS:
         logger = logging.getLogger(name)
         if not any(isinstance(f, AccessLogRedactor) for f in logger.filters):

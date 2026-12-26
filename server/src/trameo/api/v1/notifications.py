@@ -4,6 +4,7 @@ the channels, the preferences per event type and the quiet hours.
 The bell lists the notifications it accepted; those of pages the account can no longer
 read are left out."""
 
+from collections.abc import Mapping
 from datetime import datetime, time
 from typing import Annotated, Any
 from uuid import UUID
@@ -14,7 +15,7 @@ from pydantic import BaseModel, Field
 from trameo.access import allows
 from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
-from trameo.api.security import CurrentUser, RateLimiter, ServicesDep
+from trameo.api.security import CurrentUser, RateLimiter, ServicesDep, WholeAccountUser, limited
 from trameo.core.i18n import current_language, tr
 from trameo.core.notify import Severity
 from trameo.core.webpush import b64url, vapid_of
@@ -215,6 +216,13 @@ def _not_found() -> ApiError:
     return ApiError(404, "notification_channel_not_found", "Channel not found")
 
 
+def _workspace(payload: Mapping[str, Any]) -> UUID | None:
+    try:
+        return UUID(str(payload.get("workspace_id")))
+    except ValueError:
+        return None
+
+
 @router.get("", operation_id="listNotifications")
 async def list_notifications(services: ServicesDep, user: CurrentUser) -> NotificationsOut:
     """The latest notifications of the bell, the most recent first, how many are unread,
@@ -246,6 +254,8 @@ async def list_notifications(services: ServicesDep, user: CurrentUser) -> Notifi
         if n.page_id is not None and (
             page is None or not allows(roles.get(page.workspace_id), "read")
         ):
+            continue
+        if n.page_id is None and limited(user) and _workspace(n.payload) not in roles:
             continue
         actor_name = actors.get(n.actor_id or "")
         event_type = notifications.registry.event_types.get(n.event_type)
@@ -287,7 +297,7 @@ async def list_notifications(services: ServicesDep, user: CurrentUser) -> Notifi
 
 
 @router.post("/read", operation_id="markNotificationsRead", status_code=204)
-async def mark_read(body: ReadIn, services: ServicesDep, user: CurrentUser) -> None:
+async def mark_read(body: ReadIn, services: ServicesDep, user: WholeAccountUser) -> None:
     """Marks notifications read: those given, or all of them."""
     await services.notifications.mark_read(user.user.id, body.ids)
 
@@ -344,7 +354,7 @@ async def get_settings(services: ServicesDep, user: CurrentUser) -> Notification
 
 @router.put("/preferences", operation_id="setNotificationPreferences")
 async def set_preferences(
-    body: NotificationPreferencesIn, services: ServicesDep, user: CurrentUser
+    body: NotificationPreferencesIn, services: ServicesDep, user: WholeAccountUser
 ) -> NotificationSettingsOut:
     """Sets cells of the grid: the severities accepted for an event type on a channel."""
     cells = [
@@ -362,7 +372,7 @@ async def set_preferences(
 
 @router.put("/quiet-hours", operation_id="setQuietHours")
 async def set_quiet_hours(
-    body: QuietHoursIO, services: ServicesDep, user: CurrentUser
+    body: QuietHoursIO, services: ServicesDep, user: WholeAccountUser
 ) -> NotificationSettingsOut:
     """Quiet hours, in the account's time zone: channels other than the bell wait."""
     await services.notifications.set_quiet(
@@ -373,7 +383,7 @@ async def set_quiet_hours(
 
 @router.patch("/channels/{channel_id}", operation_id="updateNotificationChannel")
 async def update_channel(
-    channel_id: UUID, body: NotificationChannelIn, services: ServicesDep, user: CurrentUser
+    channel_id: UUID, body: NotificationChannelIn, services: ServicesDep, user: WholeAccountUser
 ) -> NotificationChannelOut:
     """Turns a channel on or off, or changes its delivery mode (digests)."""
     try:
@@ -409,7 +419,7 @@ async def push_key(services: ServicesDep, user: CurrentUser) -> PushKeyOut:
 
 @router.post("/channels", operation_id="addNotificationChannel", status_code=201)
 async def add_channel(
-    body: NotificationChannelCreate, services: ServicesDep, user: CurrentUser
+    body: NotificationChannelCreate, services: ServicesDep, user: WholeAccountUser
 ) -> NotificationChannelOut:
     """Adds a channel (ntfy and other services through Apprise). It accepts high and
     urgent notifications until the preferences say otherwise."""
@@ -423,7 +433,7 @@ async def add_channel(
 
 
 @router.delete("/channels/{channel_id}", operation_id="deleteNotificationChannel", status_code=204)
-async def delete_channel(channel_id: UUID, services: ServicesDep, user: CurrentUser) -> None:
+async def delete_channel(channel_id: UUID, services: ServicesDep, user: WholeAccountUser) -> None:
     """Removes an added channel; the bell and e-mail cannot be removed."""
     try:
         await services.notifications.delete_channel(user.user.id, channel_id)
@@ -439,7 +449,7 @@ test_limiter = RateLimiter(limit=10, window=60)
 
 @router.post("/channels/{channel_id}/test", operation_id="testNotificationChannel")
 async def test_channel(
-    channel_id: UUID, body: ChannelTestIn, services: ServicesDep, user: CurrentUser
+    channel_id: UUID, body: ChannelTestIn, services: ServicesDep, user: WholeAccountUser
 ) -> ChannelTestOut:
     """Sends a test to one channel, whatever the preferences and the quiet hours."""
     key = f"user:{user.user.id}"

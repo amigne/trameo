@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from trameo.automations.models import (
     Automation,
+    AutomationButton,
     AutomationCursor,
     AutomationHold,
     AutomationManager,
@@ -44,6 +45,7 @@ from trameo.automations.registry import (
 from trameo.automations.variables import MAX_KEPT, MAX_VARIABLES, TooLong, kept, resolve, size
 from trameo.core.actor import Acting
 from trameo.core.crypto import KeyBox, Sealed, Unreadable
+from trameo.core.errors import unexpected
 from trameo.core.notify import Event, Notifier
 
 logger = logging.getLogger(__name__)
@@ -63,6 +65,10 @@ LOOK_AGAIN = 1.0
 MAX_RESUMED = 3
 # Characters of the trigger and steps of an automation, written as JSON.
 MAX_DEFINITION = 500_000
+# What a step says of its outputs, kept however long they are: written by a local model.
+MARKS = ("local_only",)
+# Automations of a workspace: each change of a page looks at all of them.
+MAX_AUTOMATIONS = 500
 FINISHED = ("succeeded", "failed", "stopped", "refused")
 # Secrets of incoming webhook URLs (#215).
 HOOK_PREFIX = "th_"
@@ -126,8 +132,11 @@ class PageOrigins(Protocol):
 
 
 class Writer(Protocol):
-    async def write(self, doc_id: str, update: bytes, acting: Acting) -> None:
-        """Applies a change to a document for an automation's run (history, sync)."""
+    async def write(
+        self, doc_id: str, update: bytes, acting: Acting, item: UUID | None = None
+    ) -> None:
+        """Applies a change to a document for an automation's run (history, sync). `item`:
+        the entry it changes in a tree, to fail when it is gone."""
         ...
 
 
@@ -232,11 +241,11 @@ class Context:
         if not await self.service.rights.allows(self.acting_id, self.workspace_id, action):
             raise StepError("The automation may not change this workspace.")
 
-    async def write(self, doc_id: str, update_data: bytes) -> None:
+    async def write(self, doc_id: str, update_data: bytes, item: UUID | None = None) -> None:
         writer = self.service.writer
         if writer is None:
             raise StepError("Pages cannot be changed here.")
-        await writer.write(doc_id, update_data, self.acting)
+        await writer.write(doc_id, update_data, self.acting, item)
 
     async def notify(self, events: Sequence[Event]) -> int:
         return await self.service.emit(events)
@@ -329,6 +338,28 @@ def _frames(cursor: Sequence[Any]) -> list[tuple[list[Any], int]] | None:
             return None
         out.append((list(path), i))
     return out
+
+
+# Name of the cursor set once the buttons placed before 0.4.3 are recorded.
+BUTTONS_LISTED = "buttons"
+
+
+def _unattributed(automation_id: UUID) -> Any:
+    """Once its automation is edited, a button nobody is known to have placed is to be
+    chosen again."""
+    return delete(AutomationButton).where(
+        AutomationButton.automation_id == automation_id, AutomationButton.linked_by.is_(None)
+    )
+
+
+def _left(block_id: str, page_id: UUID) -> Any:
+    """What a button ran before another choice is no longer at home in its page: its copies
+    in other pages go on, and it asks if it is written back."""
+    return (
+        update(AutomationButton)
+        .where(AutomationButton.block_id == block_id, AutomationButton.page_id == page_id)
+        .values(page_id=None)
+    )
 
 
 def _without_device_values(variables: Mapping[str, Any]) -> dict[str, Any]:
@@ -486,6 +517,21 @@ class AutomationService:
     async def create(self, workspace_id: UUID, author_id: UUID, draft: Draft) -> AutomationInfo:
         self._check(draft)
         async with self._engine.begin() as conn:
+            # One at a time for a workspace, so that each counts the others.
+            await conn.execute(
+                text("SELECT pg_advisory_xact_lock(hashtextextended(CAST(:id AS text), 249))"),
+                {"id": str(workspace_id)},
+            )
+            count = await conn.scalar(
+                select(func.count())
+                .select_from(Automation)
+                .where(Automation.workspace_id == workspace_id)
+            )
+            if (count or 0) >= MAX_AUTOMATIONS:
+                raise Refused(
+                    "too_many_automations",
+                    f"A workspace holds {MAX_AUTOMATIONS} automations at most: delete some.",
+                )
             automation_id = (await conn.execute(text("SELECT uuidv7()"))).scalar_one()
             trigger, steps = self._seal(automation_id, draft, None)
             row = (
@@ -529,6 +575,7 @@ class AutomationService:
                     .returning(*Automation.__table__.c)
                 )
             ).first()
+            await conn.execute(_unattributed(automation_id))
         if row is None:
             raise NotFound(automation_id)
         return _info(row)
@@ -599,6 +646,8 @@ class AutomationService:
 
     async def reassign(self, automation_id: UUID, author_id: UUID) -> AutomationInfo:
         """The new author is the manager who reassigns; the automation is active again."""
+        async with self._engine.begin() as conn:
+            await conn.execute(_unattributed(automation_id))
         return await self._set_state(
             automation_id,
             author_id=author_id,
@@ -657,6 +706,82 @@ class AutomationService:
                 )
         if not granted:
             await self.suspend_authors_who_left(workspace_id, user_id)
+
+    # Buttons
+
+    async def link_button(
+        self, automation_id: UUID, block_id: str, by: UUID, page_id: UUID
+    ) -> None:
+        """Records who chose the automation a button runs, and where (checked by the
+        caller)."""
+        async with self._engine.begin() as conn:
+            await conn.execute(_left(block_id, page_id))
+            await conn.execute(
+                insert(AutomationButton)
+                .values(
+                    automation_id=automation_id, block_id=block_id, linked_by=by, page_id=page_id
+                )
+                .on_conflict_do_update(
+                    index_elements=["automation_id", "block_id"],
+                    set_={"linked_by": by, "page_id": page_id},
+                )
+            )
+
+    async def unlink_button(self, block_id: str, page_id: UUID) -> None:
+        """The button of this page runs nothing any more."""
+        async with self._engine.begin() as conn:
+            await conn.execute(_left(block_id, page_id))
+
+    async def button_link(
+        self, automation: AutomationInfo, block_id: str
+    ) -> tuple[bool, UUID | None]:
+        """Whether a button may run the automation: chosen by its author, or by someone who
+        manages all the automations, and who still does. Then the page it was chosen in."""
+        async with self._engine.connect() as conn:
+            found = (
+                await conn.execute(
+                    select(AutomationButton.linked_by, AutomationButton.page_id).where(
+                        AutomationButton.automation_id == automation.id,
+                        AutomationButton.block_id == block_id,
+                    )
+                )
+            ).first()
+        if found is None:
+            return False, None
+        if found.linked_by is None:
+            return True, found.page_id
+        scope = await self.scope(found.linked_by, automation.workspace_id)
+        linked = scope == "all" or (scope == "own" and found.linked_by == automation.author_id)
+        return linked, found.page_id
+
+    async def buttons_listed(self) -> bool:
+        async with self._engine.connect() as conn:
+            found = await conn.scalar(
+                select(AutomationCursor.name).where(AutomationCursor.name == BUTTONS_LISTED)
+            )
+        return found is not None
+
+    async def list_buttons(self, buttons: Mapping[tuple[UUID, str], UUID | None]) -> None:
+        """Records the buttons placed before 0.4.3, once, with their page."""
+        async with self._engine.begin() as conn:
+            first = await conn.execute(
+                insert(AutomationCursor)
+                .values(name=BUTTONS_LISTED, position=0)
+                .on_conflict_do_nothing()
+            )
+            if not first.rowcount:
+                return
+            for (automation_id, block_id), page_id in buttons.items():
+                await conn.execute(
+                    insert(AutomationButton)
+                    .values(automation_id=automation_id, block_id=block_id, page_id=page_id)
+                    .on_conflict_do_nothing()
+                )
+
+    async def ids(self) -> list[UUID]:
+        """Every automation of the instance."""
+        async with self._engine.connect() as conn:
+            return list((await conn.execute(select(Automation.id))).scalars())
 
     # Holds (instance administrators)
 
@@ -754,7 +879,8 @@ class AutomationService:
                     parent_run_id=source.run_id if source is not None else None,
                     state=state,
                     reason=reason,
-                    definition=automation.steps,
+                    # Never run, it keeps no definition (as for a device's run, #743).
+                    definition=automation.steps if state == "queued" else [],
                     cursor=[{"path": [], "i": 0, "attempts": 0}],
                     variables={"trigger": kept(trigger_data or {}), "steps": {}},
                     due_at=now if state == "queued" else None,
@@ -1323,7 +1449,8 @@ class AutomationService:
                     return ended
                 continue
             room = MAX_VARIABLES - size(progress.variables)
-            outputs = kept(outputs or {}, min(MAX_KEPT, room))
+            marks = {k: True for k in MARKS if (outputs or {}).get(k) is True}
+            outputs = {**kept(outputs or {}, min(MAX_KEPT, room)), **marks}
             logged = action.logged if action is not None else ()
             progress.record(
                 entry,
@@ -1665,7 +1792,9 @@ class AutomationService:
             await self.advance(run_id)
         except NotFound:
             pass
-        except Exception:
+        except BaseException as exc:
+            if not unexpected(exc):
+                raise
             logger.exception("automation run %s: unexpected failure", run_id)
             async with self._engine.begin() as conn:
                 await conn.execute(

@@ -116,10 +116,12 @@ class _Batch:
             report.chunks += len(parts)
 
 
-async def _accepts(ai: AiService, key: KeyInfo, model: str, settings: AiSettings) -> bool:
+async def _accepts(
+    ai: AiService, key: KeyInfo, model: str, settings: AiSettings, local: bool
+) -> bool:
     """Whether the model embeds an ordinary text: if not, no page is to blame."""
     try:
-        await ai.embed(key, model, ["Trameo"], settings)
+        await ai.embed(key, model, ["Trameo"], settings, local=local)
     except ProviderError, BlockedAddress, Unreadable:
         return False
     return True
@@ -169,14 +171,14 @@ async def run_semantic_index(
             positions = missing[start : start + call_size(tag)]
             part = [inputs[i] for i in positions]
             try:
-                embedded = await ai.embed(key, model.id, part, settings)
+                embedded = await ai.embed(key, model.id, part, settings, local=local_ok)
             except (ProviderError, BlockedAddress, Unreadable) as exc:
                 if isinstance(exc, ProviderError) and exc.reason == REFUSED:
                     # A text the model does not take: the others go on without it.
                     if len(part) > 1:
                         _call_size[tag] = max(1, len(part) // 2)
                         continue
-                    if calls or await _accepts(ai, key, model.id, settings):
+                    if calls or await _accepts(ai, key, model.id, settings, local_ok):
                         calls += 1
                         refused = owners[positions[0]].page_id
                         batch.refused.add(refused)

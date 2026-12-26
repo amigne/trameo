@@ -1,6 +1,8 @@
 """Moving and copying pages to another workspace (#414)."""
 
+import asyncio
 import uuid
+from types import SimpleNamespace
 from typing import Any
 from uuid import UUID
 
@@ -18,6 +20,7 @@ from trameo.api.page_transfer import (
     copy_document,
     keep_rows,
     select_items,
+    transfer,
     write_entries,
 )
 from trameo.documents.properties import PROPERTIES
@@ -523,3 +526,110 @@ def test_ai_access_goes_along() -> None:
         assert entries[ids[page]]["aiAccess"] == "off"
         assert entries[ids[sub]]["aiAccess"] == "off"
         assert "aiAccess" not in entries[ids[free]]
+
+
+@pytest.mark.db
+async def test_what_is_written_during_a_move_goes_along(
+    client: httpx.AsyncClient, alice: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Text, comment, cell of a database, title and subpage added while files are copied."""
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    team = await _shared(client, alice)
+    home = alice.workspace_id
+    plan, base, row, sub, thread, file_id = _id(), _id(), _id(), _id(), _id(), _id()
+    assert (await _upload(client, alice, file_id=file_id)).status_code in (200, 201)
+
+    def tree(doc: Doc[Any]) -> None:
+        _page(doc, plan, None, "Plan")
+        _page(doc, base, plan, "Base", kind="database")
+        _page(doc, row, base, "Row")
+
+    root = root_doc_id(UUID(home))
+    await _apply(services, root, tree)
+
+    def image(doc: Doc[Any]) -> None:
+        fragment = doc.get("content", type=XmlFragment)
+        fragment.children.append(XmlElement("image", {"fileId": file_id}))
+
+    def cell(value: str) -> Any:
+        return lambda doc: doc.get(PAGES, type=Map).__setitem__(row, Map({"prop:x": value}))
+
+    def resolved(value: bool) -> Any:
+        entry = {"page": plan, "resolved": value}
+        return lambda doc: doc.get("threads", type=Map).__setitem__(thread, Map(entry))
+
+    await _apply(services, plan, image)
+    await _apply(services, base, cell("old"))
+    await _apply(services, f"comments-{plan}", resolved(False))
+    await services.projector.flush()
+    copy_file = services.files.copy
+
+    async def copying(*args: Any) -> Any:
+        await _apply(services, plan, lambda doc: _content(doc, "meanwhile", pageId=plan))
+        await _apply(services, base, cell("new"))
+        await _apply(services, f"comments-{plan}", resolved(True))
+        await _apply(services, root, lambda doc: _page(doc, sub, plan, "Sub"))
+        await services.projector.flush()
+        return await copy_file(*args)
+
+    monkeypatch.setattr(services.files, "copy", copying)
+    moved = await client.post(
+        f"/api/v1/workspaces/{home}/transfers",
+        headers=alice.headers,
+        json={"page_ids": [plan], "destination_workspace_id": team},
+    )
+    assert moved.status_code == 200, moved.text
+    new = moved.json()["ids"][plan]
+    content = str((await services.load_doc(new)).get("content", type=XmlFragment))
+    assert content.count("meanwhile") == 1
+    assert plan not in content
+    assert file_id not in content
+    threads = (await services.load_doc(f"comments-{new}")).get("threads", type=Map)
+    assert [(t["page"], t["resolved"]) for t in threads.values()] == [(new, True)]
+    team_tree = await _tree(services, team)
+    assert sorted(n.title for n in team_tree.values()) == ["Base", "Plan", "Row", "Sub"]
+    new_base = next(k for k, n in team_tree.items() if n.title == "Base")
+    cells = (await services.load_doc(new_base)).get(PAGES, type=Map)
+    assert [c["prop:x"] for c in cells.values()] == ["new"]
+    assert not {plan, base, row, sub} & (await _tree(services, home)).keys()
+
+
+@pytest.mark.db
+async def test_two_moves_of_a_page_make_one_copy(client: httpx.AsyncClient, alice: Account) -> None:
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    team = await _shared(client, alice)
+    home, plan = alice.workspace_id, _id()
+    await _apply(services, root_doc_id(UUID(home)), lambda doc: _page(doc, plan, None, "Plan"))
+    await services.projector.flush()
+    answers = await asyncio.gather(
+        *(
+            client.post(
+                f"/api/v1/workspaces/{home}/transfers",
+                headers=alice.headers,
+                json={"page_ids": [plan], "destination_workspace_id": team},
+            )
+            for _ in range(2)
+        )
+    )
+    assert sorted(a.status_code for a in answers) == [200, 422]
+    assert [n.title for n in (await _tree(services, team)).values()] == ["Plan"]
+
+
+@pytest.mark.db
+async def test_a_move_stops_when_the_right_is_gone(
+    client: httpx.AsyncClient, alice: Account
+) -> None:
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    team = await _shared(client, alice)
+    home, plan = alice.workspace_id, _id()
+    await _apply(services, root_doc_id(UUID(home)), lambda doc: _page(doc, plan, None, "Plan"))
+    await services.projector.flush()
+
+    async def refused() -> None:
+        raise PermissionError
+
+    user = SimpleNamespace(user=SimpleNamespace(id=UUID(alice.user_id)))
+    with pytest.raises(PermissionError):
+        await transfer(services, user, UUID(home), [UUID(plan)], UUID(team), None, "move", refused)
+    assert plan in await _tree(services, home)
+    assert not await _tree(services, team)

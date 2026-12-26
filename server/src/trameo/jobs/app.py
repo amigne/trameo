@@ -31,9 +31,11 @@ async def _engine() -> AsyncIterator[AsyncEngine]:
 
 
 def _files(engine: AsyncEngine) -> FileService:
+    from trameo.core.disk import keep_free
     from trameo.files import FileService, LocalStorage
 
     settings = get_settings()
+    keep_free(settings.min_free_disk_bytes)
     return FileService(engine, LocalStorage(settings.files_dir), settings.max_upload_bytes)
 
 

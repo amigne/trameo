@@ -140,7 +140,8 @@ class ApiToken(Base):
         Uuid, ForeignKey("oauth_clients.id", ondelete="CASCADE"), index=True
     )
     refresh_hash: Mapped[bytes | None] = mapped_column(LargeBinary(32), unique=True)
-    # The refresh token it replaced: presented again, it shows a stolen token (the grant
-    # is revoked).
+    # The first refresh token of the grant, which starts all those that follow: one of them
+    # presented again shows a stolen token (the grant is revoked). Before 0.4.3, the last
+    # one replaced.
     previous_refresh_hash: Mapped[bytes | None] = mapped_column(LargeBinary(32), index=True)
     refresh_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

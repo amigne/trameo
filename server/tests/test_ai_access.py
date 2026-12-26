@@ -263,3 +263,63 @@ async def test_a_local_conversation_refuses_an_online_key(
         key_id=local.json()["id"],
     )
     assert fake.chats[-1]["url"].startswith("http://127.0.0.1:11434/v1")
+
+
+async def test_a_conversation_continued_locally_stays_local(
+    client: httpx.AsyncClient,
+    fake: FakeProvider,  # noqa: F811
+    alice: Account,
+    admin: Account,
+) -> None:
+    """Started online, then continued with a local model on a page limited to local models:
+    what it holds from then on is not sent online."""
+    workspace, (projet, _tache, _) = await _team(client, alice)
+    online = (await _add(client, alice, label="Online")).json()["id"]
+    local = await _add(
+        client,
+        admin,
+        level="global",
+        provider="custom",
+        base_url="http://127.0.0.1:11434/v1",
+        secret=None,
+        label="Local",
+    )
+    await _restrict(client, workspace, projet, "local")
+    events = await _chat(client, alice, workspace_id=workspace, message="Bonjour", key_id=online)
+    conversation = events[0][1]["conversation_id"]
+    await _chat(
+        client,
+        alice,
+        workspace_id=workspace,
+        page_id=str(projet),
+        conversation_id=conversation,
+        message="Budget ?",
+        key_id=local.json()["id"],
+    )
+    asked = len(fake.chats)
+    refused = await client.post(
+        "/api/v1/ai/chat",
+        headers=alice.headers,
+        json={
+            "workspace_id": workspace,
+            "conversation_id": conversation,
+            "message": "Et après ?",
+            "key_id": online,
+        },
+    )
+    assert refused.status_code == 409
+    assert refused.json()["code"] == "ai_conversation_local_only"
+    assert len(fake.chats) == asked
+
+
+def test_titles_of_restricted_pages_are_not_shown() -> None:
+    from types import SimpleNamespace
+
+    from trameo.api.ai_context import shown_titles
+
+    pages: Any = [
+        SimpleNamespace(id=level, title=f"Page {level}", ai_access=level)
+        for level in ("all", "local", "off")
+    ]
+    assert list(shown_titles(pages, local=False)) == ["all"]
+    assert list(shown_titles(pages, local=True)) == ["all", "local"]

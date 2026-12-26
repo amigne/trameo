@@ -315,6 +315,16 @@ async def test_settings_api(
     assert listed["items"][0]["title"] == (
         "An administrator changed the order in which AI keys are used"
     )
+    # Not of a workspace the token reaches.
+    made = await client.post(
+        "/api/v1/me/tokens",
+        headers=bob.headers,
+        json={"name": "t", "access": "read", "workspace_ids": [bob.workspace_id]},
+    )
+    seen = await client.get(
+        "/api/v1/notifications", headers={"Authorization": f"Bearer {made.json()['token']}"}
+    )
+    assert seen.json()["items"] == []
 
     # A failing channel cannot be refused on the bell.
     locked = await client.put(

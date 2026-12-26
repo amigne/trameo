@@ -155,6 +155,9 @@ function SearchBody({ onClose }: { onClose: () => void }) {
         aria-label={t("Results")}
         className="min-h-0 flex-1 overflow-y-auto p-1.5"
       >
+        {query.trim().toLowerCase() === "trameo" && (
+          <p className="px-2.5 py-1.5 text-[12px] text-fg-muted italic">Vous y êtes déjà.</p>
+        )}
         {results.map((result, index) => (
           <Fragment key={result.id}>
             {result.byMeaning && !results[index - 1]?.byMeaning && (

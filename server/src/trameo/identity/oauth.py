@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from trameo.identity.credentials import token_hash
 from trameo.identity.models import ApiToken, OAuthClient, OAuthCode, User
-from trameo.identity.service import IdentityError
+from trameo.identity.service import IdentityError, lock_account
 from trameo.identity.tokens import MAX_TOKEN_NAME, TokenInfo, TokenService, new_secret
 
 ACCESS_LIFETIME: Final = timedelta(hours=1)
@@ -52,6 +52,12 @@ _AUTHORITY = re.compile(
 )
 # What a redirect address may hold at all: printable ASCII without spaces nor backslashes.
 _URI_CHARS = re.compile(r"[!-\[\]-~]+")
+
+
+def _root(refresh_token: str) -> str:
+    """The part every refresh token of a grant starts with: its first refresh token. The
+    ones that follow add a new secret to it, after a dot."""
+    return refresh_token.partition(".")[0]
 
 
 class OAuthError(IdentityError):
@@ -396,10 +402,13 @@ class OAuthService:
         challenge: str,
         access: str,
         workspace_ids: list[UUID] | None,
+        session: bytes,
     ) -> str:
+        """`session`: the session that agrees; no code is given once it has ended."""
         code = CODE_PREFIX + secrets.token_urlsafe(32)
         now = datetime.now(UTC)
         async with self._engine.begin() as conn:
+            await lock_account(conn, user_id, session=session)
             await conn.execute(
                 insert(OAuthCode).values(
                     code_hash=token_hash(code),
@@ -424,12 +433,11 @@ class OAuthService:
         replaces, so their sessions close. A new consent of the same application for the
         person replaces the previous grant (#675)."""
         now = datetime.now(UTC)
-        async with self._engine.begin() as conn:
+        digest = token_hash(code)
+        async with self._engine.connect() as conn:
             row = (
                 await conn.execute(
-                    delete(OAuthCode)
-                    .where(OAuthCode.code_hash == token_hash(code))
-                    .returning(*OAuthCode.__table__.c)
+                    select(*OAuthCode.__table__.c).where(OAuthCode.code_hash == digest)
                 )
             ).first()
         if (
@@ -439,6 +447,7 @@ class OAuthService:
             or row.redirect_uri != redirect_uri
             or not _pkce_ok(verifier, row.code_challenge)
         ):
+            await self._forget_code(digest)
             raise InvalidGrant("Invalid, expired or used authorization code")
         async with self._engine.begin() as conn:
             replaced = (
@@ -461,19 +470,27 @@ class OAuthService:
                 workspace_ids=row.workspace_ids,
                 expires_at=now + ACCESS_LIFETIME,
                 oauth=(client.id, token_hash(refresh), now + REFRESH_LIFETIME),
+                code=digest,
             )
         except IdentityError as exc:
+            await self._forget_code(digest)
             raise InvalidGrant(str(exc)) from exc
         return Grant(secret, refresh, token), digests
 
+    async def _forget_code(self, digest: bytes) -> None:
+        """A code serves once, even badly."""
+        async with self._engine.begin() as conn:
+            await conn.execute(delete(OAuthCode).where(OAuthCode.code_hash == digest))
+
     async def refresh(self, client: ClientInfo, refresh_token: str) -> tuple[Grant, bytes]:
         """A new token and refresh token for a refresh token, which is used up; and the
-        digest of the token replaced. A refresh token used twice revokes the grant: one of
-        the two holders stole it."""
+        digest of the token replaced. A refresh token already used, however long ago, revokes
+        the grant: one of the two holders stole it."""
         now = datetime.now(UTC)
         digest = token_hash(refresh_token)
         access = new_secret()
-        renewed = REFRESH_PREFIX + secrets.token_urlsafe(32)
+        root = _root(refresh_token)
+        renewed = f"{root}.{secrets.token_urlsafe(32)}"
         async with self._engine.begin() as conn:
             row = (
                 await conn.execute(
@@ -491,7 +508,7 @@ class OAuthService:
                 # Used before: whoever holds the current one may be the thief.
                 await conn.execute(
                     delete(ApiToken).where(
-                        ApiToken.previous_refresh_hash == digest,
+                        ApiToken.previous_refresh_hash.in_((digest, token_hash(root))),
                         ApiToken.oauth_client_id == client.id,
                     )
                 )
@@ -504,7 +521,7 @@ class OAuthService:
                         last_chars=access[-4:],
                         expires_at=now + ACCESS_LIFETIME,
                         refresh_hash=token_hash(renewed),
-                        previous_refresh_hash=digest,
+                        previous_refresh_hash=token_hash(root),
                         refresh_expires_at=now + REFRESH_LIFETIME,
                     )
                 )
