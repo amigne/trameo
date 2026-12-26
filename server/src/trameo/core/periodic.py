@@ -6,6 +6,8 @@ import contextlib
 import logging
 from collections.abc import Awaitable, Callable
 
+from trameo.core.errors import unexpected
+
 
 class PeriodicTask:
     """Calls `tick` every `period` seconds once started, the first time after `first_delay`
@@ -58,6 +60,8 @@ class PeriodicTask:
         while True:
             try:
                 await self._tick()
-            except Exception:
+            except BaseException as exc:
+                if not unexpected(exc):
+                    raise
                 self._logger.exception(self._failure)
             await self._wait()

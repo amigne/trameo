@@ -1,9 +1,10 @@
 """The free disk space kept for the database and the backups (#290), checked while content
 is written: what an archive holds, or a body sent without its size, is only known then."""
 
+import io
 import shutil
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 
 from trameo.core.errors import UserError
 
@@ -48,4 +49,19 @@ class Room:
                 raise DiskFull("The server is running out of disk space: ask the administrator")
 
 
-__all__ = ["DiskFull", "Room", "free_bytes", "keep_free"]
+class _KeptFile(io.FileIO):
+    def __init__(self, fd: int, folder: Path) -> None:
+        super().__init__(fd, "wb")
+        self._room = Room(folder)
+
+    def write(self, data: Any, /) -> int:
+        self._room.take(memoryview(data).nbytes)
+        return super().write(data)
+
+
+def open_kept(fd: int, folder: Path) -> io.BufferedWriter:
+    """An open file of `folder`, to write to; `DiskFull` when no room is left."""
+    return io.BufferedWriter(_KeptFile(fd, folder), 256 * 1024)
+
+
+__all__ = ["DiskFull", "Room", "free_bytes", "keep_free", "open_kept"]

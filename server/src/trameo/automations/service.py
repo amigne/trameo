@@ -45,6 +45,7 @@ from trameo.automations.registry import (
 from trameo.automations.variables import MAX_KEPT, MAX_VARIABLES, TooLong, kept, resolve, size
 from trameo.core.actor import Acting
 from trameo.core.crypto import KeyBox, Sealed, Unreadable
+from trameo.core.errors import unexpected
 from trameo.core.notify import Event, Notifier
 
 logger = logging.getLogger(__name__)
@@ -1791,7 +1792,9 @@ class AutomationService:
             await self.advance(run_id)
         except NotFound:
             pass
-        except Exception:
+        except BaseException as exc:
+            if not unexpected(exc):
+                raise
             logger.exception("automation run %s: unexpected failure", run_id)
             async with self._engine.begin() as conn:
                 await conn.execute(

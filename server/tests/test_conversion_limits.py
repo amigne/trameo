@@ -10,6 +10,7 @@ import tarfile
 import time
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from uuid import uuid4
 
@@ -26,6 +27,7 @@ from trameo.documents.row_template import (
     render_row_template,
 )
 from trameo.documents.tree import CONTENT
+from trameo.transfer import affine
 from trameo.transfer import archive as archive_module
 from trameo.transfer.affine import Context, Snapshot
 from trameo.transfer.affine_backup import Backup
@@ -316,3 +318,34 @@ def test_a_tar_compressed_in_several_streams_is_read_whole(tmp_path: Path, compr
         out = io.BytesIO()
         assert archive_module._uncompressed(io.BytesIO(packed), out, 10_000_000, Room(tmp_path))
         assert out.getvalue() == data
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "[^1] " * 6000 + "\n\n[^1]: " + "x" * 30_000,
+        "[a] " * 6000 + "\n\n[a]: https://a.example/" + "x" * 30_000,
+        "[a *b* " + "c *d* " * 5000 + "](https://a.example/" + "x" * 30_000 + ")",
+        "![a] " * 6000 + "\n\n[a]: https://a.example/" + "x" * 30_000,
+        "[a] " * 6000 + "\n\n[a]: Missing" + "x" * 30_000,
+    ],
+)
+def test_what_a_page_repeats_does_not_multiply_its_size(text: str) -> None:
+    made = json.dumps(convert(text, _NoLinks(), Options("api")).doc)
+    assert len(made) < 3_000_000
+
+
+def test_columns_of_the_same_name_are_numbered_quickly() -> None:
+    start = time.perf_counter()
+    columns = [{"id": str(i), "type": "rich-text", "name": "Same"} for i in range(20_000)]
+    made = affine.Snapshot._planned_database(
+        SimpleNamespace(c=None),  # type: ignore[arg-type]
+        "Base",
+        columns,
+        {},
+        {},
+        [],
+    )
+    assert [c.name for c in made.columns[:3]] == ["Same", "Same (2)", "Same (3)"]
+    assert len({c.name for c in made.columns}) == 20_000
+    assert time.perf_counter() - start < SECONDS

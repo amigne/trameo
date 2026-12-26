@@ -14,12 +14,14 @@ from uuid import UUID
 import httpx
 import pytest
 from fastapi import FastAPI
+from pycrdt import Doc, Map
 
 from tests.conftest import Account
 from tests.test_import import PNG, _wait, zip_bytes
 from trameo.api.storage import MAX_IMPORTS
 from trameo.core import disk
 from trameo.files.storage import LocalStorage
+from trameo.jobs.exports import WorkspaceArchive, write_zip
 from trameo.transfer.archive import Archive
 
 pytestmark = pytest.mark.db
@@ -226,3 +228,56 @@ async def test_an_import_checks_rights_when_its_turn_comes(
     job = await _wait(client, alice, sent.json()["id"])
     assert job["status"] == "failed"
     assert job["error_code"] == "import_refused"
+
+
+async def test_a_number_too_large_does_not_stop_the_imports(
+    client: httpx.AsyncClient, alice: Account
+) -> None:
+    note = f"---\nid: 12345678901234567890\nhuge: {'9' * 400}\n---\n\nText"
+    for name in ("Large.md", "After.md"):
+        sent = await client.post(
+            _import(alice), headers=alice.headers, content=zip_bytes({name: note})
+        )
+        job = await _wait(client, alice, sent.json()["id"])
+        assert job["status"] == "done", job
+
+
+async def test_a_fault_of_the_document_library_fails_only_its_import(
+    app: FastAPI, client: httpx.AsyncClient, alice: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def panic(*args: Any, **kwargs: Any) -> None:
+        Map({"n": 2**70})
+        doc: Doc[Any] = Doc()
+        doc.get("m", type=Map)["n"] = 2**70
+
+    with monkeypatch.context() as patch:
+        patch.setattr("trameo.api.importer.people_questions", panic)
+        sent = await client.post(
+            _import(alice), headers=alice.headers, content=zip_bytes({"Note.md": "x"})
+        )
+        job = await _wait(client, alice, sent.json()["id"])
+        assert job["error_code"] == "import_failed"
+    sent = await client.post(
+        _import(alice), headers=alice.headers, content=zip_bytes({"Note.md": "x"})
+    )
+    assert (await _wait(client, alice, sent.json()["id"]))["status"] == "done"
+
+
+async def test_an_export_keeps_disk_space_free(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "video.mp4"
+    source.write_bytes(os.urandom(20 * MB))
+    archive = WorkspaceArchive()
+    archive.files["video.mp4"] = source
+    target = tmp_path / "out" / "a.zip"
+    assert write_zip(archive, target) > 20 * MB
+    with zipfile.ZipFile(target) as made:
+        assert made.testzip() is None
+    target.unlink()
+    monkeypatch.setattr(disk, "_reserve", 60 * MB)
+    free = iter([70 * MB, 65 * MB])
+    monkeypatch.setattr(disk, "free_bytes", lambda folder: next(free, 59 * MB))
+    with pytest.raises(disk.DiskFull):
+        write_zip(archive, target)
+    assert list(target.parent.iterdir()) == []

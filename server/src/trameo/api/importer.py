@@ -25,6 +25,7 @@ from trameo.api.bootstrap import NOBODY
 from trameo.api.trameo_import import TrameoTask
 from trameo.blocks import write_fragment
 from trameo.core.disk import DiskFull
+from trameo.core.errors import unexpected
 from trameo.core.i18n import language_of, speaking, tr
 from trameo.documents import CONTENT, NewItem, add_items, read_tree
 from trameo.documents.properties import write_database
@@ -213,7 +214,9 @@ class Importer:
                 job = await self.services.imports.get(job_id)
                 if job is not None and job.status == "pending":
                     await self.run(job, task)
-            except Exception:
+            except BaseException as exc:
+                if not unexpected(exc):
+                    raise
                 logger.exception("import %s: unexpected failure", job_id)
             finally:
                 # A paused import keeps its archive until it is answered or dropped.
@@ -292,7 +295,9 @@ class Importer:
                 error_params=exc.params,
             )
             return
-        except Exception:
+        except BaseException as exc:
+            if not unexpected(exc):
+                raise
             if limit is not None and limit.expired():
                 logger.warning("import %s: stopped after %s seconds", job.id, MAX_SECONDS)
                 code, error = "import_too_long", "The import took too long and was stopped."
@@ -341,6 +346,8 @@ class Importer:
         progress = self._progress(job)
 
         plan, root_title = await task.plan(job, settings.max_upload_bytes, progress)
+        # Reading may have taken hours.
+        await self._check_rights(job)
         members = await _members(services, job.workspace_id)
         if isinstance(task, _Resume):
             answers = task.answers

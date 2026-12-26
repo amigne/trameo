@@ -42,10 +42,12 @@ account_limiter = RateLimiter(limit=300, window=60)
 ip_limiter = RateLimiter(limit=600, window=60)
 # Raster images only: an SVG may carry scripts.
 IMAGE_TYPES: Final = frozenset({"image/png", "image/jpeg", "image/gif", "image/webp", "image/avif"})
-TIMEOUT: Final = httpx.Timeout(20.0, connect=10.0)
-# From the request to the last byte, the wait for a turn included: a host could otherwise
-# hold a request, and the image it has already sent, for as long as it likes.
+TIMEOUT: Final = httpx.Timeout(20.0, connect=5.0)
+# From the first connection to the last byte: a host could otherwise hold a request, and the
+# image it has already sent, for as long as it likes.
 MAX_SECONDS: Final = 30.0
+# For all of it, the wait for a turn included.
+MAX_WAIT: Final = 90.0
 # Images fetched at once, each held in memory: for an account, and for the instance.
 MAX_AT_ONCE: Final = 16
 MAX_PER_ACCOUNT: Final = 6
@@ -102,7 +104,11 @@ async def external_cover(
             headers={"Retry-After": str(wait)},
         )
     try:
-        async with asyncio.timeout(MAX_SECONDS), _turns.turn(user.user.id):
+        async with (
+            asyncio.timeout(MAX_WAIT),
+            _turns.turn(user.user.id),
+            asyncio.timeout(MAX_SECONDS),
+        ):
             return await _fetch(url)
     except TimeoutError as exc:
         raise _unavailable() from exc
