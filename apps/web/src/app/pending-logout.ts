@@ -34,8 +34,8 @@ async function send(): Promise<void> {
     method: "POST",
     credentials: "same-origin",
   });
-  // Refused on the way or failed: the session may still be open.
-  if (!response.ok) throw new Error("sign-out not received");
+  // Refused or answered on the way, or failed: the session may still be open.
+  if (response.status !== 204) throw new Error("sign-out not received");
   setPending(false);
 }
 

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { finishSignOut, keepSignOut, PENDING_LOGOUT, signOut } from "./pending-logout.ts";
 
 const stored = new Map<string, string>();
-const answer = vi.fn<() => Promise<{ ok: boolean }>>();
+const answer = vi.fn<() => Promise<{ status: number }>>();
 
 beforeEach(() => {
   stored.clear();
@@ -17,7 +17,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 it("signs out at once when the server answers", async () => {
-  answer.mockResolvedValue({ ok: true });
+  answer.mockResolvedValue({ status: 204 });
   await signOut();
   expect(stored.has(PENDING_LOGOUT)).toBe(false);
   await finishSignOut();
@@ -29,9 +29,9 @@ it("keeps an offline sign-out until the server has received it", async () => {
   await signOut();
   expect(stored.has(PENDING_LOGOUT)).toBe(true);
   // Nothing else is asked of the server before.
-  answer.mockResolvedValueOnce({ ok: false });
+  answer.mockResolvedValueOnce({ status: 502 });
   await expect(finishSignOut()).rejects.toThrow();
-  answer.mockResolvedValueOnce({ ok: true });
+  answer.mockResolvedValueOnce({ status: 204 });
   await Promise.all([finishSignOut(), finishSignOut()]);
   expect(answer).toHaveBeenCalledTimes(3);
   expect(stored.has(PENDING_LOGOUT)).toBe(false);
@@ -45,7 +45,7 @@ it("signs out even when the storage is full", async () => {
     },
     removeItem: () => undefined,
   });
-  answer.mockResolvedValue({ ok: true });
+  answer.mockResolvedValue({ status: 204 });
   await signOut();
   await finishSignOut();
   expect(answer).toHaveBeenCalledTimes(1);
@@ -66,7 +66,7 @@ it("keeps an offline sign-out once a full storage has room", async () => {
   full = false;
   keepSignOut();
   expect(stored.has(PENDING_LOGOUT)).toBe(true);
-  answer.mockResolvedValueOnce({ ok: true });
+  answer.mockResolvedValueOnce({ status: 204 });
   await finishSignOut();
   expect(stored.has(PENDING_LOGOUT)).toBe(false);
 });
