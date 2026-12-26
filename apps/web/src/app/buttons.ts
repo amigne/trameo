@@ -39,7 +39,7 @@ function remembered(pageId: string, blockId: string): Known | null {
   }
 }
 
-function createButtonHost(
+export function createButtonHost(
   pageId: string,
   workspaceId: string,
   mayChoose: boolean,
@@ -108,9 +108,12 @@ function createButtonHost(
   const wait = async (blockId: string, runId: string): Promise<ButtonOutcome> => {
     const started = Date.now();
     while (Date.now() - started < MAX_WAIT_MS) {
-      const { data } = await api.GET("/api/v1/pages/{page_id}/buttons/{block_id}/runs/{run_id}", {
-        params: { path: { page_id: pageId, block_id: blockId, run_id: runId } },
-      });
+      const { data } = await api
+        .GET("/api/v1/pages/{page_id}/buttons/{block_id}/runs/{run_id}", {
+          params: { path: { page_id: pageId, block_id: blockId, run_id: runId } },
+        })
+        // The network dropped: the server goes on with the run, followed again when it is back.
+        .catch(() => ({ data: undefined }));
       if (data && FINISHED.has(data.state)) {
         return data.state === "succeeded"
           ? { state: "done" }
@@ -119,6 +122,18 @@ function createButtonHost(
       await new Promise((resolve) => setTimeout(resolve, POLL_MS));
     }
     return { state: "failed", error: t("The run is taking long; see its log later.") };
+  };
+
+  /** Whether the server answers. */
+  const reached = async (blockId: string): Promise<boolean> => {
+    try {
+      await api.GET("/api/v1/pages/{page_id}/buttons/{block_id}", {
+        params: { path: { page_id: pageId, block_id: blockId } },
+      });
+      return true;
+    } catch {
+      return false;
+    }
   };
 
   /** A click without a network: the device runs what it can, the server the rest later. */
@@ -210,6 +225,10 @@ function createButtonHost(
     },
     async click(blockId, confirmed) {
       if (!navigator.onLine) return clickOffline(blockId, confirmed);
+      // Asked before the click is sent: afterwards, nothing tells whether the server started
+      // the run, and the device would do it a second time (#894).
+      if (root && definitions.get(blockId) && !(await reached(blockId)))
+        return clickOffline(blockId, confirmed);
       try {
         const { data, error } = await api.POST("/api/v1/pages/{page_id}/buttons/{block_id}/run", {
           params: {
@@ -227,8 +246,12 @@ function createButtonHost(
             : { state: "failed", error: data.error ?? data.reason ?? data.state };
         return await wait(blockId, data.id);
       } catch {
-        // The network dropped meanwhile.
-        return clickOffline(blockId, confirmed);
+        return {
+          state: "failed",
+          error: t(
+            "The network dropped: the automation may have run. Check before clicking again.",
+          ),
+        };
       }
     },
     openLog(automationId) {

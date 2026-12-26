@@ -126,7 +126,7 @@ A button clicked without a network runs its automation on your device, if the de
 
 ![A button run without a network, finishing when the network is back](images/automation-offline.png)
 
-Each run is sent to the server once the device is back online, and appears in the **Run log** with the device. It is never run twice. Automations started by a change (a page created, a property changed) run on the server, once the change reaches it.
+Each run is sent to the server once the device is back online, and appears in the **Run log** with the device. It is never run twice. If the network drops while a click is being sent, the button says that the automation may have run: check before clicking again. Automations started by a change (a page created, a property changed) run on the server, once the change reaches it.
 
 ## Buttons
 

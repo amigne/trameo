@@ -1740,6 +1740,7 @@
   "The module “{{module}}” is not available in this workspace.": "The module “{{module}}” is not available in this workspace.",
   "The modules of this server have changed.": "The modules of this server have changed.",
   "The name must have 1 to {{max}} characters": "The name must have 1 to {{max}} characters",
+  "The network dropped: the automation may have run. Check before clicking again.": "The network dropped: the automation may have run. Check before clicking again.",
   "The Notion connection can access no page: in Notion, open the pages to import, then “⋯ › Connections” and add the connection.": "The Notion connection can access no page: in Notion, open the pages to import, then “⋯ › Connections” and add the connection.",
   "The Notion import failed.": "The Notion import failed.",
   "The open tasks are shown when the server can be reached.": "The open tasks are shown when the server can be reached.",
