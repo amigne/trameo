@@ -15,6 +15,7 @@ from pycrdt import Doc, Map, XmlFragment
 
 from trameo.blocks import Node
 from trameo.blocks.content import fragment_to_json
+from trameo.core.numbers import finite
 from trameo.documents.properties import ValueReader, database_columns, page_values
 from trameo.documents.tree import (
     CONTENT,
@@ -56,7 +57,7 @@ class OpenTask:
 
 
 def clamp_limit(value: object) -> int:
-    if isinstance(value, bool) or not isinstance(value, int | float):
+    if isinstance(value, bool) or not isinstance(value, int | float) or not finite(value):
         return DEFAULT_LIMIT
     return max(1, min(MAX_LIMIT, int(value)))
 

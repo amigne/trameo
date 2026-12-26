@@ -6,7 +6,6 @@ icons and stamps (ADR 0022) are in the root document, values in the database doc
 updates to apply through the sync hub, like the client would.
 """
 
-import math
 import time
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
@@ -16,6 +15,7 @@ from uuid import UUID, uuid4
 from pycrdt import Doc, Map, Text
 
 from trameo.core.errors import UserError
+from trameo.core.numbers import finite, storable
 from trameo.documents.properties import (
     COMPUTED_TYPES,
     MAX_MULTI,
@@ -167,9 +167,9 @@ def _text_value(value: _Input) -> Any:
 
 def _number_value(value: _Input) -> Any:
     raw = value.raw
-    if isinstance(raw, bool) or not isinstance(raw, int | float) or not math.isfinite(raw):
+    if isinstance(raw, bool) or not isinstance(raw, int | float) or not finite(raw):
         raise value.fail("a number is expected")
-    return raw
+    return storable(raw)
 
 
 def _checkbox_value(value: _Input) -> Any:

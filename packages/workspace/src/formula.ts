@@ -86,7 +86,7 @@ function tokenize(source: string): Token[] {
     if (/[0-9]/.test(c)) {
       const match = /^[0-9]+(\.[0-9]+)?/.exec(source.slice(i)) as RegExpExecArray;
       i += match[0].length;
-      tokens.push({ kind: "num", value: Number(match[0]), at, end: i });
+      tokens.push({ kind: "num", value: finite(Number(match[0])), at, end: i });
       continue;
     }
     if (c === '"') {
