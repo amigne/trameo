@@ -19,3 +19,9 @@ class UserError(Exception):
         self.params: dict[str, object] = params
         if code is not None:
             self.code = code  # type: ignore[misc]
+
+
+def unexpected(exc: BaseException) -> bool:
+    """Whether an error is a fault to log, the work after it going on. The document library
+    reports its own faults (a Rust panic) outside `Exception`."""
+    return isinstance(exc, Exception) or type(exc).__name__ == "PanicException"

@@ -3,10 +3,11 @@ money next to quotas in tokens."""
 
 from decimal import Decimal
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
+from fastapi import FastAPI
 
 from tests.conftest import Account, MakeAccount
 from tests.test_ai import FakeProvider, _add, _chat, _team, fake  # noqa: F401
@@ -266,3 +267,101 @@ def test_money_only_quota_offers_priced_models() -> None:
     both = key(Quota(1000, "month", Decimal(10)))
     assert ids(both, "chat") == ["gpt-x", "half", "free"]
     assert ids(key(None), "image") == ["draw", "paint"]
+
+
+@pytest.mark.parametrize("stopped", [True, False])
+async def test_an_answer_cut_after_a_tool_is_counted(
+    monkeypatch: pytest.MonkeyPatch, stopped: bool
+) -> None:
+    """The rounds before were counted by the provider; the one interrupted is estimated."""
+    from types import SimpleNamespace
+
+    from trameo.ai.providers import Calls, Delta, Done, ProviderError, ToolCall, Usage
+    from trameo.api.v1 import ai as chat
+
+    recorded: list[tuple[int, int, bool]] = []
+
+    class Ai:
+        rounds = 0
+
+        async def stream(self, *args: Any, **kwargs: Any) -> Any:
+            self.rounds += 1
+            if self.rounds == 1:
+                yield Calls((ToolCall("1", "t", {}),))
+                yield Done(Usage(100, 5))
+                return
+            for _ in range(100):
+                yield Delta("word " * 80)
+            if not stopped:
+                raise ProviderError("unavailable")
+            yield Done(Usage(50_000, 50_000))
+
+        async def add_message(self, *args: Any, **kwargs: Any) -> None:
+            # Counted before anything that may fail.
+            assert recorded
+
+        async def record_usage(self, **usage: Any) -> None:
+            recorded.append((usage["input_tokens"], usage["output_tokens"], usage["estimated"]))
+
+    class Tools:
+        unavailable = ()
+        specs = ()
+
+        def __init__(self, services: Any) -> None: ...
+
+        async def open(self, workspace_id: Any) -> None: ...
+
+        async def close(self) -> None: ...
+
+        def find(self, name: str) -> Any:
+            return SimpleNamespace(
+                confirms=lambda arguments: False, server="s", remote=SimpleNamespace(title="t")
+            )
+
+        async def call(self, tool: Any, call: Any) -> Any:
+            return SimpleNamespace(failed=False, text="result " * 10_000)
+
+    monkeypatch.setattr(chat, "Toolbox", Tools)
+    events = chat._turn(
+        SimpleNamespace(ai=Ai()),  # type: ignore[arg-type]
+        user=SimpleNamespace(user=SimpleNamespace(id=uuid4())),  # type: ignore[arg-type]
+        workspace_id=uuid4(),
+        conversation_id=uuid4(),
+        key=SimpleNamespace(level="global", provider="openai", id=uuid4()),  # type: ignore[arg-type]
+        model="m",
+        settings=None,  # type: ignore[arg-type]
+        system="s",
+        messages=[],
+        meta={},
+    )
+    deltas = 0
+    async for event in events:
+        deltas += b"event: delta" in event
+        if stopped and deltas == 99:
+            break
+    await events.aclose()  # type: ignore[attr-defined]
+    [(asked, told, estimated)] = recorded
+    assert asked > 10_000
+    assert told > 5_000
+    assert estimated
+
+
+async def test_an_answer_of_a_key_deleted_meanwhile_is_counted(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    alice: Account,
+    fake: FakeProvider,  # noqa: F811
+) -> None:
+    ai = app.state.services.ai
+    key = await ai.get_key(UUID((await _add(client, alice)).json()["id"]))
+    await ai.delete_key(key.id)
+    await ai.record_usage(
+        user_id=UUID(alice.user_id),
+        workspace_id=UUID(alice.workspace_id),
+        key=key,
+        model="m",
+        feature="chat",
+        input_tokens=1,
+        output_tokens=1,
+        estimated=False,
+    )

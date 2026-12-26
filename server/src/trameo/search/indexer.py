@@ -23,6 +23,7 @@ from uuid import UUID
 from pycrdt import Doc
 
 from trameo.core.debounce import Debouncer
+from trameo.core.errors import unexpected
 from trameo.core.lru import Lru
 from trameo.search.service import IndexedProps, SearchService
 
@@ -198,18 +199,24 @@ class SearchIndexer:
             for item in missing:
                 try:
                     await self._index_page(item.page_id, await self.load(str(item.page_id)))
-                except Exception:
+                except BaseException as exc:
+                    if not unexpected(exc):
+                        raise
                     logger.exception("search: indexing page %s failed", item.page_id)
             databases = {i.database_id for i in missing if i.database_id is not None}
             for database_id in databases - {i.page_id for i in missing}:
                 try:
                     await self._index_page(database_id, await self.load(str(database_id)))
-                except Exception:
+                except BaseException as exc:
+                    if not unexpected(exc):
+                        raise
                     logger.exception("search: indexing database %s failed", database_id)
             for ws in {i.workspace_id for i in missing}:
                 try:
                     await self._index_root(ws, await self.load(self.texts.root_doc_id(ws)))
-                except Exception:
+                except BaseException as exc:
+                    if not unexpected(exc):
+                        raise
                     logger.exception("search: indexing workspace %s failed", ws)
             return len(missing)
         finally:

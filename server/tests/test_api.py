@@ -12,10 +12,11 @@ from tests.conftest import Account
 pytestmark = pytest.mark.db
 
 # The last revision; the tests below rewind a database past what it adds.
-HEAD = "0017_conversation_local_only"
-# What 0010_ai_guidelines to 0017_conversation_local_only add, undone: as 0009_page_in_trash
+HEAD = "0018_automation_buttons"
+# What 0010_ai_guidelines to 0018_automation_buttons add, undone: as 0009_page_in_trash
 # left it.
 AFTER_0009 = (
+    "DROP TABLE automation_buttons",
     "ALTER TABLE ai_conversations DROP COLUMN local_only",
     "DROP TABLE cleanup_dismissals",
     "DROP TABLE automation_managers",
@@ -158,6 +159,7 @@ RELEASED = {
     "0007_notifications_automations": AFTER_0007,  # 0.2.0, 0.2.1
     "0008_scratchpad_and_links": AFTER_0008,  # 0.3.0, 0.3.1
     "0009_page_in_trash": AFTER_0009,  # 0.3.5
+    "0017_conversation_local_only": ("DROP TABLE automation_buttons",),  # 0.4.1, 0.4.2
 }
 
 

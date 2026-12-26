@@ -24,6 +24,7 @@ from trameo.api.security import (
 from trameo.api.synced_cleanup import SyncedCleaner
 from trameo.api.time_triggers import TimeTriggers
 from trameo.api.v1 import router as v1_router
+from trameo.api.v1.buttons import list_placed_buttons
 from trameo.core.config import Settings, get_settings
 from trameo.db.engine import lifespan_engine
 from trameo.plugins.loader import activate, watch_state
@@ -43,6 +44,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         async with lifespan_engine(str(settings.database_url)) as engine:
             services = build_services(engine, settings)
             await prepare_instance(services)
+            await list_placed_buttons(services)
             importer = Importer(services)
             services.importer = importer
             await prepare_imports(services)

@@ -760,12 +760,15 @@ class AiService:
         messages: list[Message],
         settings: AiSettings,
         tools: Sequence[ToolSpec] = (),
-        local: bool = False,
+        *,
+        local: bool,
     ) -> AsyncIterator[StreamEvent]:
         secret = await self.key_secret(key.id)
         # A request that carries content limited to local models reaches only a local address,
-        # checked when the connection is made (#682), whatever the key's level.
-        policy = AddressPolicy.local() if local else self.policy(key.level, key.base_url, settings)
+        # checked when the connection is made (#682), among those this key may reach.
+        policy = self.policy(key.level, key.base_url, settings)
+        if local:
+            policy = policy.local()
         async with client_for(policy, self.transport) as client:
             async for event in stream_chat(
                 self.endpoint(key, secret, client), model, system, messages, tools
@@ -805,9 +808,14 @@ class AiService:
         texts: list[str],
         settings: AiSettings,
         purpose: Purpose = "document",
+        *,
+        local: bool,
     ) -> Embedded:
+        """`local`: the texts may only reach a local address, as for `stream`."""
         secret = await self.key_secret(key.id)
         policy = self.policy(key.level, key.base_url, settings)
+        if local:
+            policy = policy.local()
         async with client_for(policy, self.transport) as client:
             return await embed(self.endpoint(key, secret, client), model, texts, purpose)
 
@@ -874,6 +882,15 @@ class AiService:
                 for r in rows
             ]
 
+    async def keep_local(self, conversation_id: UUID) -> None:
+        """From now on, only local models may continue the conversation."""
+        async with self._engine.begin() as conn:
+            await conn.execute(
+                update(AiConversation)
+                .where(AiConversation.id == conversation_id)
+                .values(local_only=True)
+            )
+
     async def add_message(
         self,
         conversation_id: UUID,
@@ -885,6 +902,14 @@ class AiService:
         error: str | None = None,
     ) -> None:
         async with self._engine.begin() as conn:
+            there = await conn.scalar(
+                select(AiConversation.id)
+                .where(AiConversation.id == conversation_id)
+                .with_for_update()
+            )
+            if there is None:
+                # Deleted during the answer.
+                return
             await conn.execute(
                 insert(AiMessage).values(
                     conversation_id=conversation_id,
@@ -956,7 +981,8 @@ class AiService:
                 insert(AiUsage).values(
                     user_id=user_id,
                     workspace_id=workspace_id,
-                    key_id=key.id,
+                    # None when the key was deleted during the answer.
+                    key_id=select(AiKey.id).where(AiKey.id == key.id).scalar_subquery(),
                     level=key.level,
                     provider=key.provider,
                     model=model,
@@ -993,7 +1019,7 @@ class AiService:
                     .values(
                         user_id=user_id,
                         workspace_id=workspace_id,
-                        key_id=key.id,
+                        key_id=select(AiKey.id).where(AiKey.id == key.id).scalar_subquery(),
                         level=key.level,
                         provider=key.provider,
                         model=model,

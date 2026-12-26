@@ -214,11 +214,11 @@ async def _set_properties(
             if updates.db is not None:
                 await services.hub.apply_server_update(str(parent.id), updates.db, user)
             if updates.root is not None:
-                await services.hub.apply_server_update(root_id, updates.root, user)
+                await services.hub.apply_server_update(root_id, updates.root, user, item=page_id)
         else:
             update = set_values(root, page_id, values, members, user.user.id)
             if update is not None:
-                await services.hub.apply_server_update(root_id, update, user)
+                await services.hub.apply_server_update(root_id, update, user, item=page_id)
     except (RowError, OperationError) as exc:
         raise _refused(exc) from exc
 
@@ -253,14 +253,14 @@ async def create(
     root = await _copy(services, root_id)
     if for_model() and body.template_id is not None:
         # The template and those it inherits from (#432): a model reads them all (#712).
-        for template in template_chain(root, body.template_id):
-            found = await services.documents.get_page(template)
-            if found is None or found.ai_access != "all":
-                raise ApiError(
-                    status.HTTP_403_FORBIDDEN,
-                    "ai_access_restricted",
-                    "AI may not read a template this one inherits from",
-                )
+        chain = template_chain(root, body.template_id)
+        known = await services.documents.get_pages(chain)
+        if any(i not in known or known[i].ai_access != "all" for i in chain):
+            raise ApiError(
+                status.HTTP_403_FORBIDDEN,
+                "ai_access_restricted",
+                "AI may not read a template this one inherits from",
+            )
     try:
         page_id, title, update = create_page(
             root,
@@ -386,7 +386,7 @@ async def move(
     except OperationError as exc:
         raise _refused(exc) from exc
     if update is not None:
-        await services.hub.apply_server_update(root_id, update, user)
+        await services.hub.apply_server_update(root_id, update, user, item=page_id)
         await services.projector.flush()
     return PageWrittenOut(id=page_id)
 
@@ -411,6 +411,6 @@ async def tags(
     except OperationError as exc:
         raise _refused(exc) from exc
     if update is not None:
-        await services.hub.apply_server_update(root_id, update, user)
+        await services.hub.apply_server_update(root_id, update, user, item=page_id)
         await services.projector.flush()
     return PageWrittenOut(id=page_id)

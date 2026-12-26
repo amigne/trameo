@@ -20,6 +20,7 @@ from uuid import UUID
 from pycrdt import Doc
 
 from trameo.core.debounce import Debouncer
+from trameo.core.errors import unexpected
 from trameo.links.service import FoundLink, LinkService
 
 logger = logging.getLogger(__name__)
@@ -93,7 +94,9 @@ class LinkProjector:
                     else:
                         doc = await self.load(str(item.page_id))
                         await self._project(("page", item.page_id), doc)
-                except Exception:
+                except BaseException as exc:
+                    if not unexpected(exc):
+                        raise
                     logger.exception("links: reading %s failed", item.page_id or item.workspace_id)
             return len(missing)
         finally:

@@ -255,11 +255,11 @@ class PageActions:
                 if updates.db is not None:
                     await context.write(str(parent.id), updates.db)
                 if updates.root is not None:
-                    await context.write(root_id, updates.root)
+                    await context.write(root_id, updates.root, page_id)
             else:
                 update = set_values(root, page_id, values, members, context.acting_id)
                 if update is not None:
-                    await context.write(root_id, update)
+                    await context.write(root_id, update, page_id)
         except (RowError, OperationError) as exc:
             raise StepError(str(exc)) from exc
         return {"page_id": str(page_id)}
@@ -292,7 +292,7 @@ class PageActions:
         except OperationError as exc:
             raise StepError(str(exc)) from exc
         if update is not None:
-            await context.write(root_id, update)
+            await context.write(root_id, update, page_id)
         return {"page_id": str(page_id)}
 
     async def move(self, context: Context, config: dict[str, Any]) -> dict[str, Any]:
@@ -311,7 +311,7 @@ class PageActions:
         except OperationError as exc:
             raise StepError(str(exc)) from exc
         if update is not None:
-            await context.write(root_id, update)
+            await context.write(root_id, update, page_id)
         return {"page_id": str(page_id)}
 
 

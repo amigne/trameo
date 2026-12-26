@@ -11,7 +11,14 @@ import websockets
 from fastapi import FastAPI, WebSocket
 
 from trameo.api import sync
-from trameo.api.sync import CLOSE_TOO_SLOW, MAX_PENDING_FRAMES, Inbox, WebSocketPeer
+from trameo.api.sync import (
+    CLOSE_TOO_SLOW,
+    MAX_PENDING_FRAMES,
+    Inbox,
+    WebSocketPeer,
+    answer,
+)
+from trameo.sync.protocol import SyncStep, encode_sync
 
 
 class StalledSocket:
@@ -137,3 +144,33 @@ async def test_a_client_that_leaves_with_much_left_to_send_is_forgotten(
         await client.recv()
         client.transport.abort()
         await asyncio.wait_for(done.wait(), 5)
+
+
+async def test_what_was_received_before_a_close_is_not_read_after_it() -> None:
+    """A session that ends while its frames wait: none of them is handled any more."""
+
+    class Talking(StalledSocket):
+        left = 3
+
+        async def receive(self) -> dict[str, Any]:
+            if not self.left:
+                await asyncio.Event().wait()
+            self.left -= 1
+            frame = encode_sync("page", SyncStep.UPDATE, b"\x00\x00")
+            return {"type": "websocket.receive", "bytes": frame}
+
+    handled: list[object] = []
+
+    class Hub:
+        async def handle(self, peer: WebSocketPeer, frame: object) -> None:
+            handled.append(frame)
+            # The session is closed from elsewhere meanwhile.
+            peer.close_unauthorized()
+
+    peer = WebSocketPeer(Talking(), principal=None)  # type: ignore[arg-type]
+    inbox = Inbox(Talking(), peer)  # type: ignore[arg-type]
+    reading = asyncio.create_task(inbox.run())
+    async with asyncio.timeout(5):
+        assert await answer(Hub(), peer, inbox) is None  # type: ignore[arg-type]
+    reading.cancel()
+    assert len(handled) == 1

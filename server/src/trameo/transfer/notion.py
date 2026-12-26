@@ -41,6 +41,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
 
+from trameo.core.disk import Room
 from trameo.core.i18n import tr
 from trameo.core.network import (
     ACCEPT_ENCODING,
@@ -602,12 +603,14 @@ class NotionClient:
                         continue
                     if response.status_code != 200:
                         raise _Missing(url)
+                    room = Room(target.parent)
                     out = await asyncio.to_thread(target.open, "wb")
                     try:
                         async for chunk in body_pieces(response):
                             size += len(chunk)
                             if limit is not None and size > limit:
                                 raise _TooBig
+                            room.take(len(chunk))
                             await asyncio.to_thread(out.write, chunk)
                     finally:
                         await asyncio.to_thread(out.close)

@@ -28,6 +28,7 @@ from trameo.api.bootstrap import Services, can_read_file
 from trameo.api.errors import ApiError
 from trameo.api.print_tickets import is_print_ticket
 from trameo.api.security import CurrentUser, ServicesDep, bearer_token
+from trameo.api.storage import storage_full
 from trameo.api.v1.workspaces import require
 from trameo.blocks import (
     SYNCED_BLOCK,
@@ -38,6 +39,7 @@ from trameo.blocks import (
     fragment_to_json,
 )
 from trameo.core.attributes import clean_aliases
+from trameo.core.disk import DiskFull, open_kept
 from trameo.core.i18n import tr
 from trameo.core.pause import Pause
 from trameo.core.token_scope import for_model
@@ -428,12 +430,19 @@ async def export_archive(page_id: UUID, services: ServicesDep, user: CurrentUser
 
 def _write_zip(markdown_name: str, markdown: str, entries: dict[str, Path]) -> str:
     fd, name = tempfile.mkstemp(prefix="trameo-export-", suffix=".zip")
-    with os.fdopen(fd, "wb") as out, zipfile.ZipFile(out, "w") as archive:
-        archive.writestr(markdown_name, markdown, compress_type=zipfile.ZIP_DEFLATED)
-        for arcname, source in sorted(entries.items()):
-            if source.is_file():
-                # Images and videos are already compressed.
-                archive.write(source, arcname, compress_type=zipfile.ZIP_STORED)
+    try:
+        with open_kept(fd, Path(name).parent) as out, zipfile.ZipFile(out, "w") as archive:
+            archive.writestr(markdown_name, markdown, compress_type=zipfile.ZIP_DEFLATED)
+            for arcname, source in sorted(entries.items()):
+                if source.is_file():
+                    # Images and videos are already compressed.
+                    archive.write(source, arcname, compress_type=zipfile.ZIP_STORED)
+    except DiskFull as exc:
+        os.unlink(name)
+        raise storage_full() from exc
+    except BaseException:
+        os.unlink(name)
+        raise
     return name
 
 

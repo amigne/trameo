@@ -166,12 +166,16 @@ async def optional_user(request: Request) -> SessionUser | None:
 PASSWORD_CHANGE_PATHS: Final = frozenset({"/api/v1/me/password"})
 
 
+def login_required() -> ApiError:
+    return ApiError(status.HTTP_401_UNAUTHORIZED, "login_required", "Sign-in required")
+
+
 async def current_user(
     request: Request,
     user: Annotated[SessionUser | None, Depends(optional_user)],
 ) -> SessionUser:
     if user is None:
-        raise ApiError(status.HTTP_401_UNAUTHORIZED, "login_required", "Sign-in required")
+        raise login_required()
     if user.user.must_change_password and request.url.path not in PASSWORD_CHANGE_PATHS:
         raise ApiError(
             status.HTTP_403_FORBIDDEN,
@@ -203,6 +207,30 @@ async def session_user(user: Annotated[SessionUser, Depends(current_user)]) -> S
     return user
 
 
+def limited(user: SessionUser) -> bool:
+    """A personal access token limited to some workspaces."""
+    return user.token is not None and user.token.workspaces is not None
+
+
+def require_whole_account(user: SessionUser) -> None:
+    """Refuses such a token what applies to every workspace of the account."""
+    if limited(user):
+        raise ApiError(
+            status.HTTP_403_FORBIDDEN,
+            "token_limited",
+            "Not available with an access token limited to some workspaces",
+        )
+
+
+async def whole_account_user(
+    user: Annotated[SessionUser, Depends(current_user)],
+) -> SessionUser:
+    """What applies to every workspace of the account, such as where its notifications go:
+    not for a personal access token limited to some of them."""
+    require_whole_account(user)
+    return user
+
+
 async def current_admin(user: Annotated[SessionUser, Depends(session_user)]) -> SessionUser:
     require_admin(user)
     return user
@@ -211,6 +239,7 @@ async def current_admin(user: Annotated[SessionUser, Depends(session_user)]) -> 
 CurrentUser = Annotated[SessionUser, Depends(current_user)]
 # A browser session, never a personal access token (ADR 0037).
 SessionOnlyUser = Annotated[SessionUser, Depends(session_user)]
+WholeAccountUser = Annotated[SessionUser, Depends(whole_account_user)]
 CurrentAdmin = Annotated[SessionUser, Depends(current_admin)]
 OptionalUser = Annotated[SessionUser | None, Depends(optional_user)]
 

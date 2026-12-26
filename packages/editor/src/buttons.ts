@@ -15,10 +15,14 @@ export interface ButtonState {
   readonly automationId: string | null;
   readonly name: string;
   /** Whether they can click; otherwise why not: no_right, paused, suspended, missing,
-   * not_a_button (it would act with its author's rights), offline. */
+   * not_a_button (it would act with its author's rights), not_linked (to choose again),
+   * offline. */
   readonly canClick: boolean;
   readonly reason: string | null;
   readonly canSeeLog: boolean;
+  /** Copied from another page, or its automation written back after another choice: ask
+   * before running, with the name of the automation. */
+  readonly confirm: boolean;
 }
 
 export type ButtonOutcome =
@@ -39,8 +43,13 @@ export interface ButtonHost {
   /** Reads the button's state again, once its settings changed (they reach the server
    * with the page). */
   reload(blockId: string): void;
-  /** A click: resolves once the run ended (or failed to start). */
-  click(blockId: string): Promise<ButtonOutcome>;
+  /** Tells the server which automation a button runs, before it is written in the page
+   * (null: none any more):
+   * false when it could not (no network, or not an automation this person manages). */
+  link(blockId: string, automationId: string | null): Promise<boolean>;
+  /** A click: resolves once the run ended (or failed to start). `confirmed`: the
+   * automation the person was asked about first (`ButtonState.confirm`). */
+  click(blockId: string, confirmed: string | null): Promise<ButtonOutcome>;
   /** Opens the run log of an automation (for who can see it). */
   openLog(automationId: string): void;
 }

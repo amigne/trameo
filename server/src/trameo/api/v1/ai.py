@@ -89,10 +89,13 @@ from trameo.api.security import (
     ServicesDep,
     require_admin,
     require_session,
+    require_whole_account,
 )
+from trameo.api.storage import ensure_free_space
 from trameo.api.v1.workspaces import require
 from trameo.blocks import Node, escape_markdown, fragment_to_json
 from trameo.core.attributes import clean_aliases
+from trameo.core.disk import DiskFull
 from trameo.core.i18n import current_language, language_of, tr
 from trameo.core.notify import Event
 from trameo.documents import CONTENT
@@ -764,6 +767,7 @@ async def _manageable(
             return key
     elif key.level == "personal":
         if key.owner_id == user.user.id:
+            require_whole_account(user)
             return key
     elif key.workspace_id is not None and (not change or key.owner_id == user.user.id):
         role = await services.access.workspace_role(user.user.id, key.workspace_id)
@@ -1002,6 +1006,9 @@ async def add_key(body: KeyIn, services: ServicesDep, user: CurrentUser) -> KeyO
             raise ApiError(422, "workspace_required", "Workspace required")
         await require(services, user, body.workspace_id, "manage")
         workspace_id = body.workspace_id
+    else:
+        # It would then serve in every workspace of the account.
+        require_whole_account(user)
     base_url: str | None = None
     if body.provider == "custom":
         if not body.base_url:
@@ -1171,7 +1178,7 @@ async def _markdown(
     to the pages it may read (#112, #670)."""
     root = await services.load_doc(root_doc_id(page.workspace_id))
     every = await services.documents.list_pages(page.workspace_id)
-    titles = {str(p.id): p.title.strip() or tr("Untitled") for p in every}
+    titles = ai_context.shown_titles(every, local)
 
     def aliases(other: str) -> list[str] | None:
         if other not in titles:
@@ -1395,6 +1402,10 @@ async def _chat(
                 "ai_conversation_local_only",
                 "This conversation can only be continued with a local model",
             )
+        # The same once a local model has continued it: what it answers may quote such a
+        # page. Before anything is added to it.
+        if local and not conversation.local_only:
+            await services.ai.keep_local(conversation.id)
         history = [
             Message("assistant" if m.role == "assistant" else "user", m.content)
             for m in await services.ai.messages(conversation.id)
@@ -1518,6 +1529,8 @@ async def _turn(
     usage: Usage | None = None
     error: str | None = None
     paused: PendingTurn | None = None
+    # What the model wrote since its last count of tokens; None once counted.
+    uncounted: list[str] | None = None
     toolbox = Toolbox(services)
     if meta is not None:
         yield _event("meta", meta)
@@ -1587,10 +1600,11 @@ async def _turn(
             if paused is not None:
                 break
             text: list[str] = []
+            uncounted = text
             calls: tuple[ToolCall, ...] = ()
             offered = toolbox.specs if rounds < MAX_ROUNDS else []
             async for event in services.ai.stream(
-                key, model, system, messages, settings, offered, local
+                key, model, system, messages, settings, offered, local=local
             ):
                 if isinstance(event, Delta):
                     written.append(event.text)
@@ -1600,6 +1614,7 @@ async def _turn(
                     calls = event.calls
                 elif isinstance(event, Done):
                     usage = _add_usage(usage, event.usage)
+                    uncounted = None
             if not calls:
                 break
             rounds += 1
@@ -1616,25 +1631,38 @@ async def _turn(
         raise
     finally:
         with anyio.CancelScope(shield=True):
-            await toolbox.close()
-            answer_text = "".join(written)
-            if answer_text or error:
-                await services.ai.add_message(
-                    conversation_id, "assistant", answer_text, model=model, error=error
+            try:
+                answer_text = "".join(written)
+                sent = [system, *(m.content for m in messages)]
+                if (
+                    usage is not None
+                    and uncounted is not None
+                    and (uncounted or error == "stopped")
+                ):
+                    # Interrupted after the rounds already counted.
+                    asked = sum(estimate_tokens(part) for part in sent)
+                    told = estimate_tokens("".join(uncounted))
+                    usage = _add_usage(usage, Usage(asked, told, estimated=True))
+                # Counted first, whatever became of the conversation meanwhile.
+                in_tokens, out_tokens = await _finish(
+                    services,
+                    user=user,
+                    workspace_id=workspace_id,
+                    key=key,
+                    model=model,
+                    feature="chat",
+                    sent=sent,
+                    text=answer_text,
+                    usage=usage,
+                    error=error,
+                    started=started,
                 )
-            in_tokens, out_tokens = await _finish(
-                services,
-                user=user,
-                workspace_id=workspace_id,
-                key=key,
-                model=model,
-                feature="chat",
-                sent=[system, *(m.content for m in messages)],
-                text=answer_text,
-                usage=usage,
-                error=error,
-                started=started,
-            )
+                if answer_text or error:
+                    await services.ai.add_message(
+                        conversation_id, "assistant", answer_text, model=model, error=error
+                    )
+            finally:
+                await toolbox.close()
     if error is not None:
         yield _event("error", {"reason": error})
     else:
@@ -2175,6 +2203,8 @@ async def _image(
 ) -> StreamingResponse:
     settings, key, model = await _proposal_key(services, user, body, "image", slot)
     cover = body.shape == "cover"
+    if not cover:
+        ensure_free_space(services, services.settings.files_dir, 0)
     prompt = body.prompt.strip()
     if not prompt:
         raise ApiError(422, "ai_instruction_required", "A description is required")
@@ -2242,6 +2272,8 @@ async def _image(
             error = "image_too_large"
         except QuotaExceeded:
             error = "storage_quota_exceeded"
+        except DiskFull:
+            error = "storage_full"
         except BaseException:
             error = "stopped"
             raise

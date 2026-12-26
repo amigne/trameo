@@ -60,6 +60,7 @@ Importez un `.zip` de fichiers `.md` venant de n'importe quel autre outil. Les d
 - Importer demande le rôle de propriétaire ou d'éditeur dans l'espace.
 - La taille d'une archive est limitée par votre serveur ; la fenêtre indique la limite.
 - Vous pouvez lancer au plus deux imports à la fois.
+- Un import dure au plus 12 heures : passé ce délai, il est arrêté.
 - Les fichiers d'un import comptent dans votre quota de stockage, quand votre serveur en fixe un. Une fois le quota atteint, les fichiers restants sont laissés de côté et le rapport d'import les liste.
 - Une note de plus de 20 Mo est ignorée, et signalée dans le rapport. Une page de plus de 5 Mo de texte est gardée entière en Markdown, dans un bloc importé.
 - Une archive contient au plus 50 000 fichiers. Une fois décompressé, son contenu fait au plus 5 Go, et au plus dix fois la taille de l'archive.

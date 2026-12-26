@@ -20,9 +20,12 @@ from uuid import UUID, uuid4
 import httpx
 from pycrdt import Doc, XmlFragment
 
+from trameo.access import allows
 from trameo.api.bootstrap import NOBODY
 from trameo.api.trameo_import import TrameoTask
 from trameo.blocks import write_fragment
+from trameo.core.disk import DiskFull
+from trameo.core.errors import unexpected
 from trameo.core.i18n import language_of, speaking, tr
 from trameo.documents import CONTENT, NewItem, add_items, read_tree
 from trameo.documents.properties import write_database
@@ -127,6 +130,8 @@ class _NotionTask:
 # the wait is short and only a few may wait at once (#678).
 WAITING_SECONDS = 2 * 3600
 MAX_WAITING = 20
+# One import runs at a time: this long at most, so that the others get their turn.
+MAX_SECONDS = 12 * 3600
 # How often waiting imports are checked for expiry.
 SWEEP_SECONDS = 300
 
@@ -209,7 +214,9 @@ class Importer:
                 job = await self.services.imports.get(job_id)
                 if job is not None and job.status == "pending":
                     await self.run(job, task)
-            except Exception:
+            except BaseException as exc:
+                if not unexpected(exc):
+                    raise
                 logger.exception("import %s: unexpected failure", job_id)
             finally:
                 # A paused import keeps its archive until it is answered or dropped.
@@ -265,18 +272,21 @@ class Importer:
     async def run(self, job: ImportInfo, task: _Task | TrameoTask) -> None:
         jobs = self.services.imports
         await jobs.update(job.id, status="running", phase="reading")
+        limit: asyncio.Timeout | None = None
         try:
             # What the import writes (warnings, default titles) is in the language of the
             # person who started it (ADR 0027).
             report: dict[str, Any] | None
-            with speaking(await self._language(job.user_id)):
-                if isinstance(task, TrameoTask):
-                    report = await task.write(self.services, job, self._progress(job))
-                else:
-                    report = await self._run(job, task)
-                    if report is None:
-                        return
-        except ArchiveError as exc:
+            async with asyncio.timeout(MAX_SECONDS) as limit:
+                await self._check_rights(job)
+                with speaking(await self._language(job.user_id)):
+                    if isinstance(task, TrameoTask):
+                        report = await task.write(self.services, job, self._progress(job))
+                    else:
+                        report = await self._run(job, task)
+                        if report is None:
+                            return
+        except (ArchiveError, DiskFull) as exc:
             await jobs.update(
                 job.id,
                 status="failed",
@@ -285,18 +295,34 @@ class Importer:
                 error_params=exc.params,
             )
             return
-        except Exception:
-            logger.exception("import %s: failed", job.id)
+        except BaseException as exc:
+            if not unexpected(exc):
+                raise
+            if limit is not None and limit.expired():
+                logger.warning("import %s: stopped after %s seconds", job.id, MAX_SECONDS)
+                code, error = "import_too_long", "The import took too long and was stopped."
+            else:
+                logger.exception("import %s: failed", job.id)
+                code, error = "import_failed", "Unexpected error during the import (see the log)."
             await jobs.update(
-                job.id,
-                status="failed",
-                error="Unexpected error during the import (see the log).",
-                error_code="import_failed",
-                error_params={},
+                job.id, status="failed", error=error, error_code=code, error_params={}
             )
             return
         await jobs.update(
             job.id, status="done", phase="", folder_id=report.pop("folder_id"), report=report
+        )
+
+    async def _check_rights(self, job: ImportInfo) -> None:
+        """An import may have waited for hours: whoever started it can still write there."""
+        services = self.services
+        if job.user_id is not None:
+            user = await services.identity.get_user(job.user_id)
+            role = await services.access.workspace_role(job.user_id, job.workspace_id)
+            if user is not None and not user.disabled and allows(role, "write"):
+                return
+        raise ArchiveError(
+            "You can no longer write in this workspace: nothing was imported.",
+            code="import_refused",
         )
 
     async def _language(self, user_id: UUID | None) -> str | None:
@@ -320,6 +346,8 @@ class Importer:
         progress = self._progress(job)
 
         plan, root_title = await task.plan(job, settings.max_upload_bytes, progress)
+        # Reading may have taken hours.
+        await self._check_rights(job)
         members = await _members(services, job.workspace_id)
         if isinstance(task, _Resume):
             answers = task.answers
@@ -385,17 +413,16 @@ class Importer:
                 await services.imports.update(job.id, done=done)
 
         await services.imports.update(job.id, phase="pages", done=done)
-        written: dict[UUID, Doc[Any]] = {}
+        # The files each cites, not the documents: an import may write thousands.
+        written: dict[UUID, frozenset[UUID]] = {}
+        extract = services.references.extract
         for item in pages:
             if item.content is not None and sizes:
                 _set_image_sizes(item.content, sizes)
-            doc: Doc[Any] = Doc()
-            fragment = doc.get(CONTENT, type=XmlFragment)
-            await asyncio.to_thread(write_fragment, fragment, item.content or _EMPTY)
-            await services.hub.apply_server_update(
-                str(item.id), doc.get_update(), job.user_id or NOBODY
-            )
-            written[item.id] = doc
+            update, cited = await asyncio.to_thread(_written, item.content or _EMPTY, extract)
+            item.content = None
+            await services.hub.apply_server_update(str(item.id), update, job.user_id or NOBODY)
+            written[item.id] = cited
             done += 1
             if done % 20 == 0:
                 await services.imports.update(job.id, done=done)
@@ -404,13 +431,9 @@ class Importer:
         for synced in plan.synced:
             if sizes:
                 _set_image_sizes(synced.content, sizes)
-            synced_doc: Doc[Any] = Doc()
-            fragment = synced_doc.get(CONTENT, type=XmlFragment)
-            await asyncio.to_thread(write_fragment, fragment, synced.content)
-            await services.hub.apply_server_update(
-                str(synced.id), synced_doc.get_update(), job.user_id or NOBODY
-            )
-            written[synced.id] = synced_doc
+            update, cited = await asyncio.to_thread(_written, synced.content, extract)
+            await services.hub.apply_server_update(str(synced.id), update, job.user_id or NOBODY)
+            written[synced.id] = cited
 
         for database in databases:
             db_doc: Doc[Any] = Doc()
@@ -474,8 +497,8 @@ class Importer:
         # Citations are checked against the account that started the import: an archive
         # cannot give access to a file of another workspace.
         writer = job.user_id or NOBODY
-        for page_id, doc in written.items():
-            services.references.notify(page_id, doc, writer)
+        for page_id, cited in written.items():
+            services.references.notify(page_id, cited, writer)
         await services.imports.update(job.id, done=total)
         tags = sorted({t for i in plan.items for t in i.tags})
         return {
@@ -488,6 +511,13 @@ class Importer:
             "tags": tags[:200],
             "warnings": plan.warnings,
         }
+
+
+def _written(content: Any, extract: Callable[[Any], set[UUID]]) -> tuple[bytes, frozenset[UUID]]:
+    """A page of this content, as an update, and the files it cites."""
+    doc: Doc[Any] = Doc()
+    write_fragment(doc.get(CONTENT, type=XmlFragment), content)
+    return doc.get_update(), frozenset(extract(doc))
 
 
 def _question_json(question: PersonQuestion) -> dict[str, Any]:

@@ -24,6 +24,7 @@ from pycrdt import Doc, Map
 
 from trameo.blocks.content import Node
 from trameo.blocks.synced import MAX_CHARS, MAX_NODES, node_weight
+from trameo.documents.properties import MAX_TIME_MS
 from trameo.documents.tree import PAGES, read_tree
 
 CONTENT_TEMPLATE: Final = "contentTemplate"
@@ -119,7 +120,7 @@ def day_text(ms: object) -> str:
     """A day in UTC, `YYYY-MM-DD`; "" when unknown."""
     if isinstance(ms, bool) or not isinstance(ms, int | float):
         return ""
-    if not math.isfinite(ms) or ms <= 0:
+    if not 0 < ms <= MAX_TIME_MS:
         return ""
     return datetime.fromtimestamp(ms / 1000, UTC).strftime("%Y-%m-%d")
 

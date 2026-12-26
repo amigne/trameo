@@ -4,6 +4,7 @@ from typing import Any
 from uuid import uuid4
 
 import httpx
+import pytest
 from fastapi import FastAPI
 from pycrdt import Doc, Map, Text
 
@@ -153,3 +154,21 @@ async def test_api_writes_reach_the_documents(
     assert str(entry["title"]) == "Fondation"
     db = (await store.load(base)).doc
     assert row in db.get("pages", type=Map)
+
+
+@pytest.mark.parametrize(
+    "ms", [1e300, -1e300, float("inf"), float("nan"), -1.0, 253_402_300_800_000.0]
+)
+def test_an_impossible_date_of_a_row_is_left_out(ms: float) -> None:
+    """The dates of a row are written by devices: one out of range does not fail the rows."""
+    from trameo.api.v1.databases import _time
+
+    assert _time(ms) is None
+
+
+def test_the_dates_of_a_row() -> None:
+    from trameo.api.v1.databases import _time
+
+    assert _time(None) is None
+    assert _time(0.0) is not None
+    assert _time(253_402_300_799_999.0) is not None

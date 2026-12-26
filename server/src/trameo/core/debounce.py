@@ -12,6 +12,8 @@ import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from trameo.core.errors import unexpected
+
 logger = logging.getLogger(__name__)
 
 
@@ -57,7 +59,9 @@ class Debouncer[K, V]:
             await asyncio.sleep(self.delay() if callable(self.delay) else self.delay)
             if key in self._values:
                 done = bool(await self._work(key, self._values.pop(key)))
-        except Exception:
+        except BaseException as exc:
+            if not unexpected(exc):
+                raise
             logger.exception("debounced work for %r failed", key)
         finally:
             self._tasks.pop(key, None)

@@ -119,7 +119,7 @@ In the **API tokens** tab, click **New token**, then choose:
 - a **Name**, to remember what the token is for;
 - the **Access**: **Read only**, or **Read and write**;
 - when it **Expires after**: 7, 30 or 90 days, 1 year, or **No expiry**;
-- the **Workspaces** it reaches: **All my workspaces, including future ones**, or **Only these workspaces:** those you tick.
+- the **Workspaces** it reaches: **All my workspaces, including future ones**, or **Only these workspaces:** those you tick. A token limited to some workspaces cannot change your notification settings, mark your notifications as read or manage your own AI keys.
 
 Click **Create token**. The token is shown once: click **Copy**, keep it somewhere safe, then click **Done**.
 

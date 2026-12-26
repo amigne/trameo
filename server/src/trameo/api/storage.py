@@ -7,7 +7,6 @@
 - **Imports**: an account has at most `MAX_IMPORTS` imports receiving, waiting or running.
 """
 
-import shutil
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -18,27 +17,25 @@ from fastapi import status
 
 from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
+from trameo.core.disk import free_bytes
 
 MAX_IMPORTS: Final = 2
 
 
-def _free_bytes(folder: Path) -> int:
-    """Free space of the disk that holds `folder` (or its nearest existing parent)."""
-    for candidate in (folder, *folder.parents):
-        if candidate.exists():
-            return shutil.disk_usage(candidate).free
-    return shutil.disk_usage("/").free
+def storage_full() -> ApiError:
+    """The refusal (507) of what would leave less than the free space kept."""
+    return ApiError(
+        status.HTTP_507_INSUFFICIENT_STORAGE,
+        "storage_full",
+        "The server is running out of disk space: ask the administrator",
+    )
 
 
 def ensure_free_space(services: Services, folder: Path, incoming: int) -> None:
     """Refuses (507) what would leave less than the free space kept."""
     keep = services.settings.min_free_disk_bytes
-    if keep and _free_bytes(folder) - incoming < keep:
-        raise ApiError(
-            status.HTTP_507_INSUFFICIENT_STORAGE,
-            "storage_full",
-            "The server is running out of disk space: ask the administrator",
-        )
+    if keep and free_bytes(folder) - incoming < keep:
+        raise storage_full()
 
 
 def quota_exceeded(services: Services) -> ApiError:

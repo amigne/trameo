@@ -491,6 +491,7 @@ class Snapshot:
     ) -> Database:
         planned: dict[str, PlannedColumn] = {}
         used: set[str] = set()
+        again: dict[str, int] = {}
         for column in columns:
             kind = str(column.get("type", ""))
             name = str(column.get("name") or "").strip() or tr("Unnamed")
@@ -507,10 +508,11 @@ class Snapshot:
                     once=f"column:{kind}:{name}",
                 )
                 continue
-            unique, n = name, 2
+            unique, n = name, again.get(name.casefold(), 2)
             while unique.casefold() in used:
                 unique, n = f"{name} ({n})", n + 1
             used.add(unique.casefold())
+            again[name.casefold()] = n
             planned[str(column.get("id"))] = PlannedColumn(
                 unique,
                 target,

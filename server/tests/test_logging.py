@@ -79,3 +79,20 @@ def test_websocket_line_holds_no_ticket() -> None:
         record.getMessage()
         == '203.0.113.5:4000 - "WebSocket /sync?generation=1&ticket=***" [accepted]'
     )
+
+
+def test_outgoing_addresses_are_not_logged() -> None:
+    """The HTTP client writes the full address of each request at INFO: a webhook's or a
+    push endpoint's holds its secret."""
+    root = logging.getLogger()
+    clients = [logging.getLogger(name) for name in ("httpx", "httpcore")]
+    saved = (root.handlers[:], root.level, [logger.level for logger in clients])
+    try:
+        trameo_logging.configure_logging("DEBUG")
+        assert not any(logger.isEnabledFor(logging.INFO) for logger in clients)
+        assert all(logger.isEnabledFor(logging.WARNING) for logger in clients)
+    finally:
+        root.handlers[:] = saved[0]
+        root.setLevel(saved[1])
+        for logger, level in zip(clients, saved[2], strict=True):
+            logger.setLevel(level)

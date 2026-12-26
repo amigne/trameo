@@ -3,7 +3,7 @@
 import hashlib
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -25,7 +25,7 @@ from trameo.identity.credentials import (
     token_hash,
     verify_password,
 )
-from trameo.identity.models import ApiToken, Invitation, Session, SetupCode, User
+from trameo.identity.models import ApiToken, Invitation, OAuthCode, Session, SetupCode, User
 from trameo.identity.preferences import DEFAULT_PREFERENCES, Preferences
 
 logger = logging.getLogger(__name__)
@@ -124,6 +124,15 @@ class UserInfo:
 
 
 @dataclass(frozen=True, slots=True)
+class SignIn:
+    """An account whose password was just checked, with the digest it was checked against:
+    what is opened for it is refused once that password is no longer the account's."""
+
+    user: UserInfo
+    password_hash: str = field(repr=False)
+
+
+@dataclass(frozen=True, slots=True)
 class SessionUser:
     """User of a request, with the digest of their session (to close it), or of the
     personal access token it runs with (ADR 0037): `token` is then set."""
@@ -159,6 +168,37 @@ class InvitationInfo:
     created_at: datetime
     expires_at: datetime
     accepted_at: datetime | None
+
+
+class SessionEnded(IdentityError):
+    code = "session_ended"
+
+
+async def lock_account(
+    conn: AsyncConnection,
+    user_id: UUID,
+    password_hash: str | None = None,
+    session: bytes | None = None,
+) -> None:
+    """Holds the account until the end of the transaction. `password_hash`: the digest its
+    password was checked against; `session`: the session that asks. A change of password, or
+    an account disabled, then comes either before, and is seen here, or after, and removes
+    what this transaction adds."""
+    row = (
+        await conn.execute(
+            select(User.password_hash, User.disabled_at).where(User.id == user_id).with_for_update()
+        )
+    ).first()
+    if password_hash is not None and (
+        row is None or row.password_hash != password_hash or row.disabled_at is not None
+    ):
+        raise WrongPassword("Incorrect address or password")
+    if session is not None:
+        open_still = await conn.scalar(
+            select(Session.user_id).where(Session.token_hash == session, Session.user_id == user_id)
+        )
+        if open_still is None or row is None or row.disabled_at is not None:
+            raise SessionEnded("This session has ended: sign in again")
 
 
 def _user(row: object) -> UserInfo:
@@ -284,7 +324,7 @@ class IdentityService:
             ).first()
             return None if row is None else _user(row)
 
-    async def authenticate(self, email: str, password: str) -> UserInfo | None:
+    async def authenticate(self, email: str, password: str) -> SignIn | None:
         try:
             value = normalize_email(email)
         except InvalidEmail:
@@ -306,22 +346,34 @@ class IdentityService:
             raise TemporaryPasswordExpired(
                 "This temporary password has expired: ask the administrator for a new one"
             )
-        if needs_rehash(row.password_hash):
-            await self._store_password(row.id, password, temporary_until=until)
-        return _user(row)
+        checked = row.password_hash
+        if needs_rehash(checked):
+            stored = await self._store_password(
+                row.id, password, temporary_until=until, replaces=checked
+            )
+            checked = stored or checked
+        return SignIn(_user(row), checked)
 
     async def _store_password(
-        self, user_id: UUID, password: str, *, temporary_until: datetime | None = None
-    ) -> None:
-        """Stores a password; `temporary_until` marks it as temporary (#127), otherwise it
-        is the person's own."""
+        self,
+        user_id: UUID,
+        password: str,
+        *,
+        temporary_until: datetime | None = None,
+        replaces: str | None = None,
+    ) -> str | None:
+        """Stores a password, and returns its digest; `temporary_until` marks it as temporary
+        (#127), otherwise it is the person's own. `replaces`: the digest it takes the place
+        of; nothing is stored, and None returned, when another one came meanwhile."""
         password_hash = await hash_password(password)
+        change = update(User).where(User.id == user_id)
+        if replaces is not None:
+            change = change.where(User.password_hash == replaces)
         async with self._engine.begin() as conn:
-            await conn.execute(
-                update(User)
-                .where(User.id == user_id)
-                .values(password_hash=password_hash, temporary_password_until=temporary_until)
+            stored = await conn.execute(
+                change.values(password_hash=password_hash, temporary_password_until=temporary_until)
             )
+        return password_hash if stored.rowcount else None
 
     async def change_password(
         self, user_id: UUID, current: str, new: str, *, keep_session: bytes | None
@@ -335,7 +387,8 @@ class IdentityService:
             ).scalar_one_or_none()
         if stored is None or not await verify_password(stored, current[:1024]):
             raise WrongPassword("Current password is incorrect")
-        await self._store_password(user_id, new)
+        if await self._store_password(user_id, new, replaces=stored) is None:
+            raise WrongPassword("Current password is incorrect")
         await self.close_sessions(user_id, keep=keep_session)
         await self.revoke_tokens(user_id)
 
@@ -404,6 +457,7 @@ class IdentityService:
             ).first()
             if row is not None and disabled:
                 await conn.execute(delete(Session).where(Session.user_id == user_id))
+                await conn.execute(delete(OAuthCode).where(OAuthCode.user_id == user_id))
                 await conn.execute(delete(ApiToken).where(ApiToken.user_id == user_id))
             return None if row is None else _user(row)
 
@@ -473,10 +527,14 @@ class IdentityService:
 
     # --- sessions -------------------------------------------------------------------
 
-    async def open_session(self, user_id: UUID, user_agent: str | None) -> str:
+    async def open_session(
+        self, user_id: UUID, user_agent: str | None, *, password_hash: str | None = None
+    ) -> str:
+        """`password_hash`: the digest the password was checked against (`SignIn`)."""
         token = new_token()
         now = datetime.now(UTC)
         async with self._engine.begin() as conn:
+            await lock_account(conn, user_id, password_hash)
             await conn.execute(
                 insert(Session).values(
                     token_hash=token_hash(token),
@@ -541,8 +599,10 @@ class IdentityService:
     async def revoke_tokens(self, user_id: UUID) -> int:
         """Revokes every personal access token of the account (ADR 0037), those of its
         devices included (ADR 0041): a new password is no use while a token made with the
-        old one still works (#286)."""
+        old one still works (#286). The authorization codes not used yet go too: each one
+        gives a token."""
         async with self._engine.begin() as conn:
+            await conn.execute(delete(OAuthCode).where(OAuthCode.user_id == user_id))
             result = await conn.execute(delete(ApiToken).where(ApiToken.user_id == user_id))
             return int(result.rowcount or 0)
 

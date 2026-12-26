@@ -74,7 +74,7 @@ function Gate() {
       return native ? <ConnectScreen /> : <LoginScreen />;
     case "user":
       if (state.user.must_change_password && !state.offline) return <PasswordChangeScreen />;
-      if (route.kind === "oauth") return <OAuthConsent />;
+      if (route.kind === "oauth") return <OAuthConsent key={state.user.id} />;
       return (
         <WorkspaceProvider key={state.user.id}>
           <WorkspaceIcons>

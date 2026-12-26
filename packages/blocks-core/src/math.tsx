@@ -41,6 +41,28 @@ function useKatex(): Katex | null {
   return katex;
 }
 
+/** A longer formula is shown as its source: drawing it would freeze the page. */
+export const MAX_LATEX = 5000;
+
+/** The HTML of a formula; null when it is too long or nested too deep to be drawn. */
+export function formulaHtml(katex: Katex, latex: string, display: boolean): string | null {
+  if (latex.length > MAX_LATEX) return null;
+  try {
+    return katex.renderToString(latex, {
+      displayMode: display,
+      throwOnError: false,
+      strict: "ignore",
+      trust: false,
+      output: "htmlAndMathml",
+      // In em: a formula does not cover the page.
+      maxSize: 100,
+      maxExpand: 500,
+    });
+  } catch {
+    return null;
+  }
+}
+
 function latexOf(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
@@ -50,14 +72,8 @@ function Rendered({ latex, display }: { latex: string; display: boolean }) {
   if (latex.trim() === "") {
     return <span className="trameo-math-empty">{display ? t("Empty formula") : t("formula")}</span>;
   }
-  if (!katex) return <code className="trameo-math-source">{latex}</code>;
-  const html = katex.renderToString(latex, {
-    displayMode: display,
-    throwOnError: false,
-    strict: "ignore",
-    trust: false,
-    output: "htmlAndMathml",
-  });
+  const html = katex ? formulaHtml(katex, latex, display) : null;
+  if (html === null) return <code className="trameo-math-source">{latex}</code>;
   // KaTeX produces its own HTML, without scripts or links (`trust: false`).
   // biome-ignore lint/security/noDangerouslySetInnerHtml: KaTeX rendering, see above.
   return <span className="trameo-math-render" dangerouslySetInnerHTML={{ __html: html }} />;

@@ -240,7 +240,7 @@ An owner of the workspace can tick **Turn AI off in this workspace, whatever the
 Anyone who may edit a folder, a page or a database can choose which models may read it: open its **Folder actions**, **Page actions** or **Database actions** menu, then the AI submenu:
 
 - **All models**: the default.
-- **Local models only**: only a self-hosted model whose server is on the same machine as Trameo or on your local network may read it. The assistant only offers such keys there.
+- **Local models only**: only a self-hosted model whose server is on the same machine as Trameo or on your local network may read it. The assistant only offers such keys there. A conversation in which a local model has answered can then only be continued with a local model. In the same way, once a local model has run in an automation, the steps that follow can only use local models.
 - **Off**: no model reads it, and the assistant cannot be used in it.
 
 ![Choosing which models may read a folder](images/ai-access.png)

@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+from trameo.core.disk import Room
+
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 CHUNK = 1024 * 1024
 
@@ -64,6 +66,7 @@ class LocalStorage:
         self._ensure()
         digest = hashlib.sha256()
         size = 0
+        room = Room(self._tmp)
         fd, name = tempfile.mkstemp(dir=self._tmp, prefix="envoi-")
         path = Path(name)
         try:
@@ -72,6 +75,7 @@ class LocalStorage:
                     size += len(chunk)
                     if size > max_size:
                         raise TooLarge
+                    room.take(len(chunk))
                     digest.update(chunk)
                     out.write(chunk)
                 out.flush()

@@ -22,6 +22,7 @@ from trameo.api.security import (
     RateLimiter,
     ServicesDep,
     SessionOnlyUser,
+    login_required,
 )
 from trameo.identity.oauth import (
     ClientInfo,
@@ -30,6 +31,7 @@ from trameo.identity.oauth import (
     redirect_host,
     redirect_matches,
 )
+from trameo.identity.service import SessionEnded
 from trameo.instance import MAX_OAUTH_HOSTS, OAuthPolicy
 
 router = APIRouter(tags=["oauth"])
@@ -179,14 +181,18 @@ async def answer_authorization(
                     "token_without_workspace",
                     "Choose at least one workspace, or all of them",
                 )
-        params["code"] = await services.oauth.issue_code(
-            client,
-            user.user.id,
-            redirect_uri=body.redirect_uri,
-            challenge=body.code_challenge,
-            access=body.access,
-            workspace_ids=body.workspace_ids,
-        )
+        try:
+            params["code"] = await services.oauth.issue_code(
+                client,
+                user.user.id,
+                redirect_uri=body.redirect_uri,
+                challenge=body.code_challenge,
+                access=body.access,
+                workspace_ids=body.workspace_ids,
+                session=user.session,
+            )
+        except SessionEnded as exc:
+            raise login_required() from exc
     else:
         params["error"] = "access_denied"
     if body.state is not None:

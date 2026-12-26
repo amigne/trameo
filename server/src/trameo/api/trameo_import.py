@@ -45,8 +45,12 @@ def open_archive(path: Path) -> Archive:
     return Archive(path, archive_size=_RATIO * path.stat().st_size)
 
 
-def _decoded(data: dict[str, Any], ids: dict[str, str]) -> Any:
-    return decode_doc(remap(data, ids))
+def _decoded(
+    data: dict[str, Any], ids: dict[str, str], extract: Callable[[Any], set[UUID]]
+) -> tuple[bytes, frozenset[UUID]]:
+    """A document of the archive, as an update, and the files it cites."""
+    doc = decode_doc(remap(data, ids))
+    return doc.get_update(), frozenset(extract(doc))
 
 
 def check_archive(path: Path) -> Manifest:
@@ -172,26 +176,28 @@ class TrameoTask:
             await progress(done, total)
 
         await services.imports.update(job.id, phase="pages")
-        written: dict[UUID, Any] = {}
+        # The files each cites, not the documents: an archive holds thousands.
+        written: dict[UUID, frozenset[UUID]] = {}
+        extract = services.references.extract
         for document in documents:
             data = await asyncio.to_thread(read_document, archive, document.id)
             if data is None:
                 warnings.append(tr("Missing page, left empty: {id}", id=document.id))
             else:
-                doc = await asyncio.to_thread(_decoded, data, ids)
+                update, cited = await asyncio.to_thread(_decoded, data, ids, extract)
                 new_id = ids[document.id]
-                await services.hub.apply_server_update(new_id, doc.get_update(), writer)
-                written[UUID(new_id)] = doc
+                await services.hub.apply_server_update(new_id, update, writer)
+                written[UUID(new_id)] = cited
             done += 1
             await progress(done, total)
 
         await services.imports.update(job.id, phase="tree")
-        tree = await asyncio.to_thread(_decoded, root, ids)
-        await services.hub.apply_server_update(workspace.root_doc_id, tree.get_update(), writer)
+        tree, _ = await asyncio.to_thread(_decoded, root, ids, extract)
+        await services.hub.apply_server_update(workspace.root_doc_id, tree, writer)
         await services.projector.flush()
         # File references found before the tree had no workspace.
-        for page_id, doc in written.items():
-            services.references.notify(page_id, doc, writer)
+        for page_id, cited in written.items():
+            services.references.notify(page_id, cited, writer)
         await progress(total, total)
         kinds = _kinds(root)
         return {

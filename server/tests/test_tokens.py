@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -14,6 +14,8 @@ from tests.conftest import Account, MakeAccount
 from trameo.access.scope import cap_role
 from trameo.api.security import token_limiter
 from trameo.core.token_scope import TokenScope, set_token_scope
+from trameo.identity.credentials import token_hash
+from trameo.identity.service import SessionEnded
 
 pytestmark = pytest.mark.db
 
@@ -375,3 +377,76 @@ async def test_revoking_a_token_closes_its_sync_connections(
         [predicate] = closed
         assert predicate(opened)
         assert not predicate(other)
+
+
+async def test_nothing_is_created_by_a_session_that_has_ended(
+    app: FastAPI, client: httpx.AsyncClient, alice: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The password changes, or the account is disabled, while the request is under way."""
+    services = app.state.services
+    create = services.tokens.create
+    user_id = UUID(alice.user_id)
+
+    async def after_a_change(*args: Any, **kwargs: Any) -> Any:
+        assert await services.identity.reset_password(alice.email, "remis par la machine")
+        return await create(*args, **kwargs)
+
+    monkeypatch.setattr(services.tokens, "create", after_a_change)
+    refused = await client.post(
+        "/api/v1/me/tokens", headers=alice.headers, json={"name": "t", "access": "write"}
+    )
+    assert refused.status_code == 401, refused.text
+    assert refused.json()["code"] == "login_required"
+    assert await services.tokens.of_user(user_id) == []
+
+    application = await services.oauth.register(
+        "App", ["https://app.example/back"], approved=True, ip=None
+    )
+
+    async def code(session: bytes) -> str:
+        return str(
+            await services.oauth.issue_code(
+                application,
+                user_id,
+                redirect_uri="https://app.example/back",
+                challenge="c" * 43,
+                access="read",
+                workspace_ids=None,
+                session=session,
+            )
+        )
+
+    with pytest.raises(SessionEnded):
+        await code(token_hash(alice.token))
+    again = await services.identity.open_session(user_id, None)
+    assert await code(token_hash(again))
+
+
+async def test_a_limited_token_does_not_choose_where_notifications_go(
+    client: httpx.AsyncClient, alice: Account
+) -> None:
+    """They come from every workspace of the account."""
+    limited = (await _create(client, alice, workspace_ids=[alice.workspace_id]))["token"]
+    whole = (await _create(client, alice, workspace_ids=None))["token"]
+    quiet = {"enabled": True, "start": "22:00", "end": "07:00", "urgent": True}
+    channel = {"kind": "webhook", "name": "x", "settings": {"url": "https://a.example/in"}}
+    base = "/api/v1/notifications"
+    for method, path, body in (
+        ("POST", "/channels", channel),
+        ("PATCH", f"/channels/{uuid4()}", {"enabled": True}),
+        ("PUT", "/preferences", {"cells": []}),
+        ("PUT", "/quiet-hours", quiet),
+        ("DELETE", f"/channels/{uuid4()}", None),
+        ("POST", f"/channels/{uuid4()}/test", {}),
+        ("POST", "/read", {}),
+    ):
+        refused = await client.request(
+            method, base + path, headers={"Authorization": f"Bearer {limited}"}, json=body
+        )
+        assert refused.status_code == 403, (path, refused.text)
+        assert refused.json()["code"] == "token_limited"
+    # The applications for Windows and Android have a token for the whole account.
+    kept = await client.put(
+        base + "/quiet-hours", headers={"Authorization": f"Bearer {whole}"}, json=quiet
+    )
+    assert kept.status_code == 200, kept.text

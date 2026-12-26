@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from trameo import __version__
+from trameo.core.disk import open_kept
 from trameo.documents import read_tree
 from trameo.documents.tree import read_synced
 from trameo.jobs.reading import member_users, owned_ids, readable_file
@@ -81,7 +82,7 @@ async def write_trameo_archive(
     cited: set[UUID] = set()
     unknown: set[str] = set()
     try:
-        with os.fdopen(fd, "wb") as raw, zipfile.ZipFile(raw, "w") as out:
+        with open_kept(fd, target.parent) as raw, zipfile.ZipFile(raw, "w") as out:
 
             def add(doc_id: str, data: dict[str, Any]) -> None:
                 out.writestr(document_path(doc_id), _json(data), zipfile.ZIP_DEFLATED)

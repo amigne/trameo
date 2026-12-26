@@ -144,7 +144,15 @@ class AiAgent:
         return fit_pages(await _markdown(self.services, source, readable, local), context_tokens)
 
     async def _ask(
-        self, context: Context, settings: Any, key: KeyInfo, model: Any, system: str, prompt: str
+        self,
+        context: Context,
+        settings: Any,
+        key: KeyInfo,
+        model: Any,
+        system: str,
+        prompt: str,
+        *,
+        local: bool,
     ) -> tuple[str, int, int]:
         started = time.monotonic()
         # Count the request while it runs, so one starting at the same time for the same
@@ -165,7 +173,7 @@ class AiAgent:
             error: str | None = None
             try:
                 async for event in self.services.ai.stream(
-                    key, model.id, system, [Message("user", prompt)], settings
+                    key, model.id, system, [Message("user", prompt)], settings, local=local
                 ):
                     if isinstance(event, Delta):
                         written.append(event.text)
@@ -266,6 +274,11 @@ class AiAgent:
             triggered = await self.services.documents.get_page(_uuid(trigger_page, "trigger page"))
             if triggered is not None and not ai_context.allowed(triggered, local):
                 raise StepError(_restricted(triggered.ai_access))
+        # What a local model wrote earlier in this run may quote pages limited to local models,
+        # and reach the prompt through its variables.
+        earlier = (context.variables.get("steps") or {}).values()
+        if not local and any(isinstance(s, dict) and s.get("local_only") for s in earlier):
+            raise StepError("Only local models may continue after a step made by a local model.")
         sources = await self._sources(context, config.get("sources"), model.context, local)
         workspace = await self.services.workspaces.get(context.workspace_id)
         users = await self.services.identity.users_by_ids([context.acting_id])
@@ -282,7 +295,9 @@ class AiAgent:
             variables["date"],
             await ai_context.guidelines(self.services, context.workspace_id, local),
         )
-        text, in_tokens, out_tokens = await self._ask(context, settings, key, model, system, prompt)
+        text, in_tokens, out_tokens = await self._ask(
+            context, settings, key, model, system, prompt, local=local
+        )
         every = await self.services.documents.list_pages(context.workspace_id)
         blocks = [dict(block) for block in await asyncio.to_thread(answer_blocks, text, every)]
         if mode == "new_page":
@@ -316,6 +331,7 @@ class AiAgent:
             "text": text,
             "input_tokens": in_tokens,
             "output_tokens": out_tokens,
+            **({"local_only": True} if local else {}),
         }
 
 
