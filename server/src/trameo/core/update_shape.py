@@ -54,10 +54,12 @@ class Shape:
 
 
 class _Reader:
-    __slots__ = ("data", "pos")
+    __slots__ = ("data", "deepest", "pos")
 
-    def __init__(self, data: bytes) -> None:
+    def __init__(self, data: bytes, deepest: float = MAX_VALUE_DEPTH) -> None:
         self.data = data
+        # Levels a value may have.
+        self.deepest = deepest
         self.pos = 0
 
     def byte(self) -> int:
@@ -95,13 +97,13 @@ class _Reader:
 
     def json(self) -> None:
         raw = self.text()
-        if raw.count(b"[") + raw.count(b"{") <= MAX_VALUE_DEPTH:
+        if raw.count(b"[") + raw.count(b"{") <= self.deepest:
             return
         depth = 0
         for token in _JSON_TOKEN.finditer(raw):
             if token[0] in (b"[", b"{"):
                 depth += 1
-                if depth > MAX_VALUE_DEPTH:
+                if depth > self.deepest:
                     raise UpdateRefused("value nested too deep")
             elif token[0] in (b"]", b"}"):
                 depth -= 1
@@ -131,7 +133,7 @@ class _Reader:
             elif kind in (119, 116):
                 self.text()
             elif kind in (118, 117):
-                if len(left) > MAX_VALUE_DEPTH:
+                if len(left) > self.deepest:
                     raise UpdateRefused("value nested too deep")
                 left.append(self.uint())
                 keyed.append(kind == 118)

@@ -8,6 +8,7 @@ devices', and what it writes of the document is not read back as it was.
 `Pairs` does on the server what Yjs does, before the change is applied.
 """
 
+import math
 import re
 from array import array
 from bisect import bisect_left
@@ -19,7 +20,7 @@ from pycrdt import Doc
 from trameo.core.update_shape import _GC as GC
 from trameo.core.update_shape import _SKIP as SKIP
 from trameo.core.update_shape import _STRING as STRING
-from trameo.core.update_shape import UpdateMalformed, UpdateRefused, _Reader, _state, _Structs
+from trameo.core.update_shape import UpdateMalformed, _Reader, _state, _Structs
 
 # Places by client, in order.
 type _Places = dict[int, array[int]]
@@ -56,7 +57,8 @@ class _Scan:
         self.runs = array("Q")
         # What must be the start of a unit of its own: client, clock.
         self._cuts = array("Q")
-        reader = _Reader(update)
+        # What is refused for its depth is refused before: this may already be stored.
+        reader = _Reader(update, math.inf)
         structs = _Structs()
         try:
             for _ in range(reader.uint()):
@@ -267,7 +269,7 @@ class Cuts:
         """To be called with every update, in order."""
         try:
             scan = _Scan(update, self._low)
-        except UpdateMalformed, UpdateRefused:
+        except UpdateMalformed:
             # Stored by an earlier version, applied as it is.
             return
         self._hit |= scan.hit
@@ -300,7 +302,7 @@ class Cuts:
         """One of the updates, ready to be applied."""
         try:
             return halve(update, self._hit)
-        except UpdateMalformed, UpdateRefused:
+        except UpdateMalformed:
             return update
 
     def pairs(self) -> Pairs:

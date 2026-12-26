@@ -8,6 +8,7 @@ import pytest
 from pycrdt import Doc, Map, Text
 
 from trameo.core.pairs import Pairs, admit, settled
+from trameo.core.update_shape import UpdateRefused, shape_of
 from trameo.sync.hub import SyncHub
 from trameo.sync.protocol import SyncFrame, SyncStep, decode_frame, encode_var_uint
 from trameo.sync.store import LoadedDoc
@@ -303,3 +304,23 @@ def test_a_deep_value_stored_before_its_limit_is_still_read(depth: int) -> None:
         again.apply_update(update)
     assert str(again.get("t", type=Text)) == f"{GRIN} hi"
     assert again.get("m", type=Map)["deep"] == value
+
+
+def test_a_change_is_admitted_next_to_a_deep_value() -> None:
+    """The document is read again when a change cuts one of its characters."""
+    value: Any = "x"
+    for _ in range(120):
+        value = [value]
+    deep: Doc[Any] = Doc(client_id=5)
+    deep.get("m", type=Map)["deep"] = value
+    first, cut = CASES["second half deleted"][0]
+    doc: Doc[Any] = Doc()
+    pairs = Pairs()
+    for update in (deep.get_update(), bytes.fromhex(first), bytes.fromhex(cut)):
+        doc, pairs, ready = admit(doc, pairs, update)
+        doc.apply_update(ready)
+    assert str(doc.get("t", type=Text)) == CASES["second half deleted"][1]
+    assert doc.get("m", type=Map)["deep"] == value
+    # A device still cannot send one.
+    with pytest.raises(UpdateRefused):
+        shape_of(deep.get_update())
