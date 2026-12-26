@@ -27,6 +27,7 @@ from trameo.blocks import BlockRegistry, Node, export_path, file_names
 from trameo.blocks.registry import installed_modules
 from trameo.core.attributes import clean_aliases
 from trameo.core.disk import DiskFull, open_kept
+from trameo.core.errors import unexpected
 from trameo.core.i18n import tr
 from trameo.documents import DocumentService
 from trameo.documents.cover_gallery import gallery_export_path, gallery_path
@@ -353,7 +354,9 @@ async def run_export(
     except DiskFull as exc:
         await jobs.update(job_id, status="failed", error=exc.message, error_code=exc.code)
         return
-    except Exception as exc:
+    except BaseException as exc:
+        if not unexpected(exc):
+            raise
         logger.exception("export %s failed", job_id)
         await jobs.update(
             job_id,

@@ -338,7 +338,7 @@ def _mark(name: str, attrs: dict[str, Any] | None = None) -> Node:
 
 # A note, or the address of a link, is written once and used anywhere: characters the copies
 # may add to a page, beyond as many as its text.
-MAX_COPIED = 1_000_000
+MAX_COPIED = 5_000_000
 
 
 class _TooManyCopies(Exception):
@@ -400,7 +400,8 @@ class _Converter:
 
     def _raw(self, text: str) -> Outcome:
         self.out = Outcome({"type": "doc", "content": []})
-        self.copies[0] = max(self.copies[0], MAX_COPIED)
+        if not self.nesting:
+            self.copies[0] = MAX_COPIED
         self.warn(tr("Page too long to convert: kept as raw Markdown"))
         self.out.doc["content"] = [self.imported("markdown", text)]
         return self.out
@@ -1031,13 +1032,13 @@ class _Inline:
         if not self.links:
             return
         href, start, marks, inst = self.links.pop()
-        self.c.copy(href)
         label = "".join(n.get("text", "") for n in self.out[start:] if n["type"] == "text")
         if inst is not None:
             page_id, anchor = inst
             target = self.c.resolver.page_by_id(page_id)
             if target is not None:
                 del self.out[start:]
+                self.c.copy(target.title, anchor or "")
                 self.out.append(_page_link(target, anchor, label))
             else:
                 # A link to a page of this instance that cannot be resolved: an unknown page,
@@ -1059,11 +1060,13 @@ class _Inline:
         target = self.c.resolver.page(path) if path else None
         if target is not None:
             del self.out[start:]
+            self.c.copy(target.title, anchor)
             self.out.append(_page_link(target, anchor or None, label))
             return
         file = self.c.resolver.file(path) if path else None
         if file is not None:
             del self.out[start:]
+            self.c.copy(file.name)
             self.out.append(media_block(file, label))
             return
         if path:
@@ -1095,6 +1098,7 @@ class _Inline:
             self.c.warn(tr("Image not found in the archive: {name}", name=src))
             self.text(tr("[missing image: {name}]", name=alt or src))
             return
+        self.c.copy(file.name)
         self.out.append(media_block(file, alt))
 
     def _wikilink(self, token: Token) -> None:
@@ -1104,6 +1108,7 @@ class _Inline:
         if token.meta["embed"]:
             file = self.c.resolver.file(name)
             if file is not None:
+                self.c.copy(file.name)
                 self.out.append(media_block(file, alias))
                 return
         page = self.c.resolver.page(name) if name else None
@@ -1114,6 +1119,7 @@ class _Inline:
                 heading = anchor[1:] if _BLOCK_ID.fullmatch(anchor[1:]) else None
             elif anchor:
                 heading = anchor_of(anchor.split("#")[-1])
+            self.c.copy(page.title)
             self.out.append(_page_link(page, heading, alias))
             return
         if not name and anchor:
@@ -1145,6 +1151,7 @@ class _Inline:
             alt = _ATTR_ALT.search(raw)
             file = self.c.resolver.file(src.group(1)) if src else None
             if file is not None:
+                self.c.copy(file.name)
                 self.out.append(media_block(file, alt.group(1) if alt else ""))
             else:
                 self.out.append(self.c.imported("html", raw.strip()))

@@ -981,7 +981,8 @@ class AiService:
                 insert(AiUsage).values(
                     user_id=user_id,
                     workspace_id=workspace_id,
-                    key_id=key.id,
+                    # None when the key was deleted during the answer.
+                    key_id=select(AiKey.id).where(AiKey.id == key.id).scalar_subquery(),
                     level=key.level,
                     provider=key.provider,
                     model=model,

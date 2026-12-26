@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
+from fastapi import FastAPI
 
 from tests.conftest import Account, MakeAccount
 from tests.test_ai import FakeProvider, _add, _chat, _team, fake  # noqa: F401
@@ -343,3 +344,24 @@ async def test_an_answer_cut_after_a_tool_is_counted(
     assert asked > 10_000
     assert told > 5_000
     assert estimated
+
+
+async def test_an_answer_of_a_key_deleted_meanwhile_is_counted(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    alice: Account,
+    fake: FakeProvider,  # noqa: F811
+) -> None:
+    ai = app.state.services.ai
+    key = await ai.get_key(UUID((await _add(client, alice)).json()["id"]))
+    await ai.delete_key(key.id)
+    await ai.record_usage(
+        user_id=UUID(alice.user_id),
+        workspace_id=UUID(alice.workspace_id),
+        key=key,
+        model="m",
+        feature="chat",
+        input_tokens=1,
+        output_tokens=1,
+        estimated=False,
+    )

@@ -33,7 +33,14 @@ from trameo.transfer.affine import Context, Snapshot
 from trameo.transfer.affine_backup import Backup
 from trameo.transfer.archive import Archive, ArchiveError
 from trameo.transfer.common import natural_key, pretty_json
-from trameo.transfer.markdown_in import MAX_BLOCKS, Options, Outcome, convert, split_front_matter
+from trameo.transfer.markdown_in import (
+    MAX_BLOCKS,
+    Options,
+    Outcome,
+    PageTarget,
+    convert,
+    split_front_matter,
+)
 from trameo.transfer.sources import build_plan, front_matter_property
 
 # Well above what these take, well below what they took.
@@ -332,7 +339,30 @@ def test_a_tar_compressed_in_several_streams_is_read_whole(tmp_path: Path, compr
 )
 def test_what_a_page_repeats_does_not_multiply_its_size(text: str) -> None:
     made = json.dumps(convert(text, _NoLinks(), Options("api")).doc)
-    assert len(made) < 3_000_000
+    assert len(made) < 8_000_000
+
+
+def test_a_long_page_of_links_is_converted() -> None:
+    """Addresses written once each, whatever the format of their text."""
+    address = "https://a.example/" + "x" * 90
+    signed = "https://a.example/?signature=" + "x" * 1300
+    for text in (
+        "\n".join(f"- [**A** b `c` d]({address}{i})" for i in range(3000)),
+        "\n".join(f"- [file]({signed}{i})" for i in range(1500)),
+        "\n".join(f"- [site {i}]({address}{i})" for i in range(9000)),
+        "\n".join(f"- <{address}{i}>" for i in range(9000)),
+    ):
+        out = convert(text, _NoLinks(), Options("api"))
+        assert out.imported_blocks == 0, out.warnings
+
+
+def test_the_titles_of_linked_pages_are_counted() -> None:
+    class Titled(_NoLinks):
+        def page(self, target: str) -> Any:
+            return PageTarget(uuid4(), "T" * 500)
+
+    made = convert("[[p]] " * 30_000, Titled(), Options("obsidian", obsidian=True))
+    assert len(json.dumps(made.doc)) < 12_000_000
 
 
 def test_columns_of_the_same_name_are_numbered_quickly() -> None:
