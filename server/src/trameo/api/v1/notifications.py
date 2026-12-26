@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from trameo.access import allows
 from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
-from trameo.api.security import CurrentUser, RateLimiter, ServicesDep
+from trameo.api.security import CurrentUser, RateLimiter, ServicesDep, WholeAccountUser
 from trameo.core.i18n import current_language, tr
 from trameo.core.notify import Severity
 from trameo.core.webpush import b64url, vapid_of
@@ -344,7 +344,7 @@ async def get_settings(services: ServicesDep, user: CurrentUser) -> Notification
 
 @router.put("/preferences", operation_id="setNotificationPreferences")
 async def set_preferences(
-    body: NotificationPreferencesIn, services: ServicesDep, user: CurrentUser
+    body: NotificationPreferencesIn, services: ServicesDep, user: WholeAccountUser
 ) -> NotificationSettingsOut:
     """Sets cells of the grid: the severities accepted for an event type on a channel."""
     cells = [
@@ -362,7 +362,7 @@ async def set_preferences(
 
 @router.put("/quiet-hours", operation_id="setQuietHours")
 async def set_quiet_hours(
-    body: QuietHoursIO, services: ServicesDep, user: CurrentUser
+    body: QuietHoursIO, services: ServicesDep, user: WholeAccountUser
 ) -> NotificationSettingsOut:
     """Quiet hours, in the account's time zone: channels other than the bell wait."""
     await services.notifications.set_quiet(
@@ -373,7 +373,7 @@ async def set_quiet_hours(
 
 @router.patch("/channels/{channel_id}", operation_id="updateNotificationChannel")
 async def update_channel(
-    channel_id: UUID, body: NotificationChannelIn, services: ServicesDep, user: CurrentUser
+    channel_id: UUID, body: NotificationChannelIn, services: ServicesDep, user: WholeAccountUser
 ) -> NotificationChannelOut:
     """Turns a channel on or off, or changes its delivery mode (digests)."""
     try:
@@ -409,7 +409,7 @@ async def push_key(services: ServicesDep, user: CurrentUser) -> PushKeyOut:
 
 @router.post("/channels", operation_id="addNotificationChannel", status_code=201)
 async def add_channel(
-    body: NotificationChannelCreate, services: ServicesDep, user: CurrentUser
+    body: NotificationChannelCreate, services: ServicesDep, user: WholeAccountUser
 ) -> NotificationChannelOut:
     """Adds a channel (ntfy and other services through Apprise). It accepts high and
     urgent notifications until the preferences say otherwise."""
@@ -423,7 +423,7 @@ async def add_channel(
 
 
 @router.delete("/channels/{channel_id}", operation_id="deleteNotificationChannel", status_code=204)
-async def delete_channel(channel_id: UUID, services: ServicesDep, user: CurrentUser) -> None:
+async def delete_channel(channel_id: UUID, services: ServicesDep, user: WholeAccountUser) -> None:
     """Removes an added channel; the bell and e-mail cannot be removed."""
     try:
         await services.notifications.delete_channel(user.user.id, channel_id)
@@ -439,7 +439,7 @@ test_limiter = RateLimiter(limit=10, window=60)
 
 @router.post("/channels/{channel_id}/test", operation_id="testNotificationChannel")
 async def test_channel(
-    channel_id: UUID, body: ChannelTestIn, services: ServicesDep, user: CurrentUser
+    channel_id: UUID, body: ChannelTestIn, services: ServicesDep, user: WholeAccountUser
 ) -> ChannelTestOut:
     """Sends a test to one channel, whatever the preferences and the quiet hours."""
     key = f"user:{user.user.id}"

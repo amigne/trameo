@@ -119,7 +119,7 @@ Dans l'onglet **Jetons d'API**, cliquez sur **Nouveau jeton**, puis choisissez :
 - un **Nom**, pour vous rappeler à quoi sert le jeton ;
 - l'**Accès** : **Lecture seule**, ou **Lecture et écriture** ;
 - quand il **Expire après** : 7, 30 ou 90 jours, 1 an, ou **Sans expiration** ;
-- les **Espaces** qu'il atteint : **Tous mes espaces, y compris les futurs**, ou **Seulement ces espaces :** ceux que vous cochez.
+- les **Espaces** qu'il atteint : **Tous mes espaces, y compris les futurs**, ou **Seulement ces espaces :** ceux que vous cochez. Un jeton limité à certains espaces ne peut pas modifier vos réglages de notification.
 
 Cliquez sur **Créer le jeton**. Le jeton n'est affiché qu'une fois : cliquez sur **Copier**, gardez-le en lieu sûr, puis cliquez sur **Terminé**.
 

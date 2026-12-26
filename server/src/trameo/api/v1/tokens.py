@@ -13,8 +13,9 @@ from pydantic import AwareDatetime, BaseModel, Field
 
 from trameo.access import allows
 from trameo.api.errors import ApiError
-from trameo.api.security import CurrentAdmin, ServicesDep, SessionOnlyUser
+from trameo.api.security import CurrentAdmin, ServicesDep, SessionOnlyUser, login_required
 from trameo.identity import IdentityError
+from trameo.identity.service import SessionEnded
 from trameo.identity.tokens import MAX_TOKEN_NAME, OwnedToken, TokenInfo
 
 router = APIRouter(tags=["tokens"])
@@ -114,7 +115,10 @@ async def create_token(
             access=body.access,
             workspace_ids=body.workspace_ids,
             expires_at=body.expires_at,
+            session=user.session,
         )
+    except SessionEnded as exc:
+        raise login_required() from exc
     except IdentityError as exc:
         raise ApiError.of(status.HTTP_422_UNPROCESSABLE_CONTENT, exc) from exc
     return NewTokenOut(**TokenOut.of(token).model_dump(), token=secret)

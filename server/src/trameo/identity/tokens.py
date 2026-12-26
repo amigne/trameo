@@ -152,13 +152,15 @@ class TokenService:
         oauth: tuple[UUID, bytes, datetime] | None = None,
         code: bytes | None = None,
         password_hash: str | None = None,
+        session: bytes | None = None,
     ) -> tuple[str, TokenInfo]:
         """Creates a token; returns its secret, shown once, and what is kept of it. The
         caller checks that `workspace_ids` are workspaces of the account. `oauth`: the
         client, the digest of the refresh token and its end, for a token given to an
         application (#498). `code`: the digest of the authorization code it is given for,
         used up along with it: a password changed meanwhile removes one or the other.
-        `password_hash`: the digest the password was checked against (`SignIn`)."""
+        `password_hash`: the digest the password was checked against (`SignIn`).
+        `session`: the session that asks; nothing is created once it has ended."""
         name = normalize_token_name(name)
         if access not in TOKEN_ACCESS:
             raise InvalidTokenAccess("Unknown access: read or write")
@@ -167,7 +169,7 @@ class TokenService:
         secret = new_secret()
         async with self._engine.begin() as conn:
             # One account at a time: two creations cannot both pass the limit.
-            await lock_account(conn, user_id, password_hash)
+            await lock_account(conn, user_id, password_hash, session)
             if code is not None:
                 used = await conn.execute(delete(OAuthCode).where(OAuthCode.code_hash == code))
                 if not used.rowcount:

@@ -1,5 +1,7 @@
 """Native clients (#91, ADR 0041): device sign-in, sync tickets."""
 
+import asyncio
+
 import httpx
 import pytest
 from websockets.asyncio.client import connect
@@ -9,6 +11,7 @@ from tests.conftest import PASSWORD, Account
 from tests.yclient import YClient, eventually
 from trameo.api.security import ticket_without_cookie
 from trameo.api.sync_tickets import SyncTickets
+from trameo.identity.service import IdentityService
 
 pytestmark = pytest.mark.db
 
@@ -273,3 +276,21 @@ async def test_a_new_digest_does_not_bring_an_old_password_back(
         await identity.open_session(checked.user.id, None, password_hash=checked.password_hash)
     assert await identity.authenticate(alice.email, PASSWORD) is None
     assert await identity.authenticate(alice.email, "remis par la machine") is not None
+
+
+async def test_a_session_that_ends_while_its_connection_opens(
+    server_url: str, alice: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    resolve = IdentityService.resolve_session
+
+    async def resolved(self: IdentityService, token: str, *, touch: bool = True) -> object:
+        # The second look, once the connection is known to whoever closes them.
+        return await resolve(self, token) if touch else None
+
+    monkeypatch.setattr(IdentityService, "resolve_session", resolved)
+    async with connect(server_url, additional_headers=alice.headers) as socket:
+        with pytest.raises(ConnectionClosed) as info:
+            async with asyncio.timeout(5):
+                await socket.recv()
+        assert info.value.rcvd is not None
+        assert info.value.rcvd.code == 4401

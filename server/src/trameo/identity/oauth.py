@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from trameo.identity.credentials import token_hash
 from trameo.identity.models import ApiToken, OAuthClient, OAuthCode, User
-from trameo.identity.service import IdentityError
+from trameo.identity.service import IdentityError, lock_account
 from trameo.identity.tokens import MAX_TOKEN_NAME, TokenInfo, TokenService, new_secret
 
 ACCESS_LIFETIME: Final = timedelta(hours=1)
@@ -402,10 +402,13 @@ class OAuthService:
         challenge: str,
         access: str,
         workspace_ids: list[UUID] | None,
+        session: bytes,
     ) -> str:
+        """`session`: the session that agrees; no code is given once it has ended."""
         code = CODE_PREFIX + secrets.token_urlsafe(32)
         now = datetime.now(UTC)
         async with self._engine.begin() as conn:
+            await lock_account(conn, user_id, session=session)
             await conn.execute(
                 insert(OAuthCode).values(
                     code_hash=token_hash(code),

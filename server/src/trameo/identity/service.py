@@ -170,12 +170,20 @@ class InvitationInfo:
     accepted_at: datetime | None
 
 
+class SessionEnded(IdentityError):
+    code = "session_ended"
+
+
 async def lock_account(
-    conn: AsyncConnection, user_id: UUID, password_hash: str | None = None
+    conn: AsyncConnection,
+    user_id: UUID,
+    password_hash: str | None = None,
+    session: bytes | None = None,
 ) -> None:
     """Holds the account until the end of the transaction. `password_hash`: the digest its
-    password was checked against. A change of password, or an account disabled, then comes
-    either before, and is seen here, or after, and removes what this transaction adds."""
+    password was checked against; `session`: the session that asks. A change of password, or
+    an account disabled, then comes either before, and is seen here, or after, and removes
+    what this transaction adds."""
     row = (
         await conn.execute(
             select(User.password_hash, User.disabled_at).where(User.id == user_id).with_for_update()
@@ -185,6 +193,12 @@ async def lock_account(
         row is None or row.password_hash != password_hash or row.disabled_at is not None
     ):
         raise WrongPassword("Incorrect address or password")
+    if session is not None:
+        open_still = await conn.scalar(
+            select(Session.user_id).where(Session.token_hash == session, Session.user_id == user_id)
+        )
+        if open_still is None or row is None or row.disabled_at is not None:
+            raise SessionEnded("This session has ended: sign in again")
 
 
 def _user(row: object) -> UserInfo:

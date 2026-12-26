@@ -286,7 +286,11 @@ async def sync_endpoint(websocket: WebSocket) -> None:
     watcher = asyncio.create_task(watch_session(checker, token, peer))
     close_code: int | None = None
     try:
-        close_code = await answer(hub, peer, inbox)
+        # Ended while the connection was opening: whoever closes connections did not see it.
+        if await checker.resolve_session(token, touch=False) is None:
+            close_code = CLOSE_UNAUTHORIZED
+        else:
+            close_code = await answer(hub, peer, inbox)
     except WebSocketDisconnect:
         pass
     finally:
