@@ -1019,7 +1019,7 @@ class AiService:
                     .values(
                         user_id=user_id,
                         workspace_id=workspace_id,
-                        key_id=key.id,
+                        key_id=select(AiKey.id).where(AiKey.id == key.id).scalar_subquery(),
                         level=key.level,
                         provider=key.provider,
                         model=model,

@@ -335,6 +335,7 @@ def test_a_tar_compressed_in_several_streams_is_read_whole(tmp_path: Path, compr
         "[a *b* " + "c *d* " * 5000 + "](https://a.example/" + "x" * 30_000 + ")",
         "![a] " * 6000 + "\n\n[a]: https://a.example/" + "x" * 30_000,
         "[a] " * 6000 + "\n\n[a]: Missing" + "x" * 30_000,
+        "<u><sup><sub><mark><s><b><i>" + "a\n" * 50_000,
     ],
 )
 def test_what_a_page_repeats_does_not_multiply_its_size(text: str) -> None:
@@ -351,6 +352,7 @@ def test_a_long_page_of_links_is_converted() -> None:
         "\n".join(f"- [file]({signed}{i})" for i in range(1500)),
         "\n".join(f"- [site {i}]({address}{i})" for i in range(9000)),
         "\n".join(f"- <{address}{i}>" for i in range(9000)),
+        "\n\n".join("***a** b* `c` ~~d~~\n" * 5 for i in range(4000)),
     ):
         out = convert(text, _NoLinks(), Options("api"))
         assert out.imported_blocks == 0, out.warnings

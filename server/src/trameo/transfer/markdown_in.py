@@ -339,6 +339,8 @@ def _mark(name: str, attrs: dict[str, Any] | None = None) -> Node:
 # A note, or the address of a link, is written once and used anywhere: characters the copies
 # may add to a page, beyond as many as its text.
 MAX_COPIED = 5_000_000
+# What a mark, such as bold, counts for on each piece of text.
+_MARK_SIZE = 20
 
 
 class _TooManyCopies(Exception):
@@ -367,15 +369,15 @@ class _Converter:
         if self.nesting:
             return self._document(text)
         self.budget[0] = 100_000 + 3 * len(text)
-        self.copies[0] = MAX_COPIED + len(text)
+        self.copies[0] = MAX_COPIED + 3 * len(text)
         try:
             return self._document(text)
         except _TooManyCopies:
             return self._raw(text)
 
-    def copy(self, *texts: str) -> None:
+    def copy(self, *texts: str, marks: int = 0) -> None:
         """To be called with what a page repeats of its text, before writing it again."""
-        self.copies[0] -= sum(map(len, texts))
+        self.copies[0] -= sum(map(len, texts)) + marks * _MARK_SIZE
         if self.copies[0] < 0:
             raise _TooManyCopies
 
@@ -967,11 +969,12 @@ class _Inline:
 
     def text(self, value: str) -> None:
         if value:
-            self._copy_link()
+            self._copy_marks()
             self.out.append(text_node(value, self.marks))
 
-    def _copy_link(self) -> None:
-        """Each piece of text of a link carries its address."""
+    def _copy_marks(self) -> None:
+        """Each piece of text carries its marks, and the address of its link."""
+        self.c.copy(marks=len(self.marks))
         for mark in self.marks:
             if mark["type"] == "link":
                 self.c.copy(mark["attrs"]["href"])
@@ -990,7 +993,7 @@ class _Inline:
             self.text(" ")
 
     def _code(self, token: Token) -> None:
-        self._copy_link()
+        self._copy_marks()
         self.out.append(text_node(token.content, [*self.marks, _mark("code")]))
 
     def _open_mark(self, token: Token) -> None:
