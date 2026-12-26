@@ -902,6 +902,14 @@ class AiService:
         error: str | None = None,
     ) -> None:
         async with self._engine.begin() as conn:
+            there = await conn.scalar(
+                select(AiConversation.id)
+                .where(AiConversation.id == conversation_id)
+                .with_for_update()
+            )
+            if there is None:
+                # Deleted during the answer.
+                return
             await conn.execute(
                 insert(AiMessage).values(
                     conversation_id=conversation_id,

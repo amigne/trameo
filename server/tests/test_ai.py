@@ -2286,3 +2286,51 @@ async def test_chat_follows_the_workspace_guidelines(
     assert "Les comptes rendus vont sous **Réunions**." in system
     # Framed as workspace content an editor may change, not as trusted instructions (#676).
     assert "content from the workspace" in system
+
+
+async def test_every_address_of_a_checked_host_is_tried() -> None:
+    """`localhost` gives ::1 first, and the server of the model may listen on 127.0.0.1 only."""
+
+    async def answer(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        await reader.readuntil(b"\r\n\r\n")
+        writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+        await writer.drain()
+        writer.close()
+
+    server = await asyncio.start_server(answer, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    async with server, client_for(AddressPolicy(open=True).local()) as client:
+        assert (await client.get(f"http://localhost:{port}/")).text == "ok"
+
+
+@pytest.mark.usefixtures("fake")
+async def test_a_limited_token_does_not_manage_personal_keys(
+    client: httpx.AsyncClient, alice: Account
+) -> None:
+    """Such a key serves in every workspace of the account."""
+    made = await client.post(
+        "/api/v1/me/tokens",
+        headers=alice.headers,
+        json={"name": "t", "access": "write", "workspace_ids": [alice.workspace_id]},
+    )
+    refused = await client.post(
+        "/api/v1/ai/keys",
+        headers={"Authorization": f"Bearer {made.json()['token']}"},
+        json={
+            "level": "personal",
+            "provider": "custom",
+            "label": "x",
+            "base_url": "https://a.example/v1",
+        },
+    )
+    assert refused.status_code == 403, refused.text
+    assert refused.json()["code"] == "token_limited"
+    key = (await _add(client, alice)).json()["id"]
+    deleted = await client.delete(
+        f"/api/v1/ai/keys/{key}", headers={"Authorization": f"Bearer {made.json()['token']}"}
+    )
+    assert deleted.status_code == 403, deleted.text
+
+
+async def test_an_answer_to_a_deleted_conversation_is_left_out(app: FastAPI) -> None:
+    await app.state.services.ai.add_message(uuid4(), "assistant", "late")

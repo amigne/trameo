@@ -295,7 +295,9 @@ async def test_an_answer_cut_after_a_tool_is_counted(
                 raise ProviderError("unavailable")
             yield Done(Usage(50_000, 50_000))
 
-        async def add_message(self, *args: Any, **kwargs: Any) -> None: ...
+        async def add_message(self, *args: Any, **kwargs: Any) -> None:
+            # Counted before anything that may fail.
+            assert recorded
 
         async def record_usage(self, **usage: Any) -> None:
             recorded.append((usage["input_tokens"], usage["output_tokens"], usage["estimated"]))

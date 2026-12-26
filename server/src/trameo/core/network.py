@@ -11,6 +11,7 @@ Redirects are never followed by the client: a caller that accepts them follows e
 itself, through the same guard.
 """
 
+import contextlib
 import ipaddress
 import os
 import socket
@@ -188,8 +189,14 @@ class GuardedBackend(httpcore.AsyncNetworkBackend):
             addresses = [ipaddress.ip_address(str(info[4][0]).split("%")[0]) for info in infos]
         if not addresses or not all(self._policy.allows(a, host) for a in addresses):
             raise BlockedAddress(host)
+        for address in addresses[:-1]:
+            # Such as a server on 127.0.0.1 only, when `localhost` gives ::1 first.
+            with contextlib.suppress(httpcore.ConnectError):
+                return await self._inner.connect_tcp(
+                    str(address), port, timeout, local_address, socket_options
+                )
         return await self._inner.connect_tcp(
-            str(addresses[0]), port, timeout, local_address, socket_options
+            str(addresses[-1]), port, timeout, local_address, socket_options
         )
 
     async def connect_unix_socket(
