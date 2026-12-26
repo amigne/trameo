@@ -438,6 +438,7 @@ async def test_a_limited_token_does_not_choose_where_notifications_go(
         ("PUT", "/quiet-hours", quiet),
         ("DELETE", f"/channels/{uuid4()}", None),
         ("POST", f"/channels/{uuid4()}/test", {}),
+        ("POST", "/read", {}),
     ):
         refused = await client.request(
             method, base + path, headers={"Authorization": f"Bearer {limited}"}, json=body

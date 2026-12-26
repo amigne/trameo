@@ -4,6 +4,7 @@ the channels, the preferences per event type and the quiet hours.
 The bell lists the notifications it accepted; those of pages the account can no longer
 read are left out."""
 
+from collections.abc import Mapping
 from datetime import datetime, time
 from typing import Annotated, Any
 from uuid import UUID
@@ -14,7 +15,7 @@ from pydantic import BaseModel, Field
 from trameo.access import allows
 from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
-from trameo.api.security import CurrentUser, RateLimiter, ServicesDep, WholeAccountUser
+from trameo.api.security import CurrentUser, RateLimiter, ServicesDep, WholeAccountUser, limited
 from trameo.core.i18n import current_language, tr
 from trameo.core.notify import Severity
 from trameo.core.webpush import b64url, vapid_of
@@ -215,6 +216,13 @@ def _not_found() -> ApiError:
     return ApiError(404, "notification_channel_not_found", "Channel not found")
 
 
+def _workspace(payload: Mapping[str, Any]) -> UUID | None:
+    try:
+        return UUID(str(payload.get("workspace_id")))
+    except ValueError:
+        return None
+
+
 @router.get("", operation_id="listNotifications")
 async def list_notifications(services: ServicesDep, user: CurrentUser) -> NotificationsOut:
     """The latest notifications of the bell, the most recent first, how many are unread,
@@ -246,6 +254,8 @@ async def list_notifications(services: ServicesDep, user: CurrentUser) -> Notifi
         if n.page_id is not None and (
             page is None or not allows(roles.get(page.workspace_id), "read")
         ):
+            continue
+        if n.page_id is None and limited(user) and _workspace(n.payload) not in roles:
             continue
         actor_name = actors.get(n.actor_id or "")
         event_type = notifications.registry.event_types.get(n.event_type)
@@ -287,7 +297,7 @@ async def list_notifications(services: ServicesDep, user: CurrentUser) -> Notifi
 
 
 @router.post("/read", operation_id="markNotificationsRead", status_code=204)
-async def mark_read(body: ReadIn, services: ServicesDep, user: CurrentUser) -> None:
+async def mark_read(body: ReadIn, services: ServicesDep, user: WholeAccountUser) -> None:
     """Marks notifications read: those given, or all of them."""
     await services.notifications.mark_read(user.user.id, body.ids)
 

@@ -207,17 +207,27 @@ async def session_user(user: Annotated[SessionUser, Depends(current_user)]) -> S
     return user
 
 
-async def whole_account_user(
-    user: Annotated[SessionUser, Depends(current_user)],
-) -> SessionUser:
-    """What applies to every workspace of the account, such as where its notifications go:
-    not for a personal access token limited to some of them."""
-    if user.token is not None and user.token.workspaces is not None:
+def limited(user: SessionUser) -> bool:
+    """A personal access token limited to some workspaces."""
+    return user.token is not None and user.token.workspaces is not None
+
+
+def require_whole_account(user: SessionUser) -> None:
+    """Refuses such a token what applies to every workspace of the account."""
+    if limited(user):
         raise ApiError(
             status.HTTP_403_FORBIDDEN,
             "token_limited",
             "Not available with an access token limited to some workspaces",
         )
+
+
+async def whole_account_user(
+    user: Annotated[SessionUser, Depends(current_user)],
+) -> SessionUser:
+    """What applies to every workspace of the account, such as where its notifications go:
+    not for a personal access token limited to some of them."""
+    require_whole_account(user)
     return user
 
 
