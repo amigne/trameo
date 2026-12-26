@@ -7,8 +7,13 @@ guard (never the server's own network), redirects followed hop by hop, images on
 a size limit. The page's Content-Security-Policy then allows images from Trameo only.
 """
 
+import asyncio
+import contextlib
+from collections.abc import AsyncIterator
 from typing import Annotated, Final, Literal
 from urllib.parse import urljoin
+from uuid import UUID
+from weakref import WeakValueDictionary
 
 import httpx
 from fastapi import APIRouter, Query, Request, Response, status
@@ -38,10 +43,33 @@ ip_limiter = RateLimiter(limit=600, window=60)
 # Raster images only: an SVG may carry scripts.
 IMAGE_TYPES: Final = frozenset({"image/png", "image/jpeg", "image/gif", "image/webp", "image/avif"})
 TIMEOUT: Final = httpx.Timeout(20.0, connect=10.0)
+# From the request to the last byte, the wait for a turn included: a host could otherwise
+# hold a request, and the image it has already sent, for as long as it likes.
+MAX_SECONDS: Final = 30.0
+# Images fetched at once, each held in memory: for an account, and for the instance.
+MAX_AT_ONCE: Final = 16
+MAX_PER_ACCOUNT: Final = 6
 SANDBOX: Final = "default-src 'none'; sandbox; frame-ancestors 'none'"
 
 # Replaces the network in tests.
 transport: httpx.AsyncBaseTransport | None = None
+
+
+class _Turns:
+    def __init__(self) -> None:
+        self._all = asyncio.Semaphore(MAX_AT_ONCE)
+        self._accounts: WeakValueDictionary[UUID, asyncio.Semaphore] = WeakValueDictionary()
+
+    @contextlib.asynccontextmanager
+    async def turn(self, account: UUID) -> AsyncIterator[None]:
+        own = self._accounts.get(account)
+        if own is None:
+            own = self._accounts[account] = asyncio.Semaphore(MAX_PER_ACCOUNT)
+        async with own, self._all:
+            yield
+
+
+_turns = _Turns()
 
 
 def _unavailable() -> ApiError:
@@ -73,6 +101,14 @@ async def external_cover(
             "Too many cover images requested: try again in a moment",
             headers={"Retry-After": str(wait)},
         )
+    try:
+        async with asyncio.timeout(MAX_SECONDS), _turns.turn(user.user.id):
+            return await _fetch(url)
+    except TimeoutError as exc:
+        raise _unavailable() from exc
+
+
+async def _fetch(url: str) -> Response:
     async with httpx.AsyncClient(
         transport=transport or GuardedTransport(AddressPolicy.restricted(())),
         timeout=TIMEOUT,

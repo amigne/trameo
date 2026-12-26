@@ -1,6 +1,7 @@
 """Cover images given by address, relayed by the server (#129)."""
 
-from collections.abc import Iterator
+import asyncio
+from collections.abc import AsyncIterator, Iterator
 
 import httpx
 import pytest
@@ -100,3 +101,49 @@ async def test_relays_per_account_are_limited(
     assert refused.json()["code"] == "too_many_requests"
     assert int(refused.headers["retry-after"]) >= 1
     assert len(remote) == 2
+
+
+class _Drip(httpx.AsyncBaseTransport):
+    """A host that sends an image without ever ending it."""
+
+    open = 0
+    most = 0
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        async def body() -> AsyncIterator[bytes]:
+            self.open += 1
+            self.most = max(self.most, self.open)
+            try:
+                while True:
+                    yield b"\0"
+                    await asyncio.sleep(0.01)
+            finally:
+                self.open -= 1
+
+        stream = body()
+
+        class Stream(httpx.AsyncByteStream):
+            def __aiter__(self) -> AsyncIterator[bytes]:
+                return stream
+
+            async def aclose(self) -> None:
+                await stream.aclose()  # type: ignore[attr-defined]
+
+        return httpx.Response(200, headers={"content-type": "image/png"}, stream=Stream())
+
+
+async def test_a_host_cannot_hold_images_without_end(
+    client: httpx.AsyncClient, alice: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    drip = _Drip()
+    monkeypatch.setattr(covers, "transport", drip)
+    monkeypatch.setattr(covers, "MAX_SECONDS", 0.5)
+    got = await asyncio.gather(
+        *(
+            client.get(URL, headers=alice.headers, params={"url": f"https://a.example/{i}.png"})
+            for i in range(20)
+        )
+    )
+    assert {g.status_code for g in got} == {502}
+    assert 0 < drip.most <= covers.MAX_PER_ACCOUNT
+    assert drip.open == 0
