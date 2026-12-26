@@ -1522,6 +1522,8 @@ async def _turn(
     usage: Usage | None = None
     error: str | None = None
     paused: PendingTurn | None = None
+    # What the model wrote since its last count of tokens; None once counted.
+    uncounted: list[str] | None = None
     toolbox = Toolbox(services)
     if meta is not None:
         yield _event("meta", meta)
@@ -1591,6 +1593,7 @@ async def _turn(
             if paused is not None:
                 break
             text: list[str] = []
+            uncounted = text
             calls: tuple[ToolCall, ...] = ()
             offered = toolbox.specs if rounds < MAX_ROUNDS else []
             async for event in services.ai.stream(
@@ -1604,6 +1607,7 @@ async def _turn(
                     calls = event.calls
                 elif isinstance(event, Done):
                     usage = _add_usage(usage, event.usage)
+                    uncounted = None
             if not calls:
                 break
             rounds += 1
@@ -1622,6 +1626,12 @@ async def _turn(
         with anyio.CancelScope(shield=True):
             await toolbox.close()
             answer_text = "".join(written)
+            sent = [system, *(m.content for m in messages)]
+            if usage is not None and uncounted is not None and (uncounted or error == "stopped"):
+                # Interrupted after the rounds already counted.
+                asked = sum(estimate_tokens(part) for part in sent)
+                told = estimate_tokens("".join(uncounted))
+                usage = _add_usage(usage, Usage(asked, told, estimated=True))
             if answer_text or error:
                 await services.ai.add_message(
                     conversation_id, "assistant", answer_text, model=model, error=error
@@ -1633,7 +1643,7 @@ async def _turn(
                 key=key,
                 model=model,
                 feature="chat",
-                sent=[system, *(m.content for m in messages)],
+                sent=sent,
                 text=answer_text,
                 usage=usage,
                 error=error,
