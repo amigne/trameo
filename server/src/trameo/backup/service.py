@@ -242,7 +242,7 @@ def sealings_from(s: Any, *, check: bool = False) -> tuple[Sealing | None, tuple
             logger.warning(
                 "TRAMEO_BACKUP_KEY and TRAMEO_BACKUP_PUBLIC_KEY are deprecated: backups are"
                 " sealed in the former format until TRAMEO_BACKUP_RECIPIENTS is set (age,"
-                " post-quantum; see the backup guide). They will be refused from 0.6.0."
+                " post-quantum; see the backup guide). They will be refused from 0.7.0."
             )
         return former, ()
     if check:

@@ -196,7 +196,7 @@ An attached file `blobs/sha256/ab/cd/<digest>.<key id>` opens the same way; its 
 Before 0.4.0, backups were encrypted with `TRAMEO_BACKUP_KEY` (secret key), or `TRAMEO_BACKUP_PUBLIC_KEY` and `TRAMEO_BACKUP_PRIVATE_KEY`. These keys are deprecated:
 
 - set `TRAMEO_BACKUP_RECIPIENTS`, and keep the former keys: new backups are encrypted with age, and the former keys only read back the older backups, until the retention removes them. Then remove them from `.env`;
-- alone, the former keys still encrypt new backups, with a warning in the worker's log, until 0.6.0. Backups in the former format can be read back until 1.0.0.
+- alone, the former keys still encrypt new backups, with a warning in the worker's log, until 0.7.0. Backups in the former format can be read back until 1.0.0.
 
 ## 6. Restoring
 

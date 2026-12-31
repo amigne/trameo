@@ -196,7 +196,7 @@ Un fichier joint `blobs/sha256/ab/cd/<empreinte>.<id de clé>` s'ouvre de la mê
 Avant 0.4.0, les sauvegardes étaient chiffrées avec `TRAMEO_BACKUP_KEY` (clé secrète), ou `TRAMEO_BACKUP_PUBLIC_KEY` et `TRAMEO_BACKUP_PRIVATE_KEY`. Ces clés sont dépréciées :
 
 - réglez `TRAMEO_BACKUP_RECIPIENTS` et gardez les anciennes clés : les nouvelles sauvegardes sont chiffrées avec age, et les anciennes clés ne servent plus qu'à relire les sauvegardes plus anciennes, jusqu'à ce que la rétention les supprime. Retirez-les alors de `.env` ;
-- seules, les anciennes clés chiffrent encore les nouvelles sauvegardes, avec un avertissement dans le journal du worker, jusqu'à 0.6.0. Les sauvegardes de l'ancien format restent relisibles jusqu'à 1.0.0.
+- seules, les anciennes clés chiffrent encore les nouvelles sauvegardes, avec un avertissement dans le journal du worker, jusqu'à 0.7.0. Les sauvegardes de l'ancien format restent relisibles jusqu'à 1.0.0.
 
 ## 6. Restaurer
 
