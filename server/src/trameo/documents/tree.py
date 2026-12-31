@@ -63,7 +63,7 @@ from trameo.core.i18n import tr
 from trameo.core.page_width import DEFAULT_PAGE_WIDTH, PageWidth
 from trameo.core.planned import Cover, PlannedCollection, PlannedValue
 from trameo.documents.covers import COVER
-from trameo.documents.properties import MAX_TITLE, PropertyWriter
+from trameo.documents.properties import MAX_TITLE, Losses, PropertyWriter
 
 SCHEMA_VERSION = 2
 PAGES = "pages"
@@ -610,6 +610,7 @@ def add_items(
     created_by: UUID | None = None,
     synced: Sequence[UUID] = (),
     default_width: PageWidth = DEFAULT_PAGE_WIDTH,
+    losses: Losses | None = None,
 ) -> bytes:
     """Adds items to a workspace's tree, in the order of the list, and returns the
     matching update (for the hub to broadcast).
@@ -619,6 +620,7 @@ def add_items(
     from `tag_colors` (gray otherwise); an existing tag keeps its own. `synced` are the
     contents of synced blocks the items show (ADR 0028).
     `default_width`: the width of the pages that have none (#1039).
+    `losses` receives what the properties could not hold.
     """
     colors = {tag_key(name): color for name, color in (tag_colors or {}).items()}
     before = doc.get_state()
@@ -631,7 +633,7 @@ def add_items(
             last[under] = node.order
     known = {tag_key(t.name): t.id for t in read_tags(doc).tags}
     with doc.transaction(origin="import"):
-        properties = PropertyWriter(doc)
+        properties = PropertyWriter(doc, losses)
 
         def tag_named(name: str) -> UUID | None:
             cleaned = clean_tag_name(name)

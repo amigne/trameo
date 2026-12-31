@@ -13,12 +13,13 @@ from typing import Any
 import httpx
 import pytest
 from fastapi import FastAPI
-from pycrdt import Map, XmlFragment
+from pycrdt import Doc, Map, XmlFragment
 
 from tests.conftest import Account
 from trameo.blocks import BlockRegistry, fragment_to_json, installed_modules
-from trameo.documents import read_tags, read_tree
-from trameo.documents.properties import page_values, read_properties
+from trameo.core.planned import PlannedValue
+from trameo.documents import NewItem, add_items, read_tags, read_tree
+from trameo.documents.properties import Losses, page_values, read_properties, write_database
 from trameo.transfer import Archive, ArchiveError, build_plan
 from trameo.transfer.archive import MAX_TAR_HEADER
 from trameo.transfer.markdown_in import (
@@ -638,6 +639,48 @@ async def _wait(client: httpx.AsyncClient, account: Account, job: str) -> dict[s
             return body
         await asyncio.sleep(0.05)
     raise AssertionError("import trop long")
+
+
+def test_the_values_an_import_cannot_hold_are_counted() -> None:
+    """#1220: choices past the most of a property, long texts, properties past the most."""
+    rows = [
+        (
+            uuid.uuid4(),
+            [
+                PlannedValue("Author", "multiSelect", ["Common", f"Author {n}"]),
+                PlannedValue("Notes", "text", "x" * (2001 if n < 2 else 2000)),
+            ],
+        )
+        for n in range(202)
+    ]
+    losses = Losses()
+    write_database(Doc(), [], rows, losses=losses)
+    assert losses.warnings() == [
+        "Author: 3 value(s) left out, past the 200 choices of a property",
+        "Notes: 2 text(s) cut after 2000 characters",
+    ]
+
+    values = tuple(PlannedValue(f"P{n}", "number", n) for n in range(202))
+    losses = Losses()
+    page = NewItem(uuid.uuid4(), "page", "A", properties=values)
+    add_items(Doc(), [page], None, losses=losses)
+    assert losses.warnings() == [
+        f"P{n}: 1 value(s) left out, past the limit of 200 properties" for n in (200, 201)
+    ]
+
+
+@pytest.mark.db
+async def test_an_import_says_what_it_left_out(client: httpx.AsyncClient, alice: Account) -> None:
+    """#1220: the report of the import holds the values left out."""
+    names = ", ".join(f"Author {n}" for n in range(201))
+    data = zip_bytes({"A.md": f"---\nauthors: [{names}]\n---\nText"})
+    url = f"/api/v1/workspaces/{alice.workspace_id}/imports?source=markdown"
+    response = await client.post(url, headers=alice.headers, content=data)
+    job = await _wait(client, alice, response.json()["id"])
+    assert job["status"] == "done", job
+    assert job["report"]["warnings"] == [
+        "authors: 1 value(s) left out, past the 200 choices of a property"
+    ]
 
 
 @pytest.mark.db
