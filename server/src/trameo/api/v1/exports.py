@@ -1,14 +1,15 @@
-"""Workspace exports, prepared by the worker: a zip of Markdown files (#12, ADR 0029), or a
-Trameo archive to move the workspace to another instance (#11, ADR 0034).
+"""Exports prepared by the worker: a workspace as a zip of Markdown files (#12, ADR 0029) or
+of HTML files (#101, ADR 0064), or as a Trameo archive to move it to another instance (#11,
+ADR 0034); a page or a folder as HTML.
 
     curl -X POST "https://notes.example.org/api/v1/workspaces/<ws>/exports?format=trameo" \\
          -H "Cookie: trameo_session=…"
     curl "https://notes.example.org/api/v1/exports/<export>/archive" -OJ \\
          -H "Cookie: trameo_session=…"
 
-Only the owners of a workspace may export it: the archive holds all of it at once. An
-export belongs to the owner who asked for it: only they see it and download it, while
-they are still an owner.
+Only the owners of a workspace may export it: the archive holds all of it at once. Whoever
+may read a page or a folder may export it. An export belongs to the person who asked for
+it: only they see it and download it, while they still have that access.
 """
 
 from datetime import datetime
@@ -20,10 +21,14 @@ from fastapi import APIRouter, status
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
+from trameo.access import Action
 from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, ServicesDep
+from trameo.api.v1.pages import page_access
 from trameo.api.v1.workspaces import require
+from trameo.core.i18n import tr
+from trameo.documents.models import Page
 from trameo.identity import SessionUser
 from trameo.transfer import ExportInfo, ExportJobs
 from trameo.transfer.exports import KEEP, ExportFormat
@@ -31,12 +36,18 @@ from trameo.transfer.workspace_archive import SUFFIX
 
 router = APIRouter(tags=["exports"])
 
+# Exports of pages one person may have waiting or running.
+MAX_RUNNING = 3
+
 
 class ExportOut(BaseModel):
     id: UUID
     workspace_id: UUID
     status: Literal["pending", "running", "done", "failed", "expired"]
     format: ExportFormat
+    # The page or folder exported; None: the whole workspace.
+    page_id: UUID | None
+    subpages: bool
     done: int
     total: int
     size: int
@@ -56,6 +67,8 @@ class ExportOut(BaseModel):
             workspace_id=job.workspace_id,
             status=job.status,  # type: ignore[arg-type]
             format=job.format,  # type: ignore[arg-type]
+            page_id=job.page_id,
+            subpages=job.subpages,
             done=job.done,
             total=job.total,
             size=job.size,
@@ -87,15 +100,18 @@ async def start_export(
     user: CurrentUser,
     format: ExportFormat = "markdown",
 ) -> ExportOut:
-    """Asks the worker for an export of the whole workspace: Markdown files, or a Trameo
-    archive. An export of the same workspace in the same format still waiting or running
+    """Asks the worker for an export of the whole workspace: Markdown files, HTML files, or
+    a Trameo archive. An export of the same workspace in the same format still waiting or running
     is given back instead of starting another."""
     await require(services, user, workspace_id, "manage")
     jobs = _jobs(services)
     waiting = await jobs.unfinished(workspace_id, user.user.id, format)
     if waiting is not None:
         return ExportOut.of(waiting)
-    job = await jobs.create(workspace_id, user.user.id, format)
+    return await _start(jobs, await jobs.create(workspace_id, user.user.id, format))
+
+
+async def _start(jobs: ExportJobs, job: ExportInfo) -> ExportOut:
     from trameo.jobs.app import app, export_workspace
 
     try:
@@ -109,13 +125,68 @@ async def start_export(
     return ExportOut.of(job)
 
 
+@router.post(
+    "/pages/{page_id}/exports",
+    operation_id="startPageExport",
+    status_code=status.HTTP_202_ACCEPTED,
+    responses={
+        404: {"description": "unknown page"},
+        429: {"description": "too many exports already waiting"},
+    },
+)
+async def start_page_export(
+    page_id: UUID, services: ServicesDep, user: CurrentUser, subpages: bool = True
+) -> ExportOut:
+    """Asks the worker for an HTML export of a page, a folder or a database, with what is
+    under it (`subpages`) or alone. It takes the place of the person's earlier exports of
+    pages; the same one still waiting or running is given back instead."""
+    page = await _exported_page(services, user, page_id)
+    jobs = _jobs(services)
+    who = user.user.id
+    waiting = await jobs.unfinished(page.workspace_id, who, "html", page_id, subpages)
+    if waiting is not None:
+        return ExportOut.of(waiting)
+    if await jobs.running_pages(who) >= MAX_RUNNING:
+        raise ApiError(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "export_busy",
+            "Other exports are still being prepared",
+        )
+    for old in await jobs.replace_pages(who):
+        (services.settings.exports_dir / f"{old}.zip").unlink(missing_ok=True)
+    return await _start(jobs, await jobs.create(page.workspace_id, who, "html", page_id, subpages))
+
+
+@router.get(
+    "/pages/{page_id}/exports",
+    operation_id="listPageExports",
+    responses={404: {"description": "unknown page"}},
+)
+async def list_page_exports(
+    page_id: UUID, services: ServicesDep, user: CurrentUser
+) -> list[ExportOut]:
+    """The latest exports of a page asked by the current person, newest first."""
+    page = await _exported_page(services, user, page_id)
+    recent = await _jobs(services).recent(page.workspace_id, user.user.id, page_id=page_id)
+    return [ExportOut.of(job) for job in recent]
+
+
+async def _exported_page(services: Services, user: SessionUser, page_id: UUID) -> Page:
+    page, _ = await page_access(services, user, page_id)
+    if page.in_trash:
+        raise ApiError(status.HTTP_404_NOT_FOUND, "page_not_found", "Page not found")
+    return page
+
+
 async def _own_export(services: Services, user: SessionUser, export_id: UUID) -> ExportInfo:
-    """The user's own export, while they manage its workspace; 404 otherwise."""
+    """The user's own export, while they manage its workspace (or may read the page
+    exported); 404 otherwise."""
     missing = ApiError(status.HTTP_404_NOT_FOUND, "export_not_found", "Unknown export")
     job = await _jobs(services).get(export_id)
     if job is None or job.user_id != user.user.id:
         raise missing
-    await require(services, user, job.workspace_id, "manage", missing=missing, denied=missing)
+    action: Action = "manage" if job.page_id is None else "read"
+    await require(services, user, job.workspace_id, action, missing=missing, denied=missing)
     return job
 
 
@@ -165,8 +236,13 @@ async def download_export(
     path = services.settings.exports_dir / f"{job.id}.zip"
     if job.status != "done" or not path.is_file():
         raise ApiError(status.HTTP_409_CONFLICT, "export_not_ready", "Export not available")
-    workspace = await services.workspaces.get(job.workspace_id)
-    name = (workspace.name if workspace else "Trameo").strip().replace("/", "-") or "Trameo"
+    if job.page_id is not None:
+        page = await services.documents.get_page(job.page_id)
+        name = (page.title.strip() if page else "") or tr("Untitled")
+    else:
+        workspace = await services.workspaces.get(job.workspace_id)
+        name = (workspace.name if workspace else "").strip() or "Trameo"
+    name = name.replace("/", "-")
     day = job.created_at.date().isoformat()
     suffix = SUFFIX if job.format == "trameo" else ".zip"
     filename = quote(f"{name} {day}{suffix}")

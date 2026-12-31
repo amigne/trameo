@@ -52,6 +52,16 @@ describe("saveArticle", () => {
     }
   });
 
+  it("cuts a text that its links make too long", async () => {
+    const calls = server(() => json({ id: "p", created: true }, 201));
+    const text = `${"word ".repeat(199_994)}\n\n![A](images/pending-0)`;
+    const long = { ...article, markdown: text, images: article.images.slice(0, 1) };
+    const saved = await saveArticle(TO, long, async () => null);
+    expect(saved.cut).toBe(true);
+    const sent = JSON.parse(String(calls[0]?.init.body)).markdown;
+    expect(sent).toBe("word ".repeat(199_994));
+  });
+
   it("saves the page even when the server refuses an image", async () => {
     server((path) =>
       path.includes("/images")

@@ -15,6 +15,7 @@ from tests.test_automation_actions import _apply
 from tests.test_files import _upload
 from trameo.api.page_transfer import (
     TransferError,
+    _RootWriter,
     check_destination,
     clear_source,
     copy_document,
@@ -23,6 +24,8 @@ from trameo.api.page_transfer import (
     transfer,
     write_entries,
 )
+from trameo.api.page_triggers import PageTriggers
+from trameo.automations import Draft
 from trameo.documents.properties import PROPERTIES
 from trameo.documents.tree import PAGES, SYNCED, TAGS, read_tree
 from trameo.workspaces.service import root_doc_id
@@ -230,6 +233,35 @@ def test_row_values_become_properties() -> None:
     assert dest.get(PROPERTIES, type=Map)[column]["type"] == "number"
 
 
+def test_the_order_of_the_properties_goes_along() -> None:
+    """#396: with the ids the properties have in the destination."""
+    source: Doc[Any] = Doc()
+    dest: Doc[Any] = Doc()
+    db_doc: Doc[Any] = Doc()
+    page, plain, db, row = (_id() for _ in range(4))
+    hours, status, there, column, gone = (_id() for _ in range(5))
+    for prop, name in ((hours, "Hours"), (status, "Status")):
+        source.get(PROPERTIES, type=Map)[prop] = Map({"name": name, "type": "text"})
+    # Another property of the same name and type in the destination.
+    dest.get(PROPERTIES, type=Map)[there] = Map({"name": "hours", "type": "text", "order": "a0"})
+    values = {f"prop:{hours}": "3", f"prop:{status}": None}
+    _page(source, page, None, "Page", propOrder=[status, gone, hours], **values)
+    _page(source, plain, None, "Plain", propOrder=[gone], **values)
+    _page(source, db, None, "Tasks", kind="database")
+    _page(source, row, db, "Row", propOrder=[column])
+    db_doc.get(PROPERTIES, type=Map)[column] = Map({"name": "Hours", "type": "text"})
+    db_doc.get(PAGES, type=Map)[row] = Map({f"prop:{column}": "5"})
+    selection = select_items(read_tree(source), [UUID(page), UUID(plain), UUID(row)])
+    ids = {page: _id(), plain: _id(), row: _id()}
+    columns = dict(db_doc.get(PROPERTIES, type=Map).items())
+    rows = {UUID(row): (columns, db_doc.get(PAGES, type=Map)[row])}
+    write_entries(source, dest, selection, ids, None, ALICE, "copy", row_values=rows)
+    pages = dest.get(PAGES, type=Map)
+    assert pages[ids[page]]["propOrder"] == [status, there]
+    assert "propOrder" not in pages[ids[plain]]
+    assert pages[ids[row]]["propOrder"] == [there]
+
+
 def test_source_cleared_and_relations_rewritten() -> None:
     source: Doc[Any] = Doc()
     moved, stays, prop = _id(), _id(), _id()
@@ -241,6 +273,27 @@ def test_source_cleared_and_relations_rewritten() -> None:
     pages = source.get(PAGES, type=Map)
     assert moved not in pages
     assert pages[stays][f"prop:{prop}"] == [new]
+
+
+def test_filters_of_a_relation_follow_its_database_only() -> None:
+    """The filters of the rows a relation offers read the columns of its database (#1011)."""
+    carried, left = _id(), _id()
+    filters = [{"property": "active", "op": "checked"}]
+    source: Doc[Any] = Doc()
+    defs = source.get(PROPERTIES, type=Map)
+    for prop, database in (("with", carried), ("without", left)):
+        defs[prop] = Map(
+            {"name": prop, "type": "relation", "relationTo": database, "relationFilters": filters}
+        )
+    new = _id()
+    dest: Doc[Any] = Doc()
+    writer = _RootWriter(dest, {carried: new}, ALICE, 1.0)
+    for prop in ("with", "without"):
+        assert writer.property(defs, prop) is not None
+    columns = dest.get(PROPERTIES, type=Map)
+    assert columns["with"]["relationTo"] == new
+    assert columns["with"]["relationFilters"] == filters
+    assert not {"relationTo", "relationFilters"} & set(columns["without"].keys())
 
 
 # --------------------------------------------------------------------------- the API
@@ -560,12 +613,36 @@ async def test_rows_in_the_trash_keep_their_values_when_their_database_moves(
     await _apply(services, root_doc_id(UUID(home)), tree)
     await _apply(services, db, values)
     await services.projector.flush()
+    # An automation follows the property of the workspace that the column becomes.
+    noted = await services.automations.create(
+        UUID(home),
+        UUID(alice.user_id),
+        Draft(
+            name="On a status",
+            trigger={"type": "core.property_changed", "config": {"property": "home-status"}},
+            steps=[
+                {
+                    "id": "tag",
+                    "type": "action",
+                    "action": "core.change_tags",
+                    "config": {"add": "new"},
+                }
+            ],
+        ),
+    )
+    triggers = PageTriggers(services)
+    while await triggers.dispatch_due():
+        pass
     moved = await client.post(
         f"/api/v1/workspaces/{home}/transfers",
         headers=alice.headers,
         json={"page_ids": [db], "destination_workspace_id": team, "mode": "move"},
     )
     assert moved.status_code == 200, moved.text
+    # The values they keep start no automation (#1051).
+    while await triggers.dispatch_due():
+        pass
+    assert await services.automations.runs(noted.id) == []
     root = await services.load_doc(root_doc_id(UUID(home)))
     pages = root.get(PAGES, type=Map)
     assert {trashed, other} <= set(pages.keys())

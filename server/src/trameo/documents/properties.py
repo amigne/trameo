@@ -23,6 +23,7 @@ import re
 import time
 import unicodedata
 import uuid
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
@@ -70,6 +71,8 @@ NUMBER_FORMATS = (
     "PLN",
 )
 PROP_PREFIX = "prop:"
+# Page entry key: the order of its properties, ids (#396, mirror of `property-order.ts`).
+PROPERTY_ORDER = "propOrder"
 PROPERTY_TYPES = (
     "text",
     "number",
@@ -188,7 +191,11 @@ def file_item(raw: object) -> dict[str, str] | None:
 
 
 def file_items(raw: object) -> list[dict[str, str]]:
-    """Valid items of a files value, without repeats, in order."""
+    """Valid items of a files value, without repeats, in order, up to what a page keeps."""
+    return _all_file_items(raw)[:MAX_MULTI]
+
+
+def _all_file_items(raw: object) -> list[dict[str, str]]:
     out: list[dict[str, str]] = []
     seen: set[str] = set()
     for value in raw if isinstance(raw, list) else []:
@@ -197,7 +204,7 @@ def file_items(raw: object) -> list[dict[str, str]]:
         if item and key and key not in seen:
             seen.add(key)
             out.append(item)
-    return out[:MAX_MULTI]
+    return out
 
 
 @dataclass(frozen=True, slots=True)
@@ -316,7 +323,7 @@ class LinkedColumns:
     # Valid reverse relation column id → name shown (after the source database).
     names: Mapping[str, str] = field(default_factory=dict)
     # Row id → column id → value: ids of the source rows linking to the row (reverse
-    # relation), or the result of a rollup.
+    # relation), or the result of a rollup (`PAST_LIMIT`: a linked formula has none).
     values: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
     # Rollup column id → its type or error; a rollup missing here (linked database not
     # loaded) is not shown.
@@ -672,6 +679,14 @@ def first_by_name(props: Iterable[PropertyDef]) -> dict[str, PropertyDef]:
     return found
 
 
+class _PastLimit:
+    """Value of a rollup that has none because the formula of a linked row is past a limit
+    (`PAST_LIMIT` in TS): shown empty, and the formulas that read it are in error (#1059)."""
+
+
+PAST_LIMIT = _PastLimit()
+
+
 class ValueReader:
     """Reads the values of pages carrying the same properties (`database_columns`), whose
     formulas are parsed and put in order once, however many pages are read. What they
@@ -682,6 +697,8 @@ class ValueReader:
         self.props = props
         self._work = 0
         self._text = 0
+        # The formulas of the last page read by `values` that are past a limit.
+        self.past_limit: frozenset[str] = frozenset()
         self._stored = [p for p in props if p.type != "formula"]
         self._linked = [p for p in props if p.type in LINKED_TYPES]
         self._by_name = first_by_name(props)
@@ -731,6 +748,8 @@ class ValueReader:
             target = self._by_name.get(clean_property_name(name).lower())
             if target is None:
                 raise formula.FormulaError("property", name)
+            if values.get(target.id) is PAST_LIMIT:
+                raise formula.FormulaError("length")
             if target.type != "formula":
                 return _formula_input(target, values.get(target.id), people or {}, titles)
             # Formulas are computed after those they read: only a cycle goes deep.
@@ -778,8 +797,15 @@ class ValueReader:
         if self._parsed:
             title = stamps.get("title") if stamps is not None else None
             text = str(title)[:MAX_TITLE] if isinstance(title, Text | str) else ""
-            for prop_id, result in self.formulas(values, text, people, titles=titles).items():
+            results = self.formulas(values, text, people, titles=titles)
+            for prop_id, result in results.items():
                 values[prop_id] = None if result.error else formula_output(result.value)
+            self.past_limit = frozenset(
+                i for i, r in results.items() if r.error is not None and r.error.code == "length"
+            )
+        for prop in self._linked:
+            if values[prop.id] is PAST_LIMIT:
+                values[prop.id] = None
         return values
 
 
@@ -884,11 +910,63 @@ def _date_text(value: str) -> str:
 # --- Import -----------------------------------------------------------------------
 
 
+@dataclass(slots=True)
+class Losses:
+    """What an import could not write whole (#1220), for its report: the number of values,
+    by property."""
+
+    choices: Counter[str] = field(default_factory=Counter)
+    properties: Counter[str] = field(default_factory=Counter)
+    texts: Counter[str] = field(default_factory=Counter)
+    # Past what a page keeps of one property (#1239).
+    values: Counter[str] = field(default_factory=Counter)
+
+    def warnings(self) -> list[str]:
+        out = [
+            tr(
+                "{name}: {count} value(s) left out, past the {limit} choices of a property",
+                name=name,
+                count=count,
+                limit=MAX_OPTIONS,
+            )
+            for name, count in self.choices.items()
+        ]
+        out += [
+            tr(
+                "{name}: {count} value(s) left out, past the limit of {limit} properties",
+                name=name,
+                count=count,
+                limit=MAX_PROPERTIES,
+            )
+            for name, count in self.properties.items()
+        ]
+        out += [
+            tr(
+                "{name}: {count} value(s) left out, past the {limit} values of a page",
+                name=name,
+                count=count,
+                limit=MAX_MULTI,
+            )
+            for name, count in self.values.items()
+        ]
+        out += [
+            tr(
+                "{name}: {count} text(s) cut after {limit} characters",
+                name=name,
+                count=count,
+                limit=MAX_TEXT_VALUE,
+            )
+            for name, count in self.texts.items()
+        ]
+        return out
+
+
 class PropertyWriter:
     """Resolves planned values against the workspace properties, creating what is
-    missing. Use inside a transaction of `doc`."""
+    missing. Use inside a transaction of `doc`. `losses` receives what does not fit."""
 
-    def __init__(self, doc: Doc[Any]) -> None:
+    def __init__(self, doc: Doc[Any], losses: Losses | None = None) -> None:
+        self._losses = losses if losses is not None else Losses()
         self._map = doc.get(PROPERTIES, type=Map)
         self._defs = {(p.name.lower(), p.type): p.id for p in read_properties(doc)}
         self._names = {p.name.lower(): p.type for p in read_properties(doc)}
@@ -901,7 +979,6 @@ class PropertyWriter:
         }
         self._count = len(self._defs)
         self._last = max((p.order for p in read_properties(doc)), default="")
-        self.skipped: set[str] = set()
 
     def _order_after(self, key: str) -> str:
         from trameo.documents.tree import order_after
@@ -960,7 +1037,6 @@ class PropertyWriter:
             if found is not None:
                 return found
         if self._count >= MAX_PROPERTIES:
-            self.skipped.add(name)
             return None
         if property_id is None or not _valid_id(property_id) or property_id in self._map:
             property_id = str(uuid.uuid4())
@@ -1014,6 +1090,19 @@ class PropertyWriter:
         known[cleaned.lower()] = option_id
         return option_id
 
+    def _choice(self, property_id: str, item: PlannedValue, name: object) -> str | None:
+        """The option of a planned value; counted as lost past the most choices."""
+        found = self.option(property_id, str(name), item.colors.get(str(name)))
+        if found is None and clean_property_name(str(name)):
+            self._losses.choices[item.name] += 1
+        return found
+
+    def _kept(self, name: str, values: list[Any]) -> list[Any] | None:
+        """The values a page keeps; the others are counted as lost."""
+        if len(values) > MAX_MULTI:
+            self._losses.values[name] += len(values) - MAX_MULTI
+        return values[:MAX_MULTI] or None
+
     def values(self, planned: list[PlannedValue]) -> dict[str, Any]:
         """`prop:` keys and values for a page entry."""
         out: dict[str, Any] = {}
@@ -1026,23 +1115,27 @@ class PropertyWriter:
                 continue
             property_id = self.property(item.name, item.type)
             if property_id is None:
+                if self._count >= MAX_PROPERTIES:
+                    self._losses.properties[item.name] += 1
                 continue
             value: Any = item.value
             if item.type == "select":
-                value = self.option(property_id, str(value), item.colors.get(str(value)))
+                value = self._choice(property_id, item, value)
             elif item.type == "multiSelect":
-                ids = [self.option(property_id, str(v), item.colors.get(str(v))) for v in value]
-                value = list(dict.fromkeys(i for i in ids if i)) or None
+                ids = [self._choice(property_id, item, v) for v in value]
+                value = self._kept(item.name, list(dict.fromkeys(i for i in ids if i)))
             elif item.type in ("text", "url", "email"):
+                if len(str(value)) > MAX_TEXT_VALUE:
+                    self._losses.texts[item.name] += 1
                 value = str(value)[:MAX_TEXT_VALUE] if str(value).strip() else None
             elif item.type == "files":
-                value = file_items(value) or None
+                value = self._kept(item.name, _all_file_items(value))
             elif item.type in ("person", "relation"):
                 # Account ids, resolved by the import before writing (#23); page ids (#318).
                 ids = (
                     [str(v) for v in value if _valid_id(str(v))] if isinstance(value, list) else []
                 )
-                value = list(dict.fromkeys(ids))[:MAX_MULTI] or None
+                value = self._kept(item.name, list(dict.fromkeys(ids)))
             value = storable(value)
             if value is not None:
                 out[PROP_PREFIX + property_id] = value
@@ -1054,6 +1147,7 @@ def write_database(
     columns: list[PlannedColumn],
     rows: list[tuple[UUID, list[PlannedValue]]],
     views: list[PlannedView] | None = None,
+    losses: Losses | None = None,
 ) -> None:
     """Fills a new database document (ADR 0016): its columns, in order, the values of
     each row, then its views. Every column is shown on the row pages (`display: always`).
@@ -1061,7 +1155,7 @@ def write_database(
     rollup columns (#418) name the columns they read by their planned ids, and store no
     value."""
     with doc.transaction(origin="import"):
-        writer = PropertyWriter(doc)
+        writer = PropertyWriter(doc, losses)
         ids: dict[str, str] = {"title": "title"}
         for column in columns:
             if column.type in LINKED_TYPES:

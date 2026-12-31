@@ -15,6 +15,7 @@ from trameo.access import Action, LastOwner, Role, allows
 from trameo.api.bootstrap import Services, create_workspace, delete_workspace
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, RateLimiter, ServicesDep
+from trameo.core.page_width import DEFAULT_PAGE_WIDTH, PageWidth
 from trameo.identity import SessionUser
 from trameo.workspaces import InvalidWorkspaceName, WorkspaceInfo
 
@@ -34,6 +35,9 @@ class WorkspaceOut(BaseModel):
     home_page_id: UUID | None = Field(
         default=None, description="The page Home opens (#99); None: the first page."
     )
+    default_page_width: PageWidth = Field(
+        default=DEFAULT_PAGE_WIDTH, description="Width given to the new pages (#1039)."
+    )
 
     @classmethod
     def of(cls, workspace: WorkspaceInfo, role: Role) -> WorkspaceOut:
@@ -44,11 +48,16 @@ class WorkspaceOut(BaseModel):
             personal=workspace.personal,
             role=role,
             home_page_id=workspace.home_page_id,
+            default_page_width=workspace.default_page_width,
         )
 
 
 class HomeIn(BaseModel):
     page_id: UUID | None = Field(description="None: Home opens the first page again.")
+
+
+class PageWidthIn(BaseModel):
+    width: PageWidth
 
 
 class WorkspaceIn(BaseModel):
@@ -257,7 +266,10 @@ async def add_member(
         raise ApiError(
             status.HTTP_409_CONFLICT, "already_member", "Already a member of this workspace"
         )
-    await services.access.grant(workspace_id, member.id, body.role)
+    try:
+        await services.access.grant(workspace_id, member.id, body.role)
+    except LastOwner as exc:  # added and made the only owner meanwhile
+        raise ApiError.of(status.HTTP_409_CONFLICT, exc) from exc
     services.revoke_user(member.id)
     return MemberOut(user_id=member.id, name=member.name, email=member.email, role=body.role)
 
@@ -289,6 +301,23 @@ async def set_home(
                 "Choose a page of this workspace",
             )
     workspace = await services.workspaces.set_home(workspace_id, body.page_id)
+    if workspace is None:
+        raise ApiError(status.HTTP_404_NOT_FOUND, "workspace_not_found", "Workspace not found")
+    return WorkspaceOut.of(workspace, role)
+
+
+@router.put(
+    "/{workspace_id}/page-width",
+    operation_id="setWorkspacePageWidth",
+    responses={403: {"description": "only the workspace's owners choose it"}},
+)
+async def set_page_width(
+    workspace_id: UUID, body: PageWidthIn, services: ServicesDep, user: CurrentUser
+) -> WorkspaceOut:
+    """Chooses the width of the pages created from now on in a workspace (#1039, owners).
+    Those that exist keep theirs."""
+    _, role = await require(services, user, workspace_id, "manage")
+    workspace = await services.workspaces.set_page_width(workspace_id, body.width)
     if workspace is None:
         raise ApiError(status.HTTP_404_NOT_FOUND, "workspace_not_found", "Workspace not found")
     return WorkspaceOut.of(workspace, role)

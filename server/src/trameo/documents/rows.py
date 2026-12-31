@@ -16,6 +16,7 @@ from pycrdt import Doc, Map, Text
 
 from trameo.core.errors import UserError
 from trameo.core.numbers import finite, storable
+from trameo.core.page_width import DEFAULT_PAGE_WIDTH, PageWidth
 from trameo.documents.properties import (
     COMPUTED_TYPES,
     MAX_MULTI,
@@ -327,8 +328,10 @@ def add_row(
     values: Mapping[str, object],
     user: UUID,
     members: Collection[str],
+    width: PageWidth = DEFAULT_PAGE_WIDTH,
 ) -> RowUpdates:
-    """A new row at the end of the database. Values are checked before anything changes."""
+    """A new row at the end of the database, its page of the given width. Values are
+    checked before anything changes."""
     row_id = uuid4()
     db_update = _changes(
         db, db.get_state(), lambda: _write_values(db, row_id, values, members, new=True)
@@ -338,6 +341,7 @@ def add_row(
         [NewItem(row_id, "page", title.strip()[:MAX_TITLE])],
         database_id,
         created_by=user,
+        default_width=width,
     )
     return RowUpdates(row_id, root_update, db_update)
 

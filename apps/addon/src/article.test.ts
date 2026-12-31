@@ -26,6 +26,12 @@ describe("toMarkdown", () => {
     expect(markdown("<pre>a *b*\n```\nc</pre>")).toBe("````\na *b*\n```\nc\n````");
   });
 
+  it("keeps the lines of code that end with <br>", () => {
+    const lines = "```\nnpm install\nnpm start\n```";
+    expect(markdown("<pre>npm install<br>npm start</pre>")).toBe(lines);
+    expect(markdown("<pre><code>npm install<br>npm start<br></code></pre>")).toBe(lines);
+  });
+
   it("writes tables, with the pipes of their cells escaped", () => {
     expect(
       markdown("<table><tr><th>A</th><th>B</th></tr><tr><td>1|2</td><td>3</td></tr></table>"),
@@ -70,6 +76,19 @@ describe("toMarkdown", () => {
     );
     expect(images).toEqual([{ src: "https://example.org/a.png", alt: "A [b]" }]);
     expect(text).toBe("![A \\[b\\]](images/pending-0)\n\n![](images/pending-0)");
+  });
+
+  it("puts the link of a card on its texts, its image beside them", () => {
+    expect(
+      markdown(
+        '<a href="/one"><div><img src="/a.png" alt="A"></div><h3>One</h3><p>The <b>first</b></p></a>',
+      ),
+    ).toBe(
+      "![A](images/pending-0)\n\n### [One](https://example.org/one)\n\n[The **first**](https://example.org/one)",
+    );
+    expect(markdown('<p>See <a href="/one"><img src="/a.png" alt="A"> the page</a>.</p>')).toBe(
+      "See \n\n![A](images/pending-0)\n\n [the page](https://example.org/one).",
+    );
   });
 
   it("takes the file the browser chose, and leaves out what counts the visits", () => {

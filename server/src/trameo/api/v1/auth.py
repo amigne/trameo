@@ -26,6 +26,7 @@ from trameo.api.security import (
     counted_attempt,
     set_session_cookie,
 )
+from trameo.core.page_width import PageWidth
 from trameo.identity import (
     BadSetupCode,
     DateFormat,
@@ -133,6 +134,10 @@ class PreferencesOut(BaseModel):
     sidebar_width: int = DEFAULT_SIDEBAR_WIDTH
     # Lifetime of a new scratchpad note, in days (#413).
     scratchpad_days: int = DEFAULT_SCRATCHPAD_DAYS
+    # Width of the new pages of these lists (#1039); null: the personal workspace's.
+    journal_width: PageWidth | None = None
+    scratchpad_width: PageWidth | None = None
+    reading_list_width: PageWidth | None = None
 
 
 class UserOut(BaseModel):
@@ -190,6 +195,9 @@ class PreferencesIn(BaseModel):
     show_properties: bool | None = None
     sidebar_width: int | None = Field(default=None, ge=MIN_SIDEBAR_WIDTH, le=MAX_SIDEBAR_WIDTH)
     scratchpad_days: int | None = Field(default=None, ge=1, le=MAX_SCRATCHPAD_DAYS)
+    journal_width: PageWidth | None = None
+    scratchpad_width: PageWidth | None = None
+    reading_list_width: PageWidth | None = None
 
     @field_validator("time_zone")
     @classmethod

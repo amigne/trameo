@@ -80,3 +80,35 @@ it("closes the window once the account has left", async () => {
   act(() => forgetGenerationCheck());
   expect(text()).toBe("");
 });
+
+async function showList() {
+  probe.mockResolvedValueOnce([{ id: "page", doc: new Y.Doc(), missing: true }]);
+  void startWithGeneration("alice");
+  await act(() => vi.advanceTimersByTimeAsync(10));
+  expect(text()).toContain("1 changed page");
+}
+
+it("closes the list too once the account has left (#1058)", async () => {
+  await showList();
+  act(() => forgetGenerationCheck());
+  expect(text()).toBe("");
+  expect(location.reload).not.toHaveBeenCalled();
+});
+
+it("ends when another account signs in, in another tab (#1058)", async () => {
+  localStorage.setItem("trameo.user", '{"id":"alice"}');
+  await showList();
+  const changed = () => window.dispatchEvent(new StorageEvent("storage", { key: "trameo.user" }));
+  act(() => void changed());
+  expect(text()).toContain("1 changed page");
+  localStorage.setItem("trameo.user", '{"id":"bob"}');
+  act(() => void changed());
+  expect(text()).toBe("");
+  expect(location.reload).toHaveBeenCalledTimes(1);
+});
+
+it("has no close button, and announces the list (#1058)", async () => {
+  await showList();
+  expect(document.querySelector('[aria-label="Close"]')).toBeNull();
+  expect(document.querySelector('[role="status"]')?.textContent).toContain("1 changed page");
+});

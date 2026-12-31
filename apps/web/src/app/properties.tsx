@@ -9,7 +9,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { DateInput, formatDateRange, parseDateValue, safeLinkHref } from "@trameo/editor";
-import { currentFormats, formatNumber as formatLocaleNumber, parseNumber } from "@trameo/i18n";
+import { currentFormats, zonedInstant, zonedMinute } from "@trameo/i18n";
 import {
   cn,
   Menu,
@@ -41,12 +41,12 @@ import {
   type FormulaError,
   formulaErrorOf,
   hideReverse,
+  inPageOrder,
   isComputedType,
   isKnownPropertyType,
   isNumberFormat,
   type KnownPropertyType,
   localDay,
-  localMinute,
   MAX_PROPERTIES,
   MAX_PROPERTY_NAME,
   MAX_TEXT_VALUE,
@@ -62,6 +62,7 @@ import {
   type PropertySnapshot,
   type PropertyValue,
   pagesOf,
+  placed,
   readProperties,
   removePropertyFromPage,
   renameOption,
@@ -69,6 +70,7 @@ import {
   setNumberFormat,
   setOptionColor,
   setPropertyDisplay,
+  setPropertyOrder,
   setPropertyValue,
   setRelationTarget,
   setRequired,
@@ -78,9 +80,11 @@ import {
   utcMinute,
 } from "@trameo/workspace";
 import {
+  ArrowDown,
   ArrowLeft,
   ArrowLeftRight,
   ArrowRight,
+  ArrowUp,
   Asterisk,
   AtSign,
   Calculator,
@@ -96,10 +100,13 @@ import {
   Eye,
   EyeOff,
   FileText,
+  GripVertical,
   Hash,
   Link,
   Link2,
   List,
+  ListFilter,
+  ListRestart,
   Paperclip,
   Pencil,
   Plus,
@@ -128,11 +135,16 @@ import { FilesDisplay, FilesValue } from "./file-values.tsx";
 import { FormulaDialog, formulaErrorMessage } from "./formula.tsx";
 import { t } from "./i18n.ts";
 import { pageLabel } from "./labels.ts";
+import { useMoment } from "./moment.ts";
 import { navigateToPage, pagePath } from "./navigation.ts";
+import { editedNumber, parseTyped } from "./number-text.ts";
 import { formatNumber, NUMBER_FORMAT_LABEL } from "./numbers.ts";
+import { useLeftOut, useRowsNotOffered } from "./offered-rows.ts";
 import { creatableName, enterChoice, matchingOptions, pickOption } from "./option-picker.ts";
 import { usePageTitles } from "./page-titles.ts";
 import { useMembers } from "./people.ts";
+import { usePropertyDrag } from "./property-drag.ts";
+import { RelationFilterDialog } from "./RowsOffered.tsx";
 import { RetypeSub } from "./retype.tsx";
 import { RollupDialog, rollupErrorMessage } from "./rollup.tsx";
 import { renameInTemplate } from "./row-template.tsx";
@@ -290,6 +302,8 @@ function useShowProperties(): [boolean, (show: boolean) => void] {
   return [show, set];
 }
 
+const NO_ORDER: readonly string[] = [];
+
 const TOGGLE_CLASS =
   "inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[12px] text-fg-faint hover:bg-bg-hover hover:text-fg";
 
@@ -319,12 +333,14 @@ export function PropertiesPanel({
   /** Number of pages carrying each property: the most used are offered first. */
   usage?: ReadonlyMap<string, number>;
 }) {
-  const { tree } = useWorkspace();
+  const { tree, doc: root } = useWorkspace();
   const members = useMembers();
   const titles = usePageTitles();
+  const moment = useMoment();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `moment` is what `today()` and `now()` read.
   const values = useMemo(
     () => properties.values(raw, page, { names: members.name, titles }),
-    [properties, raw, page, members.name, titles],
+    [properties, raw, page, members.name, titles, moment],
   );
   const row = prepare !== undefined;
   // Row pages only: the columns hidden by their display, shown on demand.
@@ -332,16 +348,29 @@ export function PropertiesPanel({
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset when another page opens.
   useEffect(() => setShowAll(false), [pageId]);
 
+  // The page's own order (#396), or the one of the workspace or of the columns.
+  const own = tree.get(pageId)?.propertyOrder ?? NO_ORDER;
+  const all = inPageOrder(row ? properties.properties : properties.carried(raw), own);
   const shown = row
-    ? properties.properties.filter(
+    ? all.filter(
         (p) =>
           showAll ||
           (p.display !== "hidden" &&
             ((p.display === "always" && (editable || values.has(p.id))) || values.has(p.id))),
       )
-    : properties.carried(raw);
+    : all;
   const hiddenCount = row ? properties.properties.length - shown.length : 0;
   const [open, setOpen] = useShowProperties();
+  const reorder = editable && root !== null && shown.length > 1;
+  const place = (id: string, target: string, after: boolean) => {
+    if (!root) return;
+    const ids = all.map((p) => p.id);
+    setPropertyOrder(root, pageId, placed(ids, id, target, after));
+  };
+  const drag = usePropertyDrag<HTMLDivElement>(
+    shown.map((p) => p.id),
+    place,
+  );
   if (shown.length === 0 && !editable) return null;
   if (shown.length > 0 && !open) {
     return (
@@ -360,6 +389,9 @@ export function PropertiesPanel({
     );
   }
 
+  const step = (neighbour: PropertyRecord | undefined, property: PropertyRecord, after: boolean) =>
+    neighbour ? () => place(property.id, neighbour.id, after) : null;
+
   const set = (property: PropertyRecord, value: PropertyValue | undefined) => {
     if (row) {
       prepare();
@@ -373,33 +405,65 @@ export function PropertiesPanel({
   };
 
   return (
-    <section aria-label={t("Properties")} className="mb-5 flex flex-col gap-0.5 text-[13px]">
-      {shown.map((property) => (
-        <div
-          key={property.id}
-          data-property={property.name}
-          className="grid grid-cols-[minmax(8rem,12rem)_1fr] items-start gap-2"
-        >
-          <PropertyName
-            doc={doc}
-            property={property}
-            editable={editable}
-            databaseId={row ? databaseOf(tree, pageId) : null}
-            onRemove={row ? undefined : () => removePropertyFromPage(doc, pageId, property.id)}
-          />
-          <div className="min-h-7 min-w-0">
-            <ValueEditor
+    <section aria-label={t("Properties")} className="mb-5 text-[13px]">
+      <div ref={drag.ref} className="flex flex-col gap-0.5">
+        {shown.map((property, index) => (
+          <div
+            key={property.id}
+            data-property={property.name}
+            data-property-id={property.id}
+            className={cn(
+              "group/property relative grid grid-cols-[minmax(8rem,12rem)_1fr] items-start gap-2",
+              drag.dragged === property.id && "opacity-50",
+              drag.drop(property.id) === "before" && "shadow-[inset_0_2px_0_var(--tr-accent)]",
+              drag.drop(property.id) === "after" && "shadow-[inset_0_-2px_0_var(--tr-accent)]",
+            )}
+          >
+            {reorder && (
+              <button
+                type="button"
+                // By the keyboard, the menu of the property moves it.
+                tabIndex={-1}
+                aria-label={t("Drag to move {{name}}", { name: property.name })}
+                title={t("Drag to move {{name}}", { name: property.name })}
+                className="absolute top-1 -left-5 grid size-5 cursor-grab touch-none place-items-center rounded text-fg-faint opacity-0 group-hover/property:opacity-100 hover:bg-bg-hover hover:text-fg active:cursor-grabbing pointer-coarse:opacity-100 print:hidden"
+                {...drag.handle(property.id)}
+              >
+                <GripVertical className="size-3.5" />
+              </button>
+            )}
+            <PropertyName
               doc={doc}
               property={property}
-              value={values.get(property.id)}
-              error={formulaErrorOf(values, property.id)}
               editable={editable}
-              onChange={(value) => set(property, value)}
-              pageId={pageId}
+              databaseId={row ? databaseOf(tree, pageId) : null}
+              onRemove={row ? undefined : () => removePropertyFromPage(doc, pageId, property.id)}
+              onPlace={
+                reorder
+                  ? {
+                      up: step(shown[index - 1], property, false),
+                      down: step(shown[index + 1], property, true),
+                      reset:
+                        own.length > 0 ? () => root && setPropertyOrder(root, pageId, null) : null,
+                      columns: row,
+                    }
+                  : undefined
+              }
             />
+            <div className="min-h-7 min-w-0">
+              <ValueEditor
+                doc={doc}
+                property={property}
+                value={values.get(property.id)}
+                error={formulaErrorOf(values, property.id)}
+                editable={editable}
+                onChange={(value) => set(property, value)}
+                pageId={pageId}
+              />
+            </div>
           </div>
-        </div>
-      ))}
+        ))}
+      </div>
       <div className="flex items-center gap-2 pt-0.5 print:hidden">
         {shown.length > 0 && (
           <button
@@ -462,6 +526,7 @@ export function PropertyName({
   onHideColumn,
   onMoveColumn,
   onRemove,
+  onPlace,
   databaseId = null,
 }: {
   doc: Y.Doc;
@@ -480,12 +545,23 @@ export function PropertyName({
   onMoveColumn?: { left: (() => void) | null; right: (() => void) | null } | undefined;
   /** An ordinary page: the property can be removed from it, and has no display setting. */
   onRemove?: (() => void) | undefined;
+  /** A page: the property moves in it (#396), `reset` drops the page's own order. */
+  onPlace?:
+    | {
+        up: (() => void) | null;
+        down: (() => void) | null;
+        reset: (() => void) | null;
+        /** A database row, which follows the order of the columns without its own. */
+        columns: boolean;
+      }
+    | undefined;
 }) {
-  const { doc: root } = useWorkspace();
+  const { doc: root, tree } = useWorkspace();
   const [renaming, setRenaming] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [formulaOpen, setFormulaOpen] = useState(false);
   const [rollupOpen, setRollupOpen] = useState(false);
+  const [filtering, setFiltering] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const label = (
     <>
@@ -624,10 +700,33 @@ export function PropertyName({
               {property.single && <span aria-hidden>✓</span>}
             </MenuItem>
             <RelationTargetSub doc={doc} property={property} databaseId={databaseId} />
+            {property.relationTo && tree.get(property.relationTo) && (
+              <MenuItem icon={ListFilter} onSelect={() => setFiltering(true)}>
+                <span className="flex-1">{t("Filter the rows offered…")}</span>
+                {property.relationFilters.length > 0 && (
+                  <span className="text-fg-faint">({property.relationFilters.length})</span>
+                )}
+              </MenuItem>
+            )}
             {property.relationTo && databaseId && (
               <ReverseToggle property={property} target={property.relationTo} source={databaseId} />
             )}
           </>
+        )}
+        {onPlace?.up && (
+          <MenuItem icon={ArrowUp} onSelect={onPlace.up}>
+            {t("Move up")}
+          </MenuItem>
+        )}
+        {onPlace?.down && (
+          <MenuItem icon={ArrowDown} onSelect={onPlace.down}>
+            {t("Move down")}
+          </MenuItem>
+        )}
+        {onPlace?.reset && (
+          <MenuItem icon={ListRestart} onSelect={onPlace.reset}>
+            {onPlace.columns ? t("Use the order of the columns") : t("Use the workspace order")}
+          </MenuItem>
         )}
         {onRemove && (
           <MenuItem icon={X} onSelect={onRemove}>
@@ -723,6 +822,14 @@ export function PropertyName({
           onClose={() => setRollupOpen(false)}
         />
       )}
+      {filtering && property.relationTo && (
+        <RelationFilterDialog
+          doc={doc}
+          property={property}
+          database={property.relationTo}
+          onClose={() => setFiltering(false)}
+        />
+      )}
     </Menu>
   );
 }
@@ -750,8 +857,9 @@ export function ValueEditor({
   pageId?: string | undefined;
 }) {
   const type = property.type;
-  if (type === "rollup" && property.rollupError) {
-    const message = rollupErrorMessage(property.rollupError);
+  const rollupError = type === "rollup" ? (property.rollupError ?? error?.code) : null;
+  if (rollupError) {
+    const message = rollupErrorMessage(rollupError);
     return (
       <span className="flex min-h-7 items-center gap-1 px-1.5 text-danger" title={message}>
         <TriangleAlert className="size-3.5" aria-hidden />
@@ -886,14 +994,22 @@ export function ValueEditor({
   }
 }
 
-/** The pages a relation may link to: the rows of its database, or any page. */
-function relationCandidates(tree: TreeSnapshot, property: PropertyRecord) {
+/**
+ * The pages a relation may link to: the rows of its database, or any page. `leftOut`: the
+ * rows not offered, by the filters of the relation (#1011) or, for a relation to any page,
+ * by the setting of their database (#1010).
+ */
+function relationCandidates(
+  tree: TreeSnapshot,
+  property: PropertyRecord,
+  leftOut: () => ReadonlySet<string>,
+) {
   const all = property.relationTo
     ? tree.children(property.relationTo).filter((p) => p.kind === "page")
     : [...tree.pages.values()].filter(
         (p) => (p.kind === "page" || p.kind === "database") && !p.isTemplate,
       );
-  return all.filter((p) => !tree.isInTrash(p.id));
+  return all.filter((p) => !tree.isInTrash(p.id) && !leftOut().has(p.id));
 }
 
 /** A page linked by a relation: its title, opening the page (#318). */
@@ -1001,7 +1117,16 @@ function RelationValue({
   const { tree } = useWorkspace();
   const titles = usePageTitles();
   const [query, setQuery] = useState("");
-  const field = useFieldPopover((open) => !open && setQuery(""));
+  const [open, setOpen] = useState(false);
+  const field = useFieldPopover((open) => {
+    setOpen(open);
+    if (!open) setQuery("");
+  });
+  const { relationTo, relationFilters } = property;
+  const filtered = open && relationTo !== null && relationFilters.length > 0;
+  const own = useLeftOut(filtered ? [{ database: relationTo, filters: relationFilters }] : []);
+  const notOffered = useRowsNotOffered(open && relationTo === null);
+  const leftOut = relationTo === null ? notOffered : own.leftOut;
   // A page deleted since is not shown.
   const shown = selected.filter((id) => titles(id) !== "");
   const chips = (remove: boolean) =>
@@ -1024,7 +1149,7 @@ function RelationValue({
   if (!editable)
     return <div className="flex min-h-7 flex-wrap items-center gap-1 px-1.5">{chips(false)}</div>;
   const wanted = fold(query.trim());
-  const found = relationCandidates(tree, property)
+  const found = (open ? relationCandidates(tree, property, leftOut) : [])
     .filter((p) => fold(p.title).includes(wanted))
     .sort((a, b) => pageLabel(a.title).localeCompare(pageLabel(b.title)))
     .slice(0, 50);
@@ -1090,6 +1215,13 @@ function RelationValue({
               <li className="px-1.5 py-1 text-fg-faint">{t("No page found")}</li>
             )}
           </ul>
+          {filtered && (!own.loaded || leftOut().size > 0) && (
+            <p role="status" className="px-1.5 text-[12px] text-fg-faint">
+              {own.loaded
+                ? t("A filter limits the rows offered.")
+                : t("The rows are offered once their database is on this device.")}
+            </p>
+          )}
         </div>
       </PopoverContent>
     </Popover>
@@ -1422,13 +1554,6 @@ function TextValue({
   );
 }
 
-// Same, without grouping: what the field shows while editing.
-/** Typed number, with the reader's separators: null when empty, NaN when unreadable. */
-function parseTyped(text: string): number | null {
-  if (text.trim() === "") return null;
-  return parseNumber(text, currentFormats()) ?? Number.NaN;
-}
-
 function NumberValue({
   name,
   value,
@@ -1442,13 +1567,7 @@ function NumberValue({
   editable: boolean;
   onChange: (value: PropertyValue | undefined) => void;
 }) {
-  const shown =
-    value === undefined
-      ? ""
-      : formatLocaleNumber(value, currentFormats(), {
-          maximumFractionDigits: 10,
-          useGrouping: false,
-        });
+  const shown = value === undefined ? "" : editedNumber(value);
   const [draft, setDraft] = useState(shown);
   // Formatted ("450,00 €") until edited, where the plain number is typed.
   const [focused, setFocused] = useState(false);
@@ -1494,26 +1613,25 @@ function NumberValue({
   );
 }
 
-function dayOfValue(value: string): string {
-  if (!value.includes("T")) return value;
-  return localDay(new Date(value.replace("Z", ":00Z")));
+// The fields read and write the zone in which times are shown (#1206).
+function shownDateTime(value: string): string {
+  if (!value.includes("T")) return `${value}T09:00`;
+  return zonedMinute(new Date(value.replace("Z", ":00Z")), currentFormats().timeZone);
 }
 
-function localDateTime(value: string): string {
-  const d = value.includes("T") ? new Date(value.replace("Z", ":00Z")) : new Date(`${value}T09:00`);
-  return localMinute(d);
+function dayOfValue(value: string): string {
+  return value.includes("T") ? shownDateTime(value).slice(0, 10) : value;
 }
 
 function fromInput(text: string, withTime: boolean): string | null {
   if (!withTime) return parseDateValue(text) ? text : null;
-  const d = new Date(text);
-  if (Number.isNaN(d.getTime())) return null;
-  return utcMinute(d);
+  const time = zonedInstant(text, currentFormats().timeZone);
+  return time === null ? null : utcMinute(new Date(time));
 }
 
 function convert(value: string | undefined, withTime: boolean): string | undefined {
   if (value === undefined) return undefined;
-  return (withTime ? fromInput(localDateTime(value), true) : dayOfValue(value)) ?? undefined;
+  return (withTime ? fromInput(shownDateTime(value), true) : dayOfValue(value)) ?? undefined;
 }
 
 function DateValue({
@@ -1553,7 +1671,7 @@ function DateValue({
             id={`${id}-start`}
             withTime={withTime}
             className="h-7 flex-1 rounded-md border border-border bg-bg px-1.5"
-            value={value ? (withTime ? localDateTime(value.start) : dayOfValue(value.start)) : ""}
+            value={value ? (withTime ? shownDateTime(value.start) : dayOfValue(value.start)) : ""}
             onCommit={(typed) => {
               const start = fromInput(typed, withTime);
               if (start) onChange(value?.end ? { start, end: value.end } : { start });
@@ -1567,7 +1685,7 @@ function DateValue({
               id={`${id}-end`}
               withTime={withTime}
               className="h-7 flex-1 rounded-md border border-border bg-bg px-1.5"
-              value={withTime ? localDateTime(value.end) : dayOfValue(value.end)}
+              value={withTime ? shownDateTime(value.end) : dayOfValue(value.end)}
               onCommit={(typed) => {
                 const end = fromInput(typed, withTime);
                 if (end) onChange({ start: value.start, end });

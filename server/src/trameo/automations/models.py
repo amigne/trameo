@@ -152,7 +152,8 @@ class AutomationHold(Base):
 
 
 class AutomationCursor(Base):
-    """How far the dispatcher of page triggers has read the stored updates (#247)."""
+    """How far the dispatcher of page triggers has read the stored updates (#247), and since
+    when dates reached wait for the rate of an automation (#906)."""
 
     __tablename__ = "automation_cursor"
 

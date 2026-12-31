@@ -35,9 +35,14 @@ fn is_app_url(url: &url::Url) -> bool {
     url.scheme() == app.scheme() && url.host_str() == app.host_str() && url.port() == app.port()
 }
 
-/// Links to other sites open in the person's browser, not in the application.
+/// Links the system opens, not this application: other sites in the person's browser,
+/// e-mail addresses and phone numbers in the application chosen for them.
+fn is_outside(url: &url::Url) -> bool {
+    matches!(url.scheme(), "http" | "https" | "mailto" | "tel") && !is_app_url(url)
+}
+
 fn open_outside<R: Runtime>(app: &AppHandle<R>, url: &url::Url) {
-    if matches!(url.scheme(), "http" | "https" | "mailto") && !is_app_url(url) {
+    if is_outside(url) {
         let _ = app.opener().open_url(url.as_str(), None::<&str>);
     }
 }
@@ -90,7 +95,7 @@ document.addEventListener("click", (event) => {
   const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
   if (!link) return;
   const url = new URL(link.href, location.href);
-  if (url.origin !== location.origin && /^(https?|mailto):$/.test(url.protocol)) {
+  if (url.origin !== location.origin && /^(https?|mailto|tel):$/.test(url.protocol)) {
     event.preventDefault();
     location.href = url.href;
   }
@@ -218,7 +223,22 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{CONTENT_POLICY, app_url, is_app_url};
+    use super::{CONTENT_POLICY, app_url, is_app_url, is_outside};
+
+    #[test]
+    fn links_the_system_opens() {
+        for link in [
+            "https://example.org/",
+            "mailto:someone@example.org",
+            "tel:+41791234567",
+        ] {
+            assert!(is_outside(&link.parse().unwrap()), "{link}");
+        }
+        for link in ["file:///etc/hosts", "blob:https://example.org/1", "data:,x"] {
+            assert!(!is_outside(&link.parse().unwrap()), "{link}");
+        }
+        assert!(!is_outside(&app_url()));
+    }
 
     #[test]
     fn only_the_applications_own_address_is_the_application() {

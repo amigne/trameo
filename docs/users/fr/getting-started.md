@@ -75,7 +75,8 @@ Les onglets gardent plusieurs pages, dossiers et bases de données ouverts, de n
 - Ouvrir une page depuis la barre latérale, la recherche ou un lien l'affiche dans l'onglet en cours.
 - Pour changer d'onglet, cliquez sur un onglet, ou appuyez sur <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>→</kbd> ou <kbd>←</kbd> pour le suivant ou le précédent, et sur <kbd>Alt</kbd> + <kbd>1</kbd> à <kbd>8</kbd> pour un onglet donné (<kbd>Alt</kbd> + <kbd>9</kbd> : le dernier).
 - Pour fermer un onglet : sa croix de l'onglet, un clic avec le bouton du milieu sur l'onglet, ou <kbd>Alt</kbd> + <kbd>W</kbd>.
-- Pour réordonner les onglets, faites glisser un onglet à sa nouvelle place.
+- Quand les onglets ne tiennent pas tous dans la barre, une flèche apparaît à chaque bout qui en cache : cliquez dessus pour aller plus loin, ou gardez-la appuyée pour continuer à défiler. La molette de la souris au-dessus de la barre et le pavé tactile la font défiler aussi. L'onglet en cours est toujours amené à l'écran.
+- Pour réordonner les onglets, faites glisser un onglet à sa nouvelle place ; tenu près d'un bout de la barre, il la fait défiler.
 - Un onglet peut afficher une page d'un autre espace : le nom de cet espace s'affiche à côté du titre, et passer sur cet onglet fait aussi passer la barre latérale sur son espace.
 - Chaque onglet a son propre historique : les flèches au début de la barre d'onglets reviennent en arrière ou vont en avant dans l'onglet. Un onglet que vous retrouvez montre sa page là où vous l'aviez laissée.
 - Vos onglets sont gardés sur cet appareil : ils reviennent quand vous rechargez Trameo ou vous reconnectez. Avec Trameo ouvert dans plusieurs fenêtres du navigateur, chaque fenêtre a ses propres onglets, et ceux qui reviennent sont ceux de la dernière fenêtre utilisée. Se déconnecter les ferme.
@@ -83,6 +84,8 @@ Les onglets gardent plusieurs pages, dossiers et bases de données ouverts, de n
 Sur un écran étroit, le nombre d'onglets ouverts s'affiche en haut de la page : touchez-le pour voir la liste des onglets, passer sur l'un d'eux, en fermer un ou ouvrir un nouvel onglet.
 
 ![La barre d'onglets au-dessus d'une page, avec plusieurs onglets ouverts](images/tabs.png)
+
+![La barre d'onglets avec plus d'onglets qu'elle ne peut en montrer, et une flèche à chaque bout](images/tabs-arrows.png)
 
 Limites :
 
@@ -143,6 +146,10 @@ Dans l'onglet **Affichage** :
 | **Nombres**                                                                         | Les séparateurs décimal et des milliers, ou ceux de la région.                                           |
 
 Les changements s'appliquent aussitôt, y compris aux pages ouvertes.
+
+Sous ces réglages, **Largeur des nouvelles pages** offre un choix pour le **Journal**, un pour le **Scratchpad** et un pour la liste **À lire** : **Comme l'espace personnel** (par défaut), **Étroite**, **Large** ou **Pleine largeur**. Il s'applique aux pages créées à partir de là, sur tous vos appareils ([Largeur de la page](pages.md#largeur-de-la-page)).
+
+![La largeur des nouvelles pages du journal, du scratchpad et de la liste « À lire »](images/account-page-width.png)
 
 Les champs de date (propriétés de date, échéances, dates de révision…) suivent aussi ces réglages. Ils affichent la date dans votre **Format des dates** ; une date longue y est affichée au format moyen. Ils lisent une date tapée dans l'ordre de votre région (`26/12/2026` ou `12/26/2026`), avec le nom du mois (`26 déc. 2026`), ou sous la forme `2026-12-26` ; sans année, c'est le prochain jour de ce nom qui est pris. Une date tapée est gardée quand vous appuyez sur <kbd>Entrée</kbd> ou quittez le champ.
 

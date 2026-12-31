@@ -50,7 +50,7 @@ from trameo.transfer.markdown_in import (
     imported,
     split_front_matter,
 )
-from trameo.transfer.model import Plan, PlannedItem, Source
+from trameo.transfer.model import MAX_INSTANT, Plan, PlannedItem, Source
 
 SOURCES: dict[str, Source] = {
     "markdown": Source("markdown", "Markdown", (".zip",)),
@@ -122,7 +122,7 @@ def _timestamp(value: Any) -> float | None:
         return moment.timestamp() * 1000
     if isinstance(value, date):
         return datetime(value.year, value.month, value.day, tzinfo=UTC).timestamp() * 1000
-    if isinstance(value, int | float) and value > 0:
+    if isinstance(value, int | float) and 0 < value <= MAX_INSTANT:
         # Joplin : millisecondes ; ailleurs, secondes.
         return float(value if value > 10**11 else value * 1000)
     if isinstance(value, str) and value.strip():
@@ -752,7 +752,7 @@ def _affine_snapshots(archive: Archive, plan: Plan, max_file: int | None) -> Non
         raw_title = meta.get("title")
         title = raw_title if isinstance(raw_title, str) else ""
         if not title.strip():
-            title = affine._plain((data["blocks"].get("props") or {}).get("title"))
+            title = affine._plain(affine._props(data["blocks"]).get("title"))
         item = PlannedItem(uuid.uuid4(), "page", (title.strip() or tr("Untitled"))[:500])
         item.created_ms = _timestamp(meta.get("createDate"))
         if meta.get("tags"):

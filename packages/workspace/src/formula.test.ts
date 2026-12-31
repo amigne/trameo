@@ -24,6 +24,7 @@ function record(id: string, p: CaseProperty): PropertyRecord {
     required: false,
     single: false,
     relationTo: null,
+    relationFilters: [],
     reverseOf: null,
     rollup: null,
     formula: p.formula ?? "",

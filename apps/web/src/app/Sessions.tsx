@@ -7,7 +7,7 @@ import { currentFormats, dateTimeFormat, relativeTimeFormat, useFormats } from "
 import { Button, FormError } from "@trameo/ui";
 import { LogOut, Monitor, Smartphone } from "lucide-react";
 import { useState } from "react";
-import { api } from "./api.ts";
+import { answered, api } from "./api.ts";
 import { t } from "./i18n.ts";
 import { errorMessage } from "./session.tsx";
 import { describeDevice } from "./session-device.ts";
@@ -49,10 +49,12 @@ export function SessionsSection() {
     setBusy(true);
     const { error } =
       id === null
-        ? await api.DELETE("/api/v1/me/sessions")
-        : await api.DELETE("/api/v1/me/sessions/{session_id}", {
-            params: { path: { session_id: id } },
-          });
+        ? await answered(api.DELETE("/api/v1/me/sessions"))
+        : await answered(
+            api.DELETE("/api/v1/me/sessions/{session_id}", {
+              params: { path: { session_id: id } },
+            }),
+          );
     setBusy(false);
     setError(error ? errorMessage(error) : null);
     await queryClient.invalidateQueries({ queryKey: QUERY_KEY });

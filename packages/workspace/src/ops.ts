@@ -8,7 +8,6 @@ import * as Y from "yjs";
 import {
   AI_ACCESS,
   type AiAccess,
-  defaultWidth,
   type KnownKind,
   MAX_DESCRIPTION,
   META,
@@ -70,6 +69,20 @@ export interface CreatePageOptions {
   index?: number;
   title?: string;
   icon?: string | null;
+  /** Width of a page; by default, the one of the workspace (`setWorkspacePageWidth`). */
+  width?: PageWidth | undefined;
+}
+
+// Width given to the new pages of a root document (#1039): a setting of the workspace,
+// kept by the server, that the application gives once it knows it.
+const pageWidths = new WeakMap<Y.Doc, PageWidth>();
+
+export function setWorkspacePageWidth(doc: Y.Doc, width: PageWidth): void {
+  pageWidths.set(doc, width);
+}
+
+export function workspacePageWidth(doc: Y.Doc): PageWidth {
+  return pageWidths.get(doc) ?? "narrow";
 }
 
 /** `tree`: a snapshot of `doc` read just before, to spare reading it again (#552). */
@@ -81,6 +94,15 @@ export function createPage(
   const parent = options.parent ?? null;
   if (parent !== null && !tree.get(parent)) throw new Error(`unknown parent: ${parent}`);
   const siblings = tree.children(parent);
+  return addPage(doc, options, orderAt(siblings, options.index ?? siblings.length));
+}
+
+/** Writes a new page at `order`, under a parent known to exist. */
+export function addPage(
+  doc: Y.Doc,
+  options: Omit<CreatePageOptions, "index">,
+  order: string,
+): string {
   const id = uuidv4();
   doc.transact(() => {
     const meta = doc.getMap(META);
@@ -89,12 +111,17 @@ export function createPage(
     }
     const page: PageEntry = new Y.Map();
     page.set("kind", options.kind ?? "page");
-    page.set("parent", parent);
-    page.set("order", orderAt(siblings, options.index ?? siblings.length));
+    page.set("parent", options.parent ?? null);
+    page.set("order", order);
     page.set("title", new Y.Text(options.title ?? ""));
     page.set("icon", options.icon ?? null);
     page.set("trashedAt", null);
     page.set("createdAt", Date.now());
+    // Databases and folders keep their own default.
+    if ((options.kind ?? "page") === "page") {
+      const width = options.width ?? workspacePageWidth(doc);
+      if (width !== "narrow") page.set("width", width);
+    }
     pagesOf(doc).set(id, page);
   });
   return id;
@@ -290,12 +317,15 @@ export function setDescription(doc: Y.Doc, id: string, text: string): void {
   });
 }
 
-/** Display width of a page or a database. The default of its kind removes the key. */
-export function setPageWidth(doc: Y.Doc, id: string, width: PageWidth): void {
+/**
+ * Display width of a page or a database. `null`: none chosen, so a template leaves the
+ * width of its pages to the settings (#1039). A chosen width is always written: `narrow`
+ * on a template is not the same as no choice.
+ */
+export function setPageWidth(doc: Y.Doc, id: string, width: PageWidth | null): void {
   doc.transact(() => {
     const page = entry(doc, id);
-    const kind = page.get("kind");
-    if (width === defaultWidth(typeof kind === "string" ? kind : "page")) page.delete("width");
+    if (width === null) page.delete("width");
     else page.set("width", width);
   });
 }

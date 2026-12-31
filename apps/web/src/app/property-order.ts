@@ -49,7 +49,7 @@ export function autoScrollStep(
 
 /** The row under `y` in a list of properties, and whether `y` is in its lower half. */
 export function rowAt(list: HTMLElement, y: number): { target: string; after: boolean } | null {
-  for (const row of list.querySelectorAll<HTMLElement>(":scope > li")) {
+  for (const row of list.querySelectorAll<HTMLElement>(":scope > [data-property-id]")) {
     const box = row.getBoundingClientRect();
     if (y < box.top || y > box.bottom) continue;
     const target = row.dataset.propertyId;

@@ -795,7 +795,7 @@ def _faulty_blobs(
             # A failing disk. Any other error, such as too many open files, may pass: it says
             # nothing about the file.
             if exc.errno != errno.EIO:
-                raise
+                raise OSError(exc.errno, exc.strerror, sha) from exc
             logger.warning("backup: attached file %s cannot be read: %s", sha, exc)
             return None
 
@@ -875,9 +875,15 @@ async def restore_backup(
                 "the key that reads this backup back is needed: TRAMEO_BACKUP_IDENTITY"
                 " (age), or TRAMEO_BACKUP_PRIVATE_KEY (former format)"
             )
-    missing, damaged, _ = await asyncio.to_thread(
-        _faulty_blobs, layout, manifest, opener, opener, every=True
-    )
+    try:
+        missing, damaged, _ = await asyncio.to_thread(
+            _faulty_blobs, layout, manifest, opener, opener, every=True
+        )
+    except OSError as exc:
+        # Some disks report a damaged file with another error than EIO (#1005).
+        raise BackupError(
+            f"attached file {exc.filename} cannot be read: {exc.strerror}. Nothing was changed"
+        ) from exc
     for kind, found in (("missing", missing), ("damaged", damaged)):
         for sha in found:
             logger.warning("restore: attached file %s is %s in the backup", sha, kind)

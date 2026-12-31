@@ -10,6 +10,7 @@ import {
   createRow,
   type FormulaErrorCode,
   formulaErrorOf,
+  PropertySnapshot,
   type PropertyValue,
   readCollections,
   readProperties,
@@ -43,7 +44,8 @@ function errors(
   return ids.map((id) => formulaErrorOf(read(id), property)?.code);
 }
 
-describe("the formulas of the pages computed together", () => {
+// Reaching the limit takes seconds, more than the 5 of a test on a slow machine.
+describe("the formulas of the pages computed together", { timeout: 60_000 }, () => {
   const ids = Array.from({ length: ROWS }, (_, i) => String(i));
 
   it("have one limit for all the pages of a reader", () => {
@@ -100,7 +102,7 @@ describe("the formulas of the pages computed together", () => {
 
   describe("in the linked rows of a rollup", () => {
     /** A sum and a count over the last `linked` of `count` costly rows, 50 for each total. */
-    function rollups(count: number, linked: number) {
+    function rollups(count: number, linked: number, tooLong?: number) {
       const root = new Y.Doc();
       const [linkedDb, db] = [new Y.Doc(), new Y.Doc()];
       const linkedId = createDatabase(root, { title: "Linked" });
@@ -111,6 +113,12 @@ describe("the formulas of the pages computed together", () => {
         setPropertyValue(linkedDb, id, text, TEXT);
         return id;
       });
+      if (tooLong !== undefined) {
+        // This row alone gives a text that is too long.
+        const name = JSON.stringify(String(tooLong));
+        const parts = Array(60).fill('prop("Text")').join(" + ");
+        setFormula(linkedDb, total, `if(title() == ${name}, length(${parts}), 1)`);
+      }
       const relation = createColumn(db, "Rows", "relation");
       setRelationTarget(db, relation, linkedId);
       const sum = createRollup(db, "Sum", { relation, column: total, fn: "sum" });
@@ -131,7 +139,12 @@ describe("the formulas of the pages computed together", () => {
         titles: (id) => id,
       });
       const error = (id: string) => view.columns.find((c) => c.id === id)?.rollupError;
-      const values = (id: string) => [...totals.keys()].map((r) => view.values.get(r)?.[id]);
+      const cells = new PropertySnapshot([...view.columns]).reader(
+        (id) => view.values.get(id),
+        () => undefined,
+      );
+      const values = (id: string) =>
+        [...totals.keys()].map((r) => formulaErrorOf(cells(r), id)?.code ?? cells(r).get(id));
       return {
         sum: { values: values(sum), error: error(sum) },
         count: { values: values(number), error: error(number) },
@@ -140,9 +153,18 @@ describe("the formulas of the pages computed together", () => {
 
     it("give an error past the limit, never a partial result (#1050)", () => {
       const { sum, count } = rollups(ROWS, ROWS);
-      expect(sum).toEqual({ values: Array(ROWS / 50).fill(undefined), error: "length" });
+      expect(sum.error).toBeNull();
+      expect(sum.values).toHaveLength(ROWS / 50);
+      expect(sum.values[0]).toBe(50 * TEXT.length * 40);
+      expect(sum.values.at(-1)).toBe("length");
       // A count reads no value.
       expect(count).toEqual({ values: Array(ROWS / 50).fill(50), error: null });
+    });
+
+    it("give an error to the rows that link to a text too long only (#1059)", () => {
+      const { sum, count } = rollups(150, 150, 60);
+      expect(sum).toEqual({ values: [50, "length", 50], error: null });
+      expect(count.values).toEqual([50, 50, 50]);
     });
 
     it("cost nothing for the rows that no row links to (#1050)", () => {

@@ -117,6 +117,23 @@ If the passage changes before you accept, here or on another device, the proposa
 
 Editing text needs the right to change pages in the workspace, and a key you may use there.
 
+## Reading a page in another language
+
+You can read any page you have access to in another language. The page does not change, and nobody else sees your choice.
+
+1. In the **Page actions** menu, choose **Translate the page…**.
+2. Choose the **Language**, then click **Translate**.
+
+![A page shown in another language, under the banner of the translation](images/ai-translation.png)
+
+The translation takes the place of the page. Links, images, files, tables, databases and formatting stay where they are; code, formulas, addresses and names of linked pages are not translated. **Show the original** goes back to the page, where you can edit.
+
+- Translations are kept: opening the same one again, for you or for another reader, sends nothing to a model. Languages already translated are marked in the list, and readers without a key can open them.
+- As soon as the title or the content of the page changes, its translations are no longer used. If one is on your screen, Trameo says that the page has changed, and offers **Translate again**.
+- A translation is shown only when it is whole: if the model fails or you stop it, nothing is kept.
+
+Translating needs the network and a key you may use here, and follows the choices made for [folders and pages kept away from AI](#keeping-folders-and-pages-away-from-ai).
+
 ## Refining a proposal
 
 A page or a text proposed by the assistant can be corrected before you accept it, for example “the structure is good, but add a day at the beach”.
@@ -259,7 +276,7 @@ The settings of the instance are in **Administration** › **AI assistant**:
 - **Private addresses they may reach**: the addresses of your network that these custom URLs may use, one per line; other private addresses are refused.
 - **Preferred model of the assistant**: the model used when a key gives access to it.
 - **Preferred model for writing pages**: the same for writing pages; empty, the preferred model of the assistant is used.
-- **Preferred model for editing text**: the same for editing text; empty, the preferred model of the assistant is used.
+- **Preferred model for editing text**: the same for editing text and translating pages; empty, the preferred model of the assistant is used.
 - **Preferred model for images**: the model used for images when a key has it; empty, the first image model of the key.
 - The allowed models of each provider, separated by commas: leave empty to allow all of them.
 - **Semantic search**: choose an **Embedding model** among those of the instance keys to find pages by meaning in search and let the assistant answer from the whole workspace. The text of every page of the workspaces where AI is on is then sent to the provider of that key to be indexed, and kept up to date; the line below says how many pages are indexed and how many are waiting. Changing the model indexes every page again; **None: no semantic search** removes the index. **Semantic search is on** pauses it without removing the index. For a key added before, use **List the models again** for its embedding models to appear.
@@ -282,6 +299,8 @@ The settings of the instance are in **Administration** › **AI assistant**:
 - The very end of a very long page is not used by semantic search.
 - With a provider account whose limits are low (a free account, for example), the first indexing can take a while.
 - The assistant edits text, lists and tables only: a passage holding files, images, databases, synced blocks or mentions is refused.
+- The content of the databases shown in a page is not translated. A page that shows content AI may not read (a synced block, a row template) cannot be translated.
+- A translation made with a personal key at a custom address is shown to its owner only, not to other readers.
 - Text colours and highlights of an edited passage are not kept.
 - Image models are recognised by their name: a self-hosted model whose name does not say it draws images is not offered for images.
 - Anthropic, Mistral and DeepSeek do not generate images.

@@ -258,6 +258,26 @@ async function shoot(page, lang, t, data) {
   }
   await page.locator(".ProseMirror").first().waitFor();
   await save("tabs");
+  // More tabs than the bar can show (#1018): the bar in the middle of them, an arrow at each end.
+  const others = [content.database, "Budget", tripTitle, cityTitle, content.folder];
+  for (const title of [...others, ...others, ...others]) {
+    await page
+      .getByRole("treeitem", { name: title })
+      .getByText(title, { exact: true })
+      .first()
+      .click({ button: "middle" });
+    await page.getByRole("tab", { name: title, selected: true }).waitFor();
+  }
+  await page.getByRole("button", { name: t("Show the tabs on the left") }).click();
+  await page.getByRole("button", { name: t("Show the tabs on the right") }).waitFor();
+  await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+  await settle(page);
+  await page.screenshot({
+    path: join(out, "tabs-arrows.png"),
+    clip: { x: 256, y: 0, width: VIEWPORT.width - 256, height: 72 },
+  });
+  console.log(`  ${lang}/images/tabs-arrows.png`);
+  for (let i = 0; i < 3 * others.length; i++) await page.keyboard.press("Alt+KeyW");
   for (let i = 0; i < 2; i++) await page.keyboard.press("Alt+KeyW");
   await page.getByRole("tab", { name: tripTitle, selected: true }).waitFor();
   await page.waitForURL(`**/p/${trip}`);
@@ -372,6 +392,7 @@ async function shoot(page, lang, t, data) {
   await save("properties-hidden");
   await showProperties.click();
   await page.getByRole("region", { name: t("Properties") }).waitFor();
+  await pagePropertyOrderScene(lang, t, out, page);
   // Width of the sidebar (#325): the arrows on its edge change it, kept in the account.
   {
     const nav = page.getByRole("navigation", { name: t("Main navigation") });
@@ -613,6 +634,12 @@ async function shoot(page, lang, t, data) {
   await save("workspace-home");
   await home.selectOption("");
   await until("home page cleared", async () => (await home.inputValue()) === "");
+  // The width of its new pages (#1039), chosen then set back.
+  const defaultWidth = settings.getByLabel(t("Default page width"));
+  for (const width of ["wide", "narrow"]) {
+    await defaultWidth.selectOption(width);
+    await until("default width kept", async () => (await defaultWidth.inputValue()) === width);
+  }
   await settings.getByRole("button", { name: t("Delete the workspace…") }).click();
   await settings.getByLabel(t("Type the name of the workspace to confirm")).fill(workspaceName);
   await settings
@@ -702,6 +729,8 @@ async function shoot(page, lang, t, data) {
   await presenceScene(lang, t, data, out, page);
   await activityScene(lang, t, data, out, page);
   await automationsScene(lang, t, data, out, page);
+  await rowsOfferedScene(lang, t, data, out, page);
+  await relationFilterScene(lang, t, data, out, page);
   await formulaScene(lang, t, data, out, page);
   await selectOptionsScene(lang, t, data, out, page);
   await relationScene(lang, t, data, out, page);
@@ -754,6 +783,22 @@ async function shoot(page, lang, t, data) {
       .click();
     await own.getByRole("menuitem", { name: t("My account") }).click();
     const account = own.getByRole("dialog", { name: t("My account") });
+
+    // Width of the new pages of the journal and of the lists (#1039).
+    await account.getByRole("tab", { name: t("Display") }).click();
+    const widths = account.getByRole("group", { name: t("Width of new pages") });
+    await widths.getByLabel(t("Journal")).selectOption("wide");
+    await until(
+      "journal width kept",
+      async () => (await widths.getByLabel(t("Journal")).inputValue()) === "wide",
+    );
+    await widths.scrollIntoViewIfNeeded();
+    await widths.getByLabel(t("Reading list")).scrollIntoViewIfNeeded();
+    await own.evaluate(() => document.activeElement?.blur());
+    await own.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+    await settle(own);
+    await own.screenshot({ path: join(out, "account-page-width.png") });
+    console.log(`  ${lang}/images/account-page-width.png`);
 
     // The devices where the account is signed in (#148): a phone and a laptop besides.
     for (const userAgent of [PHONE_AGENT, LAPTOP_AGENT]) {
@@ -1522,6 +1567,21 @@ async function notificationSettingsScene(lang, t, out, page) {
   await page.keyboard.press("Escape");
 }
 
+/** The page of the trip translated (#1017): the window, then the translation in its place. */
+async function translationScene(lang, t, out, page) {
+  await page.getByRole("button", { name: t("Page actions") }).click();
+  await page.getByRole("menuitem", { name: t("Translate the page…") }).click();
+  const dialog = page.getByRole("dialog", { name: t("Translate the page") });
+  await dialog.getByLabel(t("Language"), { exact: true }).selectOption(lang === "fr" ? "en" : "fr");
+  await dialog.getByRole("button", { name: t("Translate"), exact: true }).click();
+  await dialog.waitFor({ state: "detached" });
+  const title = lang === "fr" ? "Trip to Lisbon" : "Voyage à Lisbonne";
+  await page.getByRole("heading", { name: title, level: 1 }).waitFor();
+  await page.evaluate(() => document.activeElement?.blur());
+  await saveShot(page, out, lang, "ai-translation");
+  await page.getByRole("button", { name: t("Show the original") }).click();
+}
+
 async function assistantScene(lang, t, data, out, page) {
   const url = process.env.FAKE_LLM_URL;
   if (!url) {
@@ -1569,6 +1629,7 @@ async function assistantScene(lang, t, data, out, page) {
   await inserted.getByRole("button", { name: t("Reject") }).click();
   await inserted.waitFor({ state: "detached" });
   await panel.getByRole("button", { name: t("Close the assistant") }).click();
+  await translationScene(lang, t, out, page);
 
   // A subpage written by the assistant: the proposal, then accepted into the page.
   const tripRow = page.getByRole("treeitem", { name: tripTitle }).first();
@@ -2942,6 +3003,25 @@ async function tutorialScene(lang, t, data, out, page) {
   await page.keyboard.press("Escape");
   await importing.waitFor({ state: "hidden" });
 
+  // Import of a CSV file: the columns of the file, with the types they look like.
+  await switcher.click();
+  await page.getByRole("menuitem", { name: t("Import a CSV file…") }).click();
+  const csv = page.getByRole("dialog", { name: t("Import a CSV file") });
+  await csv.getByLabel(t("CSV file")).setInputFiles({
+    name: lang === "fr" ? "Dépenses.csv" : "Expenses.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      lang === "fr"
+        ? "Dépense;Catégorie;Montant;Jour;Payée\nTram;Transport;3,20;11.05.2027;Oui\nOcéanarium;Visite;25,00;12.05.2027;Oui\nTrain de Sintra;Transport;4,80;14.05.2027;Non\nPalais de Pena;Visite;14,00;14.05.2027;Non\n"
+        : "Expense,Category,Amount,Day,Paid\nTram,Transport,3.20,2027-05-11,Yes\nOceanarium,Visit,25.00,2027-05-12,Yes\nTrain to Sintra,Transport,4.80,2027-05-14,No\nPena Palace,Visit,14.00,2027-05-14,No\n",
+    ),
+  });
+  await csv.getByRole("list").waitFor();
+  await page.evaluate(() => document.activeElement?.blur());
+  await settle(page);
+  await shot("import-csv");
+  await page.keyboard.press("Escape");
+
   // Export: the export items of the page actions, then the export of the workspace.
   await openPage(trip);
   await page.getByRole("button", { name: t("Page actions") }).click();
@@ -2952,6 +3032,10 @@ async function tutorialScene(lang, t, data, out, page) {
   );
   await shot("export-page");
   await unframe(page);
+  await page.getByRole("menuitem", { name: t("Export as HTML…") }).click();
+  await page.getByLabel(t("With its subpages")).waitFor();
+  await page.evaluate(() => document.activeElement?.blur());
+  await shot("export-html");
   await page.keyboard.press("Escape");
   await switcher.click();
   await page.getByRole("menuitem", { name: t("Export as Markdown…") }).click();
@@ -3345,6 +3429,15 @@ async function tutorialScene(lang, t, data, out, page) {
       },
     });
     console.log(`  ${lang}/images/block-mermaid.png`);
+    // The wizard (#503), on the same diagram.
+    await page.getByRole("button", { name: t("Diagram wizard") }).click();
+    const wizard = page.getByRole("dialog", { name: t("Flowchart") });
+    await wizard.locator(".trameo-mermaid-image").waitFor();
+    await page.evaluate(() => document.activeElement?.blur());
+    await settle(page);
+    await page.screenshot({ path: join(out, "diagram-wizard.png") });
+    console.log(`  ${lang}/images/diagram-wizard.png`);
+    await wizard.getByRole("button", { name: t("Cancel") }).click();
   }
 
   await openPage(blocksPage.id);
@@ -4134,6 +4227,26 @@ async function propertyOrderScene(lang, t, _data, out, page) {
   await page.mouse.up();
 }
 
+// The order of the properties in one page (#396): the last one dragged by its handle to the
+// top, then put back.
+async function pagePropertyOrderScene(lang, t, out, page) {
+  const rows = page.getByRole("region", { name: t("Properties") }).locator("[data-property-id]");
+  const last = rows.last();
+  await last.hover();
+  const handle = await last.getByRole("button").first().boundingBox();
+  const first = await rows.first().boundingBox();
+  if (!handle || !first) throw new Error("properties not shown");
+  const from = { x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 };
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x, first.y + 6, { steps: 8 });
+  await settle(page);
+  await page.screenshot({ path: join(out, "properties-page-order.png") });
+  console.log(`  ${lang}/images/properties-page-order.png`);
+  await page.mouse.move(from.x, from.y, { steps: 8 });
+  await page.mouse.up();
+}
+
 // A relation property (#318): the city page linked to the trip, its picker open.
 async function relationScene(lang, t, data, out, page) {
   const name = lang === "fr" ? "Voyage" : "Trip";
@@ -4156,6 +4269,74 @@ async function relationScene(lang, t, data, out, page) {
   await page.screenshot({ path: join(out, "relation-property.png") });
   console.log(`  ${lang}/images/relation-property.png`);
   await page.keyboard.press("Escape");
+}
+
+/** Rows offered in links (#1010), with a filter, removed after. */
+async function rowsOfferedScene(lang, t, data, out, page) {
+  const { rows, columns } = data.content;
+  const costs = rows.map((row) => row.cost ?? 0).sort((a, b) => a - b);
+  const limit = costs[Math.floor(costs.length / 2)];
+  await page.goto(`${BASE}/p/${data.databaseId}`);
+  await page.getByRole("button", { name: t("Database actions") }).click();
+  await page.getByRole("menuitem", { name: t("Rows offered in links…") }).click();
+  const dialog = page.getByRole("dialog", { name: t("Rows offered in links") });
+  await dialog.getByRole("button", { name: t("Add a filter") }).click();
+  await dialog.getByLabel(t("Filtered column")).selectOption({ label: columns.cost });
+  await dialog.getByLabel(t("Condition")).selectOption("gte");
+  await dialog.getByLabel(t("Value"), { exact: true }).fill(String(limit));
+  const offered = costs.filter((cost) => cost >= limit).length;
+  await dialog
+    .getByRole("status")
+    .filter({
+      hasText: t("Rows offered: {{offered}} of {{total}}", { offered, total: rows.length }),
+    })
+    .waitFor();
+  await settle(page);
+  await page.screenshot({ path: join(out, "rows-offered-in-links.png") });
+  console.log(`  ${lang}/images/rows-offered-in-links.png`);
+  await dialog.getByRole("button", { name: t("Remove the filter") }).click();
+  await page.keyboard.press("Escape");
+}
+
+/** The filter of the rows a relation offers (#1011), on a property removed after. */
+async function relationFilterScene(lang, t, data, out, page) {
+  const { columns, database, rows } = data.content;
+  const name = lang === "fr" ? "Activité" : "Activity";
+  const city = await data.byTitle(lang === "fr" ? "Lisbonne" : "Lisbon");
+  await page.goto(`${BASE}/p/${city}`);
+  const region = page.getByRole("region", { name: t("Properties") });
+  await region.waitFor();
+  await page.getByRole("button", { name: t("Add a property") }).click();
+  const create = page.getByLabel(t("Property name"));
+  await create.fill(name);
+  await page.getByRole("radio", { name: t("Relation"), exact: true }).click();
+  await page.getByRole("button", { name: t("Create"), exact: true }).click();
+  const menu = () => region.getByRole("button", { name, exact: true }).click();
+  await menu();
+  await page.getByRole("menuitem", { name: t("Links to") }).click();
+  await page.getByRole("menuitem", { name: t("Rows of {{name}}", { name: database }) }).click();
+  await menu();
+  await page.getByRole("menuitem", { name: t("Filter the rows offered…") }).click();
+  const dialog = page.getByRole("dialog", { name: t("Filter the rows offered") });
+  await dialog.getByRole("button", { name: t("Add a filter") }).click();
+  await dialog.getByLabel(t("Filtered column")).selectOption({ label: columns.cost });
+  await dialog.getByLabel(t("Condition")).selectOption("lt");
+  await dialog.getByLabel(t("Value"), { exact: true }).fill("20");
+  const offered = rows.filter((row) => row.cost < 20).length;
+  await dialog
+    .getByRole("status")
+    .filter({
+      hasText: t("Rows offered: {{offered}} of {{total}}", { offered, total: rows.length }),
+    })
+    .waitFor();
+  await settle(page);
+  await page.screenshot({ path: join(out, "relation-filter.png") });
+  console.log(`  ${lang}/images/relation-filter.png`);
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+  await menu();
+  await page.getByRole("menuitem", { name: t("Delete the property…") }).click();
+  await page.getByRole("button", { name: t("Delete from all pages") }).click();
 }
 
 async function formulaScene(lang, t, data, out, page) {

@@ -5,6 +5,8 @@ import logging
 import threading
 import time
 import uuid
+from typing import Any
+from uuid import UUID
 
 import httpx
 import pytest
@@ -22,6 +24,7 @@ from trameo.api.v1.auth import account_limiter, account_network_limiter, login_l
 from trameo.api.v1.invitations import accept_limiter
 from trameo.api.v1.workspaces import member_limiter
 from trameo.core.config import Settings
+from trameo.core.token_scope import reading_for_model
 from trameo.identity.credentials import PasswordWork, PasswordWorkBusy, normalize_setup_code
 
 pytestmark = pytest.mark.db
@@ -159,12 +162,14 @@ async def test_plain_http_warning_once(caplog: pytest.LogCaptureFixture) -> None
     with caplog.at_level(logging.WARNING, logger="trameo.api.security"):
         await request("/healthz")  # health checks of the container: not a client
         await request("/api/v1/me", scheme="https")
+        with reading_for_model():
+            await request("/api/v1/me")  # the MCP server asks its own API
         assert not caplog.records
         await request("/api/v1/me")
         await request("/api/v1/me")
     assert len(caplog.records) == 1
     assert "TRAMEO_TRUSTED_PROXIES" in caplog.records[0].getMessage()
-    assert len(calls) == 4
+    assert len(calls) == 5
 
 
 async def test_too_many_attempts(client: httpx.AsyncClient, alice: Account) -> None:
@@ -406,6 +411,9 @@ async def test_display_preferences(client: httpx.AsyncClient, alice: Account) ->
         "show_properties": False,
         "sidebar_width": 256,
         "scratchpad_days": 7,
+        "journal_width": None,
+        "scratchpad_width": None,
+        "reading_list_width": None,
     }
 
     changed = await client.patch(
@@ -424,6 +432,9 @@ async def test_display_preferences(client: httpx.AsyncClient, alice: Account) ->
         "show_properties": False,
         "sidebar_width": 256,
         "scratchpad_days": 7,
+        "journal_width": None,
+        "scratchpad_width": None,
+        "reading_list_width": None,
     }
     # A single field changes; the name is not touched.
     changed = await client.patch(
@@ -441,6 +452,9 @@ async def test_display_preferences(client: httpx.AsyncClient, alice: Account) ->
         "show_properties": False,
         "sidebar_width": 256,
         "scratchpad_days": 7,
+        "journal_width": None,
+        "scratchpad_width": None,
+        "reading_list_width": None,
     }
     toned = await client.patch(
         "/api/v1/me", headers=alice.headers, json={"preferences": {"emoji_skin_tone": 3}}
@@ -634,6 +648,39 @@ async def test_sharing_a_workspace(
     assert (await client.get(f"{url}/pages", headers=bob.headers)).status_code == 404
 
 
+async def test_a_disabled_owner_does_not_count(
+    client: httpx.AsyncClient, admin: Account, alice: Account, make_account: MakeAccount
+) -> None:
+    """#900: a workspace keeps an owner who can sign in."""
+    created = await client.post(
+        "/api/v1/workspaces", headers=alice.headers, json={"name": "Projet"}
+    )
+    url = f"/api/v1/workspaces/{created.json()['id']}"
+    bob = await make_account()
+    added = await client.post(
+        f"{url}/members", headers=alice.headers, json={"email": bob.email, "role": "owner"}
+    )
+    assert added.status_code == 201
+
+    disabled = await client.patch(
+        f"/api/v1/users/{bob.user_id}", headers=admin.headers, json={"disabled": True}
+    )
+    assert disabled.status_code == 200, disabled.text
+    mine = f"{url}/members/{alice.user_id}"
+    left = await client.delete(mine, headers=alice.headers)
+    assert (left.status_code, left.json()["code"]) == (409, "last_owner")
+    demoted = await client.patch(mine, headers=alice.headers, json={"role": "editor"})
+    assert (demoted.status_code, demoted.json()["code"]) == (409, "last_owner")
+    own = (await client.get("/api/v1/me/deletion", headers=alice.headers)).json()
+    assert [w["name"] for w in own["owned"]] == ["Projet"]
+
+    # The administrator who deletes the account becomes its owner.
+    gone = await client.delete(f"/api/v1/users/{alice.user_id}", headers=admin.headers)
+    assert gone.status_code == 204, gone.text
+    spaces = (await client.get("/api/v1/workspaces", headers=admin.headers)).json()
+    assert ("Projet", "owner") in {(w["name"], w["role"]) for w in spaces}
+
+
 async def test_personal_workspace_cannot_be_shared(
     client: httpx.AsyncClient, alice: Account, make_account: MakeAccount
 ) -> None:
@@ -645,6 +692,36 @@ async def test_personal_workspace_cannot_be_shared(
     assert shared.status_code == 400
     leave = await client.delete(f"{url}/members/{alice.user_id}", headers=alice.headers)
     assert leave.status_code == 400
+
+
+async def test_a_member_added_while_the_owner_changes(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    alice: Account,
+    make_account: MakeAccount,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#910: the one being added has just become the only owner."""
+    created = await client.post(
+        "/api/v1/workspaces", headers=alice.headers, json={"name": "Projet"}
+    )
+    space = UUID(created.json()["id"])
+    bob = await make_account()
+    access = app.state.services.access
+    grant = access.grant
+
+    async def meanwhile(workspace_id: UUID, user_id: UUID, role: Any) -> None:
+        await grant(workspace_id, user_id, "owner")
+        await access.revoke(workspace_id, UUID(alice.user_id))
+        await grant(workspace_id, user_id, role)
+
+    monkeypatch.setattr(access, "grant", meanwhile)
+    added = await client.post(
+        f"/api/v1/workspaces/{space}/members",
+        headers=alice.headers,
+        json={"email": bob.email, "role": "viewer"},
+    )
+    assert (added.status_code, added.json()["code"]) == (409, "last_owner")
 
 
 async def test_invitation_to_a_shared_workspace(

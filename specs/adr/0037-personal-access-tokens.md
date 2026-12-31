@@ -66,7 +66,7 @@ Each token may make 600 requests a minute (sliding window in memory, like the si
 
 - **My account → API tokens**: create (name, scope, workspaces, expiry: 30 days by default, 7, 90 or 365 days, or none), list with last use, revoke.
 - **Administration → API tokens**: every token of the instance with its owner; an administrator can revoke any of them.
-- Disabling an account keeps its tokens but makes them unusable; deleting it deletes them.
+- Disabling an account deletes its tokens: once enabled again, the person creates new ones. Deleting it deletes them too.
 
 ## Consequences
 

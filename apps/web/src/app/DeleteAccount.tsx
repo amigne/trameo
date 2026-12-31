@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Button, Field, FormError, Input } from "@trameo/ui";
 import { Download, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
-import { api } from "./api.ts";
+import { answered, api } from "./api.ts";
 import { ExportDialog } from "./ExportDialog.tsx";
 import { t } from "./i18n.ts";
 import { errorMessage, forgetDevice } from "./session.tsx";
@@ -46,7 +46,7 @@ function DeleteAccountForm({ onCancel }: { onCancel: () => void }) {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setBusy(true);
-    const { error } = await api.DELETE("/api/v1/me", { body: { password } });
+    const { error } = await answered(api.DELETE("/api/v1/me", { body: { password } }));
     if (error) {
       setBusy(false);
       setError(errorMessage(error));

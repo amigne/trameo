@@ -73,7 +73,11 @@ function FootnoteView({ node, updateAttributes, editor, decorations }: NodeViewP
       <button
         type="button"
         className="trameo-footnote-ref"
-        aria-label={`Note ${number}${note ? ` : ${note}` : ""}`}
+        aria-label={
+          note
+            ? t("Note {{number}}: {{text}}", { number, text: note })
+            : t("Note {{number}}", { number })
+        }
         aria-expanded={open}
         title={note || t("Empty note")}
         onClick={() => setOpen((o) => !o)}
@@ -81,7 +85,11 @@ function FootnoteView({ node, updateAttributes, editor, decorations }: NodeViewP
         {number}
       </button>
       {open && (
-        <span className="trameo-footnote-popover" role="dialog" aria-label={`Note ${number}`}>
+        <span
+          className="trameo-footnote-popover"
+          role="dialog"
+          aria-label={t("Note {{number}}", { number })}
+        >
           {editable ? (
             <textarea
               ref={area}

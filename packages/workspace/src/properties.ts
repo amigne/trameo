@@ -12,6 +12,8 @@
  *     single     boolean    person or relation: at most one (true or absent; #23, #318)
  *     relationTo string     relation only: the database whose rows it links to (#318);
  *                           absent: any page of the workspace
+ *     relationFilters JSON  relation to a database only: filters of the rows it offers
+ *                           (#1011), on the columns of that database (`views.ts`)
  *     source     string     reverseRelation only: the database whose relation it shows
  *     sourceProperty string reverseRelation only: that relation column (ADR 0054)
  *     rollupRelation string rollup only: the relation (or reverse relation) it reads
@@ -83,12 +85,14 @@ import {
   META,
   PAGE_ID_PATTERN,
   type PageEntry,
+  PROPERTY_ORDER,
   pagesOf,
   SCHEMA_VERSION,
   TAG_COLORS,
   type TagColor,
 } from "./schema.ts";
 import { timeOf } from "./time.ts";
+import { readFilters, type ViewFilter } from "./views.ts";
 
 export const PROPERTIES = "properties";
 export const PROP_PREFIX = "prop:";
@@ -239,7 +243,7 @@ const MAX_READ_PROPERTIES = 2 * MAX_PROPERTIES;
 /** Formulas of a cycle followed before giving up. */
 const MAX_CYCLE = 32;
 export const MAX_PROPERTY_NAME = 80;
-const MAX_OPTIONS = 200;
+export const MAX_OPTIONS = 200;
 /** Options read in a document, as for the definitions above. */
 const MAX_READ_OPTIONS = 2 * MAX_OPTIONS;
 export const MAX_TEXT_VALUE = 2000;
@@ -271,6 +275,8 @@ export interface PropertyRecord {
   readonly single: boolean;
   /** A relation limited to the rows of a database (#318); null: any page. */
   readonly relationTo: string | null;
+  /** Filters of the rows offered by such a relation (#1011): all must match; none: every row. */
+  readonly relationFilters: readonly ViewFilter[];
   /** A reverse relation (#416): the relation of another database it shows; null otherwise. */
   readonly reverseOf: { readonly database: string; readonly property: string } | null;
   /** A rollup (#417): what it reads and computes; null for the other types. */
@@ -539,6 +545,12 @@ export function formulaErrorOf(
   return ERRORS.get(values)?.get(propertyId);
 }
 
+/**
+ * Raw value of a rollup that has none because the formula of a linked row is past a limit:
+ * its cell shows the error `length`, and so do the formulas that read it (#1059).
+ */
+export const PAST_LIMIT = Symbol("past a limit");
+
 /** How formulas are computed: people's names, pages' titles, and the day and minute (tests fix them). */
 export interface FormulaOptions {
   readonly names?: (id: string) => string;
@@ -679,8 +691,13 @@ export class PropertySnapshot {
     options: FormulaOptions = {},
   ): Map<string, PropertyValue> {
     const out = new Map<string, PropertyValue>();
+    const errors = new Map<string, FormulaError>();
     for (const property of this.properties) {
       if (property.type === "formula") continue;
+      if (property.type === "rollup" && raw[property.id] === PAST_LIMIT) {
+        errors.set(property.id, new FormulaError("length"));
+        continue;
+      }
       // Reverse relations and rollups are computed by the caller, given as raw values.
       const value =
         isComputedType(property.type) &&
@@ -691,14 +708,13 @@ export class PropertySnapshot {
       if (value !== undefined) out.set(property.id, value);
     }
     if (this.#trees.size > 0) {
-      const errors = new Map<string, FormulaError>();
-      for (const [id, result] of this.formulas(out, page, options)) {
+      for (const [id, result] of this.formulas(out, page, options, errors)) {
         if ("error" in result) errors.set(id, result.error);
         const value = "value" in result ? formulaOutput(result.value) : undefined;
         if (value !== undefined) out.set(id, value);
       }
-      if (errors.size > 0) ERRORS.set(out, errors);
     }
+    if (errors.size > 0) ERRORS.set(out, errors);
     return out;
   }
 
@@ -725,12 +741,14 @@ export class PropertySnapshot {
 
   /**
    * Results of the formulas, by property id, from the other values of the page (as given
-   * by `values`). Errors are results too, shown in the cell.
+   * by `values`). Errors are results too, shown in the cell. `failed`: the errors of the
+   * rollups, which the formulas that read them get.
    */
   formulas(
     values: ReadonlyMap<string, PropertyValue>,
     page?: PageStamps & { readonly title?: string },
     options: FormulaOptions = {},
+    failed: ReadonlyMap<string, FormulaError> = new Map(),
   ): Map<string, FormulaResult> {
     const results = new Map<string, FormulaResult>();
     const running = new Set<string>();
@@ -764,6 +782,8 @@ export class PropertySnapshot {
       prop: (name) => {
         const target = this.byName(name);
         if (!target) throw new FormulaError("property", name);
+        const error = target.type === "rollup" ? failed.get(target.id) : undefined;
+        if (error) throw error;
         if (target.type !== "formula")
           return formulaInput(target, values.get(target.id), names, titles);
         // Formulas are computed after those they read: only a cycle goes deep.
@@ -834,6 +854,10 @@ export function readProperties(doc: Y.Doc): PropertySnapshot {
         PAGE_ID_PATTERN.test(entry.get("relationTo") as string)
           ? (entry.get("relationTo") as string)
           : null,
+      relationFilters:
+        type === "relation" && entry.has("relationTo")
+          ? readFilters(entry.get("relationFilters"))
+          : [],
       reverseOf: type === "reverseRelation" ? reverseOf(entry) : null,
       rollup: type === "rollup" ? rollupOf(entry) : null,
       formula:
@@ -1127,8 +1151,23 @@ export function setRequired(doc: Y.Doc, id: string, required: boolean): void {
 export function setRelationTarget(doc: Y.Doc, id: string, databaseId: string | null): void {
   doc.transact(() => {
     const entry = definition(doc, id);
+    // The filters of the rows offered read the columns of the former database (#1011).
+    if (entry.get("relationTo") !== databaseId) entry.delete("relationFilters");
     if (databaseId) entry.set("relationTo", databaseId);
     else entry.delete("relationTo");
+  });
+}
+
+/** Filters of the rows a relation to a database offers (#1011); none: every row. */
+export function setRelationFilters(doc: Y.Doc, id: string, filters: readonly ViewFilter[]): void {
+  doc.transact(() => {
+    const entry = definition(doc, id);
+    if (filters.length === 0) entry.delete("relationFilters");
+    else
+      entry.set(
+        "relationFilters",
+        filters.map((filter) => ({ ...filter })),
+      );
   });
 }
 
@@ -1197,6 +1236,15 @@ export function mergeProperty(doc: Y.Doc, fromId: string, intoId: string): Merge
       const normalized = converted === null ? undefined : normalizeValue(target, converted);
       entry.set(intoKey, normalized === undefined ? null : normalized);
       moved += 1;
+    });
+    // In the pages with an order of their own (#396), it takes the place of the other.
+    pagesOf(doc).forEach((entry) => {
+      const order = entry instanceof Y.Map ? entry.get(PROPERTY_ORDER) : undefined;
+      if (!Array.isArray(order) || !order.includes(fromId)) return;
+      const next = order.includes(intoId)
+        ? order.filter((id) => id !== fromId)
+        : order.map((id) => (id === fromId ? intoId : id));
+      entry.set(PROPERTY_ORDER, next);
     });
     deleteProperty(doc, fromId);
   });

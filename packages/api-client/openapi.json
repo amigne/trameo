@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Trameo",
-    "version": "0.5.1"
+    "version": "0.6.0.dev0"
   },
   "paths": {
     "/healthz": {
@@ -1391,6 +1391,63 @@
           },
           "422": {
             "description": "not a page, folder or database of the workspace"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/page-width": {
+      "put": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Set Page Width",
+        "description": "Chooses the width of the pages created from now on in a workspace (#1039, owners).\nThose that exist keep theirs.",
+        "operationId": "setWorkspacePageWidth",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PageWidthIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "only the workspace's owners choose it"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
         }
       }
@@ -3507,6 +3564,8 @@
             "required": true,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 0,
               "title": "Version Id"
             }
           }
@@ -4745,6 +4804,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 9223372036854775807,
               "minimum": 0,
               "default": 0,
               "title": "Offset"
@@ -5353,7 +5413,7 @@
           "exports"
         ],
         "summary": "Start Export",
-        "description": "Asks the worker for an export of the whole workspace: Markdown files, or a Trameo\narchive. An export of the same workspace in the same format still waiting or running\nis given back instead of starting another.",
+        "description": "Asks the worker for an export of the whole workspace: Markdown files, HTML files, or\na Trameo archive. An export of the same workspace in the same format still waiting or running\nis given back instead of starting another.",
         "operationId": "startExport",
         "parameters": [
           {
@@ -5373,7 +5433,8 @@
             "schema": {
               "enum": [
                 "markdown",
-                "trameo"
+                "trameo",
+                "html"
               ],
               "type": "string",
               "default": "markdown",
@@ -5437,7 +5498,8 @@
                 {
                   "enum": [
                     "markdown",
-                    "trameo"
+                    "trameo",
+                    "html"
                   ],
                   "type": "string"
                 },
@@ -5466,6 +5528,115 @@
           },
           "403": {
             "description": "not an owner of the workspace"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pages/{page_id}/exports": {
+      "post": {
+        "tags": [
+          "exports"
+        ],
+        "summary": "Start Page Export",
+        "description": "Asks the worker for an HTML export of a page, a folder or a database, with what is\nunder it (`subpages`) or alone. It takes the place of the person's earlier exports of\npages; the same one still waiting or running is given back instead.",
+        "operationId": "startPageExport",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          },
+          {
+            "name": "subpages",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Subpages"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "unknown page"
+          },
+          "429": {
+            "description": "too many exports already waiting"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "exports"
+        ],
+        "summary": "List Page Exports",
+        "description": "The latest exports of a page asked by the current person, newest first.",
+        "operationId": "listPageExports",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ExportOut"
+                  },
+                  "title": "Response Listpageexports"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "unknown page"
           },
           "422": {
             "description": "Validation Error",
@@ -7524,6 +7695,116 @@
                   "title": "Response Saveaiworkspacemcp"
                 }
               }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai/translation": {
+      "get": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Translation Status",
+        "description": "Whether a page can be translated here, with which keys. With a language, also what is\nalready translated. Never asks a model.",
+        "operationId": "aiTranslationStatus",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "page_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 16
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationStatusOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Translate",
+        "description": "Translates a page, or gives the translation already made. Server-sent events: `meta`\n(key, model), `progress` (texts done, out of how many), then `done` (the translation) or\n`error` (reason). Nothing is written to the page.",
+        "operationId": "aiTranslate",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranslateIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "text/event-stream": {}
             }
           },
           "422": {
@@ -11785,9 +12066,26 @@
             "type": "string",
             "enum": [
               "markdown",
-              "trameo"
+              "trameo",
+              "html"
             ],
             "title": "Format"
+          },
+          "page_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Id"
+          },
+          "subpages": {
+            "type": "boolean",
+            "title": "Subpages"
           },
           "done": {
             "type": "integer",
@@ -11864,6 +12162,8 @@
           "workspace_id",
           "status",
           "format",
+          "page_id",
+          "subpages",
           "done",
           "total",
           "size",
@@ -13350,6 +13650,10 @@
               }
             ],
             "title": "Excerpt"
+          },
+          "synced": {
+            "type": "boolean",
+            "title": "Synced"
           }
         },
         "type": "object",
@@ -13358,10 +13662,11 @@
           "title",
           "icon",
           "kind",
-          "excerpt"
+          "excerpt",
+          "synced"
         ],
         "title": "LinkedPageOut",
-        "description": "A page linking to the page, or linked from it (#98): by its content (`excerpt`: the\ntext around the link) or by a relation property (`excerpt` null)."
+        "description": "A page linking to the page, or linked from it (#98): by its content (`excerpt`: the\ntext around the link) or by a relation property (`excerpt` null). `synced`: the link is\nwritten in a synced block the page shows (#446)."
       },
       "LoginIn": {
         "properties": {
@@ -15454,6 +15759,24 @@
         "title": "PageWatchOut",
         "description": "Whether the page is watched, and how: itself (with or without its subpages),\nthrough a page above it watched with its subpages, or through its workspace."
       },
+      "PageWidthIn": {
+        "properties": {
+          "width": {
+            "type": "string",
+            "enum": [
+              "narrow",
+              "wide",
+              "full"
+            ],
+            "title": "Width"
+          }
+        },
+        "type": "object",
+        "required": [
+          "width"
+        ],
+        "title": "PageWidthIn"
+      },
       "PageWrittenOut": {
         "properties": {
           "id": {
@@ -15749,6 +16072,54 @@
               }
             ],
             "title": "Scratchpad Days"
+          },
+          "journal_width": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "narrow",
+                  "wide",
+                  "full"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Journal Width"
+          },
+          "scratchpad_width": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "narrow",
+                  "wide",
+                  "full"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scratchpad Width"
+          },
+          "reading_list_width": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "narrow",
+                  "wide",
+                  "full"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reading List Width"
           }
         },
         "type": "object",
@@ -15853,6 +16224,54 @@
             "type": "integer",
             "title": "Scratchpad Days",
             "default": 7
+          },
+          "journal_width": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "narrow",
+                  "wide",
+                  "full"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Journal Width"
+          },
+          "scratchpad_width": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "narrow",
+                  "wide",
+                  "full"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scratchpad Width"
+          },
+          "reading_list_width": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "narrow",
+                  "wide",
+                  "full"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reading List Width"
           }
         },
         "type": "object",
@@ -16381,7 +16800,9 @@
             "anyOf": [
               {
                 "items": {
-                  "type": "integer"
+                  "type": "integer",
+                  "maximum": 9.223372036854776e+18,
+                  "minimum": 0.0
                 },
                 "type": "array"
               },
@@ -17881,6 +18302,172 @@
         ],
         "title": "TransferOut"
       },
+      "TranslateIn": {
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workspace Id"
+          },
+          "page_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Page Id"
+          },
+          "language": {
+            "type": "string",
+            "maxLength": 16,
+            "title": "Language"
+          },
+          "key_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key Id"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          }
+        },
+        "type": "object",
+        "required": [
+          "workspace_id",
+          "page_id",
+          "language"
+        ],
+        "title": "TranslateIn"
+      },
+      "TranslationOut": {
+        "properties": {
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "ltr",
+              "rtl"
+            ],
+            "title": "Direction"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content",
+            "description": "State of the Yjs document of the content, in base64."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "language",
+          "direction",
+          "title",
+          "description",
+          "content",
+          "created_at"
+        ],
+        "title": "TranslationOut",
+        "description": "A page translated, as shown in place of the page."
+      },
+      "TranslationStatusOut": {
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "title": "Available",
+            "description": "A new translation can be made."
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "no_master_key",
+                  "instance_disabled",
+                  "workspace_disabled",
+                  "page_disabled",
+                  "no_key",
+                  "no_local_key"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "keys": {
+            "items": {
+              "$ref": "#/components/schemas/ChatKeyOut"
+            },
+            "type": "array",
+            "title": "Keys"
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Languages"
+          },
+          "ready": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Ready",
+            "description": "Languages already translated, shown at once."
+          },
+          "translation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TranslationOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The translation in the language asked for, unless the page changed since."
+          }
+        },
+        "type": "object",
+        "required": [
+          "available",
+          "reason",
+          "keys",
+          "languages",
+          "ready",
+          "translation"
+        ],
+        "title": "TranslationStatusOut"
+      },
       "TurnIn": {
         "properties": {
           "proposal": {
@@ -18475,6 +19062,17 @@
             ],
             "title": "Home Page Id",
             "description": "The page Home opens (#99); None: the first page."
+          },
+          "default_page_width": {
+            "type": "string",
+            "enum": [
+              "narrow",
+              "wide",
+              "full"
+            ],
+            "title": "Default Page Width",
+            "description": "Width given to the new pages (#1039).",
+            "default": "narrow"
           }
         },
         "type": "object",

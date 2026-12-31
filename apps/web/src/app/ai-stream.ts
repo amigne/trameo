@@ -37,7 +37,11 @@ export type ChatEvent =
       proof?: string | null;
       /** A generated cover (#650), in base64: stored only once accepted. */
       cover?: { data: string; media_type: string; name: string };
+      /** A translated page (#1017). */
+      translation?: Schemas["TranslationOut"];
     }
+  /** A page being translated (#1017): how many of its texts are. */
+  | { kind: "progress"; done: number; total: number }
   | { kind: "error"; reason: string };
 
 export type ToolState = "running" | "done" | "failed" | "refused";

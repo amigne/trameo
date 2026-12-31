@@ -1,6 +1,6 @@
 # Templates
 
-A template is a page from which other pages start. A page made from a template receives a copy of its content, properties, tags, icon and cover; changing the template afterwards does not change the pages already made.
+A template is a page from which other pages start. A page made from a template receives a copy of its content, properties (in the same order), tags, icon and cover; changing the template afterwards does not change the pages already made.
 
 ## Creating a template
 
@@ -17,9 +17,13 @@ A template is edited like any page. A banner at its top says “Template: pages 
 - On an empty page, under the content, **Start from a template:** offers the first templates; **All templates…** shows them all.
 - In a folder whose **Template of new pages** is set, every new page starts from it ([Folders](organize/folders.md#template-of-new-pages)). On the **Journal** folder, this gives each new day its layout ([Journal](organize/journal.md#a-template-for-each-day)).
 
+### Width of the pages
+
+On a template, **Page width** in **Page actions** also gives the width of the pages made from it. With **Default width**, the template leaves it to the settings of the workspace and of your account ([Page width](pages.md#page-width)).
+
 ## Applying a template to a page
 
-In **Page actions** of a page, choose **Apply a template…**, then the template. The properties of the template that the page lacks are added; those of the page keep their value. If the page already has content, choose what happens to it:
+In **Page actions** of a page, choose **Apply a template…**, then the template. The properties of the template that the page lacks are added; those of the page keep their value and their place. If the page already has content, choose what happens to it:
 
 - **Add the template content at the end**;
 - **Replace the page content**;

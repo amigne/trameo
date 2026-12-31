@@ -9,6 +9,7 @@ An adapter lists the models of a key, streams a chat answer (text deltas, then t
 counts), generates images (#80) and embeds texts for semantic search (ADR 0033).
 """
 
+import logging
 from collections.abc import AsyncIterator, Sequence
 
 import httpx
@@ -57,6 +58,8 @@ from trameo.ai.providers.base import (
     vector_of,
 )
 
+logger = logging.getLogger(__name__)
+
 
 async def list_models(endpoint: Endpoint) -> list[ModelInfo]:
     family = endpoint.preset.family
@@ -101,6 +104,10 @@ async def stream_chat(
         raise ProviderError("timeout") from exc
     except httpx.HTTPError as exc:
         raise ProviderError("unreachable") from exc
+    except (AttributeError, KeyError, TypeError, ValueError) as exc:
+        # Values of another shape than the API of the provider gives (#923).
+        logger.warning("ai: malformed answer of %s", endpoint.provider, exc_info=exc)
+        raise ProviderError("bad_answer") from exc
 
 
 async def generate_image(

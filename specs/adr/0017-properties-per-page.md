@@ -96,6 +96,17 @@ Each slice: unit tests on the document helpers, an e2e scenario in Chromium, Fir
 
 - **Free properties per page** (name, type and options on each page): no shared choices, types that drift apart, no database columns taken from the workspace. Obsidian itself shares types across the vault.
 - **Keep `always`, change the default**: still a workspace-wide decision for every page.
-- **Per-page order of properties**: one more value per page for little use; the vocabulary order is shared, as in a database.
+- **Per-page order of properties**: one more value per page for little use; the vocabulary order is shared, as in a database. _Changed by the amendment below._
 - **Live templates** (pages linked to their template): a change to the template would rewrite pages silently; Obsidian and Notion copy too.
 - **A list of property ids per page** (`props: [..]`): one value for the whole list, so two devices adding properties offline would lose one side; one key per property keeps both (ADR 0014).
+
+## Amendment (2026-12-31): order of the properties in a page
+
+Some pages and templates need their own order: what matters most on an invoice is not what matters most on a contact ([amigne/trameo#396](https://github.com/amigne/trameo/issues/396)). A page may now have **its own order**, `pages[id]["propOrder"]`: a list of property ids in the root document. Without it, the page follows the order of the workspace, as before.
+
+- The properties the list names come first, in its order; the others follow in the order of the workspace. So a property added later goes at the end, and a property removed, deleted or unknown is ignored. When the list names none of the page's properties, the page has no order of its own.
+- The list is **one atomic value**, unlike the properties themselves: when two devices reorder a page at the same time, the last order is kept. No property can be lost, only a place.
+- **Rows** too, on the entry of their page (never in the database document): the order is that of the page, whatever the views of the database show. Without it, a row follows the order of the columns.
+- A **template** gives its order to the pages made from it; with a parent template, the child's own order wins. **Applying** a template to a page never moves the properties the page has: it gives its order only to a page that had no property. A row template gives its order to its rows; the order of a workspace template it inherits from, which names other properties, does not reach them.
+- The order comes back with a past version, follows a property merged into another, and goes along to another workspace. Exports keep the order of the workspace.
+- An older client ignores the key and keeps it.

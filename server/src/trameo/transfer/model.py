@@ -10,6 +10,7 @@ from typing import Any, Literal
 from uuid import UUID
 
 from trameo.core.i18n import tr
+from trameo.core.page_width import PageWidth
 from trameo.core.planned import (
     Cover,
     PlannedCollection,
@@ -18,6 +19,9 @@ from trameo.core.planned import (
     PlannedValue,
     PlannedView,
 )
+
+# The last date a page may have, in milliseconds: the end of 9999.
+MAX_INSTANT = 253_402_300_799_000.0
 
 Kind = Literal["page", "folder", "database"]
 
@@ -36,8 +40,8 @@ class PlannedItem:
     cover: Cover | None = None
     # Short text under the title (Notion database description).
     description: str = ""
-    # Display width of a page: "wide" or "full"; None keeps the default (narrow).
-    width: str | None = None
+    # Display width of a page, when the source gives one.
+    width: PageWidth | None = None
     # A page template (ADR 0017).
     template: bool = False
     created_ms: float | None = None

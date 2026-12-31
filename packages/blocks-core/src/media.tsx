@@ -607,6 +607,7 @@ function PdfView({ node, editor, updateAttributes, selected }: NodeViewProps) {
             href={source.url}
             target="_blank"
             rel="noopener"
+            data-file={name}
             aria-label={t("Open {{name}} in a new tab", { name })}
             title={t("Open in a new tab")}
           >

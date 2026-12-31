@@ -5,10 +5,11 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import delete, insert, select, update
+from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from trameo.core.errors import UserError
+from trameo.core.page_width import DEFAULT_PAGE_WIDTH, PageWidth
 from trameo.workspaces.models import Workspace
 
 MAX_NAME = 200
@@ -47,6 +48,7 @@ class WorkspaceInfo:
     name: str
     personal_owner_id: UUID | None = None
     home_page_id: UUID | None = None
+    default_page_width: PageWidth = DEFAULT_PAGE_WIDTH
 
     @property
     def root_doc_id(self) -> str:
@@ -65,13 +67,19 @@ class DeletedWorkspace:
     deleted_by: UUID | None
 
 
-_COLUMNS = (Workspace.id, Workspace.name, Workspace.personal_owner_id, Workspace.home_page_id)
+_COLUMNS = (
+    Workspace.id,
+    Workspace.name,
+    Workspace.personal_owner_id,
+    Workspace.home_page_id,
+    Workspace.default_page_width,
+)
 # Deleted workspaces (#42) are hidden from every reading but those that name them.
 _LIVE = Workspace.deleted_at.is_(None)
 
 
 def _info(row: object) -> WorkspaceInfo:
-    return WorkspaceInfo(row.id, row.name, row.personal_owner_id, row.home_page_id)  # type: ignore[attr-defined]
+    return WorkspaceInfo(*row)  # type: ignore[misc]
 
 
 class WorkspaceService:
@@ -149,6 +157,19 @@ class WorkspaceService:
             ).first()
             return None if row is None else _info(row)
 
+    async def set_page_width(self, workspace_id: UUID, width: PageWidth) -> WorkspaceInfo | None:
+        """Chooses the width of the pages created from now on (#1039)."""
+        async with self._engine.begin() as conn:
+            row = (
+                await conn.execute(
+                    update(Workspace)
+                    .where(Workspace.id == workspace_id, _LIVE)
+                    .values(default_page_width=width)
+                    .returning(*_COLUMNS)
+                )
+            ).first()
+            return None if row is None else _info(row)
+
     async def make_personal(self, workspace_id: UUID, user_id: UUID) -> None:
         async with self._engine.begin() as conn:
             await conn.execute(
@@ -183,15 +204,31 @@ class WorkspaceService:
             row = (
                 await conn.execute(
                     update(Workspace)
-                    .where(Workspace.id == workspace_id, Workspace.deleted_at.is_not(None))
+                    .where(
+                        Workspace.id == workspace_id,
+                        Workspace.deleted_at.is_not(None),
+                        Workspace.erasing_at.is_(None),
+                    )
                     .values(deleted_at=None, deleted_by=None)
                     .returning(*_COLUMNS)
                 )
             ).first()
             return None if row is None else _info(row)
 
+    async def start_erasing(self, workspace_id: UUID, before: datetime) -> bool:
+        """Holds a workspace deleted before `before` for its erasure: it can no longer be
+        restored. False if it was restored meanwhile, even if it was deleted again since."""
+        async with self._engine.begin() as conn:
+            result = await conn.execute(
+                update(Workspace)
+                .where(Workspace.id == workspace_id, Workspace.deleted_at < before)
+                .values(erasing_at=func.coalesce(Workspace.erasing_at, func.now()))
+            )
+            return bool(result.rowcount)
+
     async def deleted(self, *, before: datetime | None = None) -> list[DeletedWorkspace]:
-        """Deleted workspaces, most recent first; only those deleted before `before`."""
+        """Deleted workspaces that can be restored, most recent first. With `before`: those
+        to erase, deleted before it, the erasures cut short included."""
         query = (
             select(Workspace.id, Workspace.name, Workspace.deleted_at, Workspace.deleted_by)
             .where(Workspace.deleted_at.is_not(None))
@@ -199,6 +236,8 @@ class WorkspaceService:
         )
         if before is not None:
             query = query.where(Workspace.deleted_at < before)
+        else:
+            query = query.where(Workspace.erasing_at.is_(None))
         async with self._engine.connect() as conn:
             return [
                 DeletedWorkspace(row.id, row.name, row.deleted_at, row.deleted_by)

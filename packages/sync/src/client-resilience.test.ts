@@ -1,9 +1,11 @@
+import * as decoding from "lib0/decoding";
 import * as encoding from "lib0/encoding";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Awareness, applyAwarenessUpdate } from "y-protocols/awareness";
 import * as syncProtocol from "y-protocols/sync";
 import * as Y from "yjs";
 import { CLOSE_UNAUTHORIZED, STABLE_CONNECTION, SyncClient } from "./client.ts";
-import { MESSAGE_SYNC, readFrame, startFrame } from "./frames.ts";
+import { MESSAGE_AWARENESS, MESSAGE_SYNC, readFrame, startFrame } from "./frames.ts";
 
 /** A WebSocket the test drives: `sockets` lists those created, in order. */
 class FakeSocket {
@@ -293,6 +295,33 @@ describe("changes that another tab of the device stored (#988)", () => {
     sync.destroy();
   });
 
+  it("keep the mark and the connection when the reading throws at once (#1052)", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const sync = client({
+      persistence: () => ({
+        whenSynced: Promise.resolve(),
+        refresh: () => {
+          throw new DOMException("The database connection is closing.", "InvalidStateError");
+        },
+        destroy: () => {},
+      }),
+      unsentMark: () => "mark-1",
+    });
+    const page = sync.open("page-a");
+    await page.whenLoaded;
+    const sent = vi.fn();
+    page.onSent(sent);
+    sync.connect();
+    answer();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(FakeSocket.sockets).toHaveLength(1);
+    expect(sync.status).toBe("online");
+    expect(sent).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith("sync: local copy not read again", expect.anything());
+    warn.mockRestore();
+    sync.destroy();
+  });
+
   it("keep the mark when the connection drops before they are sent", async () => {
     const shared = device();
     const sync = shared.tab();
@@ -411,5 +440,55 @@ describe("sync client resilience (#553)", () => {
     const sync = client();
     sync.destroy();
     expect(() => sync.open("page-a")).toThrow("destroyed");
+  });
+});
+
+describe("presence while typing fast (#1065)", () => {
+  const places = (socket: FakeSocket) =>
+    socket.sent.flatMap((data) => {
+      const frame = readFrame(data);
+      if (frame.messageType !== MESSAGE_AWARENESS) return [];
+      const awareness = new Awareness(new Y.Doc());
+      applyAwarenessUpdate(awareness, decoding.readVarUint8Array(frame.decoder), null);
+      const states = [...awareness.getStates().values()] as { cursor?: number }[];
+      awareness.destroy();
+      return [states.find((state) => "cursor" in state)?.cursor ?? null];
+    });
+
+  it("sends few states, and always the last one", () => {
+    const sync = client();
+    const page = sync.open("page-a");
+    sync.connect();
+    const socket = last();
+    socket.open();
+    socket.sent = [];
+    // 300 keys in 1.5 s: beyond what the server lets through.
+    for (let cursor = 1; cursor <= 300; cursor++) {
+      page.awareness.setLocalState({ cursor });
+      vi.advanceTimersByTime(5);
+    }
+    vi.advanceTimersByTime(100);
+    const sent = places(socket);
+    expect(sent[0]).toBe(1);
+    expect(sent.at(-1)).toBe(300);
+    expect(sent.length).toBeLessThan(20);
+    // Then at once again, after a pause.
+    vi.advanceTimersByTime(1000);
+    page.awareness.setLocalState({ cursor: 7 });
+    expect(places(socket).at(-1)).toBe(7);
+    expect(places(socket).length).toBe(sent.length + 1);
+  });
+
+  it("says at once that this client left, and nothing after", () => {
+    const sync = client();
+    const page = sync.open("page-a");
+    sync.connect();
+    const socket = last();
+    socket.open();
+    page.awareness.setLocalState({ cursor: 1 });
+    page.awareness.setLocalState({ cursor: 2 });
+    page.release();
+    vi.advanceTimersByTime(60_000);
+    expect(places(socket).at(-1)).toBeNull();
   });
 });

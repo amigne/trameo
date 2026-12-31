@@ -257,6 +257,33 @@ def test_other_sqlite_files_are_refused(tmp_path: Path) -> None:
     assert not is_backup(plain)
 
 
+def test_values_out_of_range_are_left_out(tmp_path: Path) -> None:
+    """An infinite width or a date out of range costs the value, not the import (#922)."""
+    pages = [{"id": i, "title": i, "createDate": d} for i, d in (("a", 1e300), ("b", -1e300))]
+    image = child("i", "affine:image", sourceId="img=", width=float("inf"), height=24.0)
+    listed = child("l", "affine:list", type="numbered", order=float("inf"), text=Text("one"))
+    path = write_backup(
+        tmp_path / "x.affine",
+        {
+            SPACE: root_doc("Space", pages, {}),
+            "a": page_doc("a", image, listed),
+            "b": page_doc("b"),
+        },
+        {"img=": (PNG, "image/png")},
+    )
+    backup = Backup(path)
+    try:
+        plan, _ = backup.plan(None)
+    finally:
+        backup.close()
+    items = {i.title: i for i in plan.items}
+    assert [items[k].created_ms for k in "ab"] == [None, None]
+    content = (items["a"].content or {})["content"]
+    assert [n["type"] for n in content] == ["image", "orderedList"]
+    assert "naturalWidth" not in content[0]["attrs"]
+    assert content[1]["attrs"]["start"] == 1
+
+
 def test_a_broken_document_costs_a_warning(tmp_path: Path) -> None:
     path = sample(tmp_path)
     db = sqlite3.connect(path)

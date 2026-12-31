@@ -3,7 +3,7 @@ import type { Schemas } from "@trameo/api-client";
 import { Button, cn } from "@trameo/ui";
 import { CheckCircle2, TriangleAlert } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { api } from "./api.ts";
+import { answered, api } from "./api.ts";
 import { serverMessage } from "./errors.ts";
 import { t } from "./i18n.ts";
 import { useMembers } from "./people.ts";
@@ -217,12 +217,14 @@ export function PeopleStep({
   const answer = async () => {
     setBusy(true);
     setError(null);
-    const { data, error: refused } = await api.POST("/api/v1/imports/{import_id}/people", {
-      ...path,
-      body: {
-        people: questions.map((q) => ({ key: q.key, member_id: chosen[q.key] || null })),
-      },
-    });
+    const { data, error: refused } = await answered(
+      api.POST("/api/v1/imports/{import_id}/people", {
+        ...path,
+        body: {
+          people: questions.map((q) => ({ key: q.key, member_id: chosen[q.key] || null })),
+        },
+      }),
+    );
     setBusy(false);
     if (data) onJob(data);
     else setError(errorMessage(refused, t("The answers could not be sent.")));
@@ -230,7 +232,9 @@ export function PeopleStep({
   const cancel = async () => {
     setBusy(true);
     setError(null);
-    const { data, error: refused } = await api.POST("/api/v1/imports/{import_id}/cancel", path);
+    const { data, error: refused } = await answered(
+      api.POST("/api/v1/imports/{import_id}/cancel", path),
+    );
     setBusy(false);
     if (data) onCancelled();
     else setError(errorMessage(refused, t("The import could not be cancelled.")));

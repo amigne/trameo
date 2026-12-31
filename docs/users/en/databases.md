@@ -40,7 +40,7 @@ Click the name of a column to open its menu:
 - **Rename**;
 - **Required**: a row without a value in this column is flagged (“Required value missing”);
 - **One person only**, for a person column;
-- **One page only**, **Links to** and **Show in the linked database**, for a relation column ([Pages of a relation](organize/properties.md#pages-of-a-relation), [Reverse relation columns](#reverse-relation-columns));
+- **One page only**, **Links to**, **Filter the rows offered…** and **Show in the linked database**, for a relation column ([Pages of a relation](organize/properties.md#pages-of-a-relation), [Reverse relation columns](#reverse-relation-columns));
 - **Format: Number** (or the current format), for a number column;
 - **Hide in this view**;
 - **Move left** and **Move right**, in the current view;
@@ -257,6 +257,19 @@ The **Views of the block** button, next to the title of the database, offers:
 
 In **Database actions**, **Page width** sets how wide the database is shown on its own page, for all its views: **Narrow**, **Wide** (by default) or **Full width**. The choice is saved with the database, for everyone.
 
+## Rows offered in links
+
+When you link to a page with `[[`, or in a relation that links to **Any page**, the rows of the databases are offered with the other pages. To offer fewer of them, choose **Rows offered in links…** in **Database actions**:
+
+- add filters, with the same conditions as those of a view: only the rows that meet them all are offered. The window says how many;
+- or check **Offer no row**. The filters are kept for later.
+
+![The rows of a database offered in links](images/rows-offered-in-links.png)
+
+A row left out is never offered, even when you type its exact title. The database itself still is. The choice is saved with the database, for everyone who links to its rows.
+
+It only changes what is offered: links and relations already made still show the row, search still finds it, and the views show it. A relation that links to this database follows its own filter instead ([Pages of a relation](organize/properties.md#pages-of-a-relation)).
+
 ## Duplicating a database
 
 In **Database actions**, or in the menu of the database in the tree:
@@ -266,6 +279,26 @@ In **Database actions**, or in the menu of the database in the tree:
 
 The copy, titled “<name> (copy)”, goes right after the original and opens. When the database has no rows, the menu only offers **Duplicate**.
 
+## Importing a CSV file
+
+A CSV file, which every spreadsheet can save, becomes a database, or adds rows to one. Its first line names the columns, and each other line becomes a row.
+
+1. For a new database, click the name of the workspace at the top of the sidebar, then **Import a CSV file…**. To add rows to a database, open it and choose **Import a CSV file…** in **Database actions**.
+2. Click **Choose a file…**.
+3. Check the window: the name of the database, and where each column of the file goes.
+4. Click **Import**.
+
+![Importing a CSV file into a new database](images/import-csv.png)
+
+- **Separator** and **Encoding** are recognized. If the columns are cut in the wrong place, or if accents look wrong, choose others.
+- Trameo proposes a type for each column: number, date, select, link… Choose another one, **Name of the row**, or **Do not import**.
+- In an existing database, a column of the file goes by default to the column of the same name. You can choose another one, or create a new column.
+- Values that do not fit the type of their column are counted under it before the import.
+
+Numbers and dates are read the same way in a whole column: `03/04/2026` is April 3rd if another date of the column can only be read with the day first. When nothing decides, your [region and formats](getting-started.md#language-region-and-formats) do. Codes with leading zeros, such as postal codes, stay texts.
+
+People are found by their name among the members of the workspace, and the pages of a relation by their title.
+
 ## Exporting a database
 
 **Export as CSV**, in **Database actions**, downloads the database as a CSV file: the name of each row, then its columns, in the order of the database.
@@ -274,6 +307,7 @@ A text that starts with `=`, `+`, `-` or `@` gets an apostrophe in front of it, 
 
 ## Limitations
 
+- A CSV import takes 5,000 rows and 20 MB at most. It only adds rows: it never updates those of the database. The rows it adds do not take the default template of rows. It fills neither the columns of files nor those that Trameo computes.
 - A kanban groups rows by a select or person column only; a row with several people goes in the lane of the first one. Dragging its card to another lane replaces that person and keeps the others; dragging it to the lane of the rows without a value removes everyone.
 - The calendar needs a date column.
 - In a record, the preview of the page is read only and does not show the databases it contains.
@@ -281,7 +315,7 @@ A text that starts with `=`, `+`, `-` or `@` gets an apostrophe in front of it, 
 - A formula reads the columns of its own database only. In exports, `today()` and `now()` are the day and time of the server, in UTC.
 - Formula results are not found by search.
 - A formula cannot build a text longer than 100,000 characters: the cell then shows an error.
-- The formulas of a view have a limit for all its rows together: past it, the cells of the remaining rows show the same error, a filter on these formulas leaves these rows out, and a rollup that reads them shows **Error**. Only very long texts, or tens of thousands of rows with many formulas, reach it.
+- The formulas of a view have a limit for all its rows together: past it, the cells of the remaining rows show the same error, these rows count as empty for a filter on these formulas (**is empty** and **is not** keep them), and a rollup shows **Error** in the rows linked to them. Only very long texts, or tens of thousands of rows with many formulas, reach it.
 - A reverse relation column is read only, and is not shown until the database of its relation is available on the device.
 - A relation that links to any page has no reverse column.
 - A rollup cannot read another rollup, nor a formula that reads one. It is not shown until the linked database is available on the device.

@@ -153,6 +153,7 @@ class TokenService:
         code: bytes | None = None,
         password_hash: str | None = None,
         session: bytes | None = None,
+        replaced: list[bytes] | None = None,
     ) -> tuple[str, TokenInfo]:
         """Creates a token; returns its secret, shown once, and what is kept of it. The
         caller checks that `workspace_ids` are workspaces of the account. `oauth`: the
@@ -160,7 +161,10 @@ class TokenService:
         application (#498). `code`: the digest of the authorization code it is given for,
         used up along with it: a password changed meanwhile removes one or the other.
         `password_hash`: the digest the password was checked against (`SignIn`).
-        `session`: the session that asks; nothing is created once it has ended."""
+        `session`: the session that asks; nothing is created once it has ended.
+        `replaced`: with `oauth`, the previous grants of the application for the account go
+        in the same transaction, so that they stay if it fails (#909); receives their
+        digests."""
         name = normalize_token_name(name)
         if access not in TOKEN_ACCESS:
             raise InvalidTokenAccess("Unknown access")
@@ -183,6 +187,13 @@ class TokenService:
                     ApiToken.refresh_expires_at <= datetime.now(UTC),
                 )
             )
+            if oauth is not None and replaced is not None:
+                gone = await conn.execute(
+                    delete(ApiToken)
+                    .where(ApiToken.user_id == user_id, ApiToken.oauth_client_id == oauth[0])
+                    .returning(ApiToken.token_hash)
+                )
+                replaced.extend(bytes(digest) for digest in gone.scalars())
             held = (
                 await conn.execute(
                     select(func.count()).select_from(ApiToken).where(ApiToken.user_id == user_id)

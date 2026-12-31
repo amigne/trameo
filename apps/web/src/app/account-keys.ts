@@ -1,5 +1,8 @@
 /** What the device keeps in `localStorage`, and what an account switch erases (#171). */
 
+/** The account the device remembers (`session.tsx`). */
+export const USER_KEY = "trameo.user";
+
 /** The module list kept for a start without network (#108, `extensions.ts`). */
 export const MODULES_KEY = "trameo.extensions";
 
@@ -27,5 +30,28 @@ export function keysOfPreviousAccount(
       key !== userKey &&
       key !== MODULES_KEY &&
       !key.includes(current),
+  );
+}
+
+/** Keys named after the account they belong to: those of several accounts live together. */
+const OWNED = ["trameo.unsent.", "trameo.generation."];
+
+/**
+ * The keys to erase with the local copies of an account after a restore: its own, and the
+ * state of the application when it is the account of the device. Never those of another
+ * account, such as its marks of unsent changes (#1058).
+ */
+export function keysToStartOver(
+  keys: readonly string[],
+  account: string,
+  deviceAccount: string | null,
+): string[] {
+  const kept = ["trameo.theme", USER_KEY, "trameo.pendingLogout", "trameo.session-ended"];
+  return keys.filter(
+    (key) =>
+      key.startsWith("trameo.") &&
+      !kept.includes(key) &&
+      (key.includes(account) ||
+        (deviceAccount === account && !OWNED.some((prefix) => key.startsWith(prefix)))),
   );
 }

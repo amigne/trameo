@@ -37,10 +37,12 @@ from weakref import WeakValueDictionary
 from pycrdt import Doc, Map
 
 from trameo.comments.document import PREFIX as COMMENTS_PREFIX
+from trameo.documents.covers import cover_ref_key
 from trameo.documents.properties import (
     COMPUTED_TYPES,
     PROP_PREFIX,
     PROPERTIES,
+    PROPERTY_ORDER,
     SELECT_TYPES,
     clean_property_name,
 )
@@ -308,6 +310,8 @@ class _RootWriter:
             relation = fields.get("relationTo", {}).get("value")
             if isinstance(relation, str) and relation.lower() not in self.ids:
                 del fields["relationTo"]
+                # They read the columns of that database (#1011).
+                fields.pop("relationFilters", None)
             set_encoded(props, target_id, remap(encoded, self.ids))
             existing[target_id] = props[target_id]
             self._by_name.setdefault((kind, name.casefold()), target_id)
@@ -421,6 +425,7 @@ def write_entries(
             dest_pages[ids[str(node.id)]] = Map()
             fresh: Map[Any] = dest_pages[ids[str(node.id)]]
             in_database = node.parent_id in carried_databases
+            carried: dict[str, str] = {}
             for key, value in entry.items():
                 if key in skipped:
                     continue
@@ -433,6 +438,7 @@ def write_entries(
                         continue
                     prop = writer.property(source_props, key[len(PROP_PREFIX) :])
                     if prop is not None:
+                        carried[key[len(PROP_PREFIX) :]] = prop.id
                         fresh[PROP_PREFIX + prop.id] = writer.value(prop, value)
                 elif key in ITEM_KEYS:
                     mapped = ids.get(str(value).lower()) if isinstance(value, str) else None
@@ -453,7 +459,10 @@ def write_entries(
                         continue
                     prop = writer.property(columns, key[len(PROP_PREFIX) :])
                     if prop is not None:
+                        carried[key[len(PROP_PREFIX) :]] = prop.id
                         fresh[PROP_PREFIX + prop.id] = writer.value(prop, value)
+            if not in_database:
+                _map_order(fresh, carried)
             if node.id in selection.tops:
                 order = order_after(order)
                 fresh["parent"] = str(parent) if parent is not None else None
@@ -469,6 +478,18 @@ def write_entries(
             registry[ids[old]] = Map({"createdAt": now, "createdBy": str(user)})
     update = dest.get_update(before)
     return update if update != baseline else None
+
+
+def _map_order(entry: Map[Any], ids: Mapping[str, str]) -> None:
+    """The page's own order of its properties (#396), with the ids they have now."""
+    order = entry.get(PROPERTY_ORDER)
+    if order is None:
+        return
+    mapped = [ids[i] for i in order if i in ids] if isinstance(order, list) else []
+    if mapped:
+        entry[PROPERTY_ORDER] = mapped
+    else:
+        del entry[PROPERTY_ORDER]
 
 
 def _keep_values(
@@ -497,12 +518,15 @@ def _keep_values(
         if levels.get(row_id, "all") != "all":
             entry[AI_ACCESS] = levels[row_id]
         row = values[db_id].get(str(row_id))
+        carried_ids: dict[str, str] = {}
         for key, value in row.items() if row is not None else ():
             if not key.startswith(PROP_PREFIX):
                 continue
             prop = writer.property(columns[db_id], key[len(PROP_PREFIX) :])
             if prop is not None:
+                carried_ids[key[len(PROP_PREFIX) :]] = prop.id
                 entry[PROP_PREFIX + prop.id] = writer.value(prop, value)
+        _map_order(entry, carried_ids)
 
 
 def clear_source(
@@ -666,6 +690,8 @@ class _Read:
     comments: dict[str, bytes]
     row_databases: dict[UUID, Doc[Any]]
     files: list[UUID]
+    # The ids written in the entries of the tree, those of files among them.
+    tree_ids: frozenset[UUID]
     # What gets a new id: items, synced contents, files, threads and comments.
     renamed: set[str]
 
@@ -759,14 +785,16 @@ class _Reader:
             row_databases[db_id] = await _copy_of(services, str(db_id))
         # Files of the source workspace cited anywhere in what is carried.
         source_pages = _entries(source_root, PAGES)
+        in_tree: set[str] = set()
         for item_id in selection.ids:
             entry = source_pages.get(str(item_id))
             if entry is not None:
-                cited |= _ids_in(encode_value(entry))
+                in_tree |= _ids_in(encode_value(entry))
         for row_id, db_id in selection.rows_alone.items():
             values = row_databases[db_id].get(PAGES, type=Map).get(str(row_id))
             if isinstance(values, Map):
-                cited |= _ids_in(encode_value(values))
+                in_tree |= _ids_in(encode_value(values))
+        cited |= in_tree
         known = await services.files.get_many([UUID(i) for i in cited])
         files = [f.id for f in known.values() if f.workspace_id == source_ws]
         renamed |= {str(i) for i in files}
@@ -779,6 +807,7 @@ class _Reader:
             comments,
             row_databases,
             files,
+            frozenset(UUID(i) for i in in_tree),
             renamed,
         )
 
@@ -852,9 +881,11 @@ async def transfer(
                 # The source is left alone: nobody waits for it.
                 if allowed is not None:
                     await allowed()
-                written = await _write_documents(services, user, read, copies)
+                written = await _write_documents(services, user, source_ws, read, copies)
                 async with services.hub.holding([root_doc_id(dest_ws)]) as held:
-                    await _write_tree(services, user, held, read, copies.ids, dest_ws, parent, mode)
+                    await _write_tree(
+                        services, user, held, read, copies.ids, source_ws, dest_ws, parent, mode
+                    )
                 break
             # From here on, what others write in the pages waits: it is either in the copies,
             # or refused, never lost.
@@ -871,8 +902,10 @@ async def transfer(
                 if allowed is not None:
                     await allowed()
                 await copies.prepare(read)
-                written = await _write_documents(services, user, read, copies)
-                await _write_tree(services, user, held, read, copies.ids, dest_ws, parent, mode)
+                written = await _write_documents(services, user, source_ws, read, copies)
+                await _write_tree(
+                    services, user, held, read, copies.ids, source_ws, dest_ws, parent, mode
+                )
                 await _clear(services, user, held, read, copies.ids)
             break
         await services.projector.flush()
@@ -885,13 +918,16 @@ async def transfer(
 
 
 async def _write_documents(
-    services: Services, user: Any, read: _Read, copies: _Copies
+    services: Services, user: Any, source_ws: UUID, read: _Read, copies: _Copies
 ) -> dict[UUID, frozenset[UUID]]:
     """Writes the copies; returns the files each one cites."""
     ids = copies.ids
     written: dict[UUID, frozenset[UUID]] = {}
     for doc_id, state in read.documents.items():
         copy, cited = await copies.of(doc_id, state, read.rows_of(doc_id, ids))
+        refused = await services.files.refused_in(source_ws, cited)
+        # Not readable where they come from: the copy does not make them so.
+        services.references.refuse(UUID(ids[doc_id]), refused)
         await services.hub.apply_server_update(ids[doc_id], copy, user)
         written[UUID(ids[doc_id])] = cited
     for page_id, state in read.comments.items():
@@ -906,6 +942,7 @@ async def _write_tree(
     held: Held,
     read: _Read,
     ids: Mapping[str, str],
+    source_ws: UUID,
     dest_ws: UUID,
     parent: UUID | None,
     mode: Mode,
@@ -934,7 +971,13 @@ async def _write_tree(
         row_values=row_values,
     )
     if update is not None:
+        # Covers, icons and files of properties: the same as those of the pages.
+        refused = await services.files.refused_in(source_ws, read.tree_ids)
+        key = cover_ref_key(dest_ws)
+        services.covers.refuse(key, refused)
         await held.apply(dest_root_id, update, user)
+        # Again, if the files of the destination were recorded in between.
+        services.covers.refuse(key, refused)
 
 
 async def _clear(

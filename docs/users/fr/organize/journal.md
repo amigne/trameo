@@ -37,6 +37,10 @@ Sous le titre d'une page du journal, une barre affiche son jour. Les flèches ou
 
 Dans cette barre, **Retirer la page du journal** en fait une page ordinaire. Elle reste à sa place.
 
+## Largeur des pages du journal
+
+Dans **Mon compte** (onglet **Affichage**), **Journal** règle la largeur des nouvelles pages du journal ([Largeur de la page](../pages.md#largeur-de-la-page)). Une largeur choisie sur le modèle du journal passe avant.
+
 ## Limitations
 
 - Les flèches sautent les jours sans page.

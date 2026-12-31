@@ -10,7 +10,7 @@ from sqlalchemy import text
 
 from tests.conftest import Account, MakeAccount, attach_page
 from trameo.identity import SessionUser
-from trameo.jobs.workspaces import erase_deleted_workspaces
+from trameo.jobs.workspaces import erase_deleted_workspaces, erase_workspace
 
 
 async def shared(client: httpx.AsyncClient, owner: Account, name: str = "Projet") -> dict[str, Any]:
@@ -172,6 +172,38 @@ async def test_restoring_without_owner_left_makes_the_administrator_owner(
 async def count(app: FastAPI, sql: str, **params: object) -> int:
     async with app.state.services.engine.connect() as conn:
         return int((await conn.execute(text(sql), params)).scalar_one())
+
+
+async def test_a_workspace_being_erased_is_not_restored(
+    app: FastAPI, client: httpx.AsyncClient, admin: Account, alice: Account
+) -> None:
+    """Even when the erasure was cut short; it ends on the next run (#897)."""
+    services = app.state.services
+    workspace = await shared(client, alice, "Half erased")
+    await client.delete(f"/api/v1/workspaces/{workspace['id']}", headers=alice.headers)
+    assert await services.workspaces.start_erasing(UUID(workspace["id"]), datetime.now(UTC))
+
+    path = f"/api/v1/deleted-workspaces/{workspace['id']}/restore"
+    assert (await client.post(path, headers=admin.headers)).status_code == 404
+    assert workspace["id"] not in await deleted(client, admin)
+    later = datetime.now(UTC) + timedelta(days=31)
+    grace = timedelta(days=30)
+    assert await erase_deleted_workspaces(services.engine, services.files, grace=grace, now=later)
+    assert await count(app, "SELECT count(*) FROM workspaces WHERE id = :w", w=workspace["id"]) == 0
+
+
+async def test_a_workspace_restored_meanwhile_is_not_erased(
+    app: FastAPI, client: httpx.AsyncClient, admin: Account, alice: Account
+) -> None:
+    services = app.state.services
+    workspace = await shared(client, alice, "Restored")
+    await client.delete(f"/api/v1/workspaces/{workspace['id']}", headers=alice.headers)
+    path = f"/api/v1/deleted-workspaces/{workspace['id']}/restore"
+    assert (await client.post(path, headers=admin.headers)).status_code == 204
+    now = datetime.now(UTC)
+    assert not await erase_workspace(services.engine, services.files, UUID(workspace["id"]), now)
+    mine = await client.get("/api/v1/workspaces", headers=alice.headers)
+    assert workspace["id"] in [w["id"] for w in mine.json()]
 
 
 async def test_a_deleted_workspace_is_erased_after_the_delay(

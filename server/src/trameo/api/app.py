@@ -13,6 +13,7 @@ from trameo.api.bootstrap import build_services, prepare_instance
 from trameo.api.errors import install_error_handler
 from trameo.api.importer import Importer, prepare_imports
 from trameo.api.limits import BodyLimitMiddleware
+from trameo.api.page_translation import TranslationCleaner
 from trameo.api.page_triggers import PageTriggers
 from trameo.api.page_watches import PageWatchers
 from trameo.api.review_reminders import ReviewReminders
@@ -70,11 +71,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             # Documents whose links were never read (#98: existing pages, restored backup).
             services.link_projector.start_catch_up()
             cleaner = SyncedCleaner(services, timedelta(days=settings.synced_grace_days))
+            translation_cleaner = TranslationCleaner(services)
             if settings.env != "test":
                 cleaner.start()
+                translation_cleaner.start()
             try:
                 yield
             finally:
+                await translation_cleaner.stop()
                 await cleaner.stop()
                 await importer.stop()
                 await page_triggers.stop()

@@ -11,12 +11,21 @@ import {
   createScratchpadNote,
   latestReminder,
   type PageRecord,
+  type PageWidth,
   scratchpadDays,
   setNoteDue,
   today,
 } from "@trameo/workspace";
 import { CalendarClock, FolderInput, NotebookPen, Plus, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type * as Y from "yjs";
 import { deleteItems } from "./delete-items.ts";
 import { useDocumentTitle } from "./document-title.ts";
@@ -40,14 +49,24 @@ function setPendingNote(value: boolean): void {
   for (const listener of pendingListeners) listener();
 }
 
-/** The lifetime of a new note chosen in the account's settings. */
-function useScratchpadDays(): number {
-  return scratchpadDays(useUser().preferences?.scratchpad_days);
+/** The settings of a new note, chosen in the account. */
+interface NoteSettings {
+  days: number;
+  /** None: the width of the workspace (#1039). */
+  width: PageWidth | undefined;
+}
+
+function useNoteSettings(): NoteSettings {
+  const { scratchpad_days, scratchpad_width } = useUser().preferences ?? {};
+  return useMemo(
+    () => ({ days: scratchpadDays(scratchpad_days), width: scratchpad_width ?? undefined }),
+    [scratchpad_days, scratchpad_width],
+  );
 }
 
 /** Creates a note in the personal workspace's root document and opens it. */
-function createNoteAndOpen(doc: Y.Doc, days: number): void {
-  navigateToPage(createScratchpadNote(doc, days));
+function createNoteAndOpen(doc: Y.Doc, { days, width }: NoteSettings): void {
+  navigateToPage(createScratchpadNote(doc, days, today(), width));
 }
 
 /**
@@ -56,13 +75,13 @@ function createNoteAndOpen(doc: Y.Doc, days: number): void {
  */
 export function useOpenScratchpad(): ((newNote?: boolean) => void) | null {
   const { info, workspaces, doc, select } = useWorkspace();
-  const days = useScratchpadDays();
+  const settings = useNoteSettings();
   const personal = personalWorkspace(workspaces);
   const open = useCallback(
     (newNote = false) => {
       if (!personal) return;
       if (info?.id === personal.id && doc) {
-        if (newNote) createNoteAndOpen(doc, days);
+        if (newNote) createNoteAndOpen(doc, settings);
         else navigate(SCRATCHPAD_PATH);
         return;
       }
@@ -70,7 +89,7 @@ export function useOpenScratchpad(): ((newNote?: boolean) => void) | null {
       navigate(SCRATCHPAD_PATH);
       select(personal.id);
     },
-    [personal, info, doc, select, days],
+    [personal, info, doc, select, settings],
   );
   return personal ? open : null;
 }
@@ -79,7 +98,7 @@ export function useOpenScratchpad(): ((newNote?: boolean) => void) | null {
 export function ScratchpadView({ onExpand }: { onExpand?: (() => void) | undefined }) {
   const { info, workspaces, doc, tree, settled, canWrite, select } = useWorkspace();
   const personal = personalWorkspace(workspaces);
-  const defaultDays = useScratchpadDays();
+  const settings = useNoteSettings();
   const pending = useSyncExternalStore(
     (listener) => {
       pendingListeners.add(listener);
@@ -99,9 +118,9 @@ export function ScratchpadView({ onExpand }: { onExpand?: (() => void) | undefin
     if (!pending || !here || !doc || !settled || creating.current) return;
     creating.current = true;
     setPendingNote(false);
-    if (canWrite) createNoteAndOpen(doc, defaultDays);
+    if (canWrite) createNoteAndOpen(doc, settings);
     creating.current = false;
-  }, [pending, here, doc, settled, canWrite, defaultDays]);
+  }, [pending, here, doc, settled, canWrite, settings]);
 
   const notes = here ? tree.scratchpad : [];
   const day = today();
@@ -122,7 +141,7 @@ export function ScratchpadView({ onExpand }: { onExpand?: (() => void) | undefin
               <Button
                 size="sm"
                 className="ml-auto"
-                onClick={() => createNoteAndOpen(doc, defaultDays)}
+                onClick={() => createNoteAndOpen(doc, settings)}
               >
                 <Plus className="size-3.5" />
                 {t("New note")}
@@ -290,7 +309,7 @@ export function ScratchpadBanner({
   return (
     <div
       role="note"
-      className="mb-4 flex flex-wrap items-center gap-2 rounded-md border border-border bg-bg-subtle px-3 py-2 text-[13px]"
+      className="mb-4 flex flex-wrap items-center gap-2 print:hidden rounded-md border border-border bg-bg-subtle px-3 py-2 text-[13px]"
     >
       <NotebookPen className="size-4 shrink-0 text-fg-muted" />
       <span className="flex-1">

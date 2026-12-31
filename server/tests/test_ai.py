@@ -78,7 +78,7 @@ def test_keys_are_sealed_to_their_row() -> None:
     with pytest.raises(Unreadable):
         box.open(sealed, "row-2")
     with pytest.raises(Unreadable):
-        box.open(Sealed(sealed.master_id, sealed.data[:-1] + b"x"), "row-1")
+        box.open(Sealed(sealed.master_id, sealed.data[:-1] + bytes([sealed.data[-1] ^ 1])), "row-1")
 
 
 def test_previous_master_key_still_reads() -> None:
@@ -279,6 +279,23 @@ async def _collect(endpoint: Endpoint, model: str = "m") -> tuple[str, Any]:
 def _endpoint(provider: Any, handler: Any, base: str = "https://api.test") -> Endpoint:
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     return Endpoint(provider, base, KEY, client)
+
+
+@pytest.mark.parametrize(
+    "delta",
+    [
+        "text",
+        {"tool_calls": 3},
+        {"tool_calls": [{"index": 0, "function": ["search"]}]},
+        {"tool_calls": [{"index": 0, "function": "search"}]},
+    ],
+)
+async def test_a_malformed_answer_is_a_bad_answer(delta: Any) -> None:
+    answer = _sse((None, {"choices": [{"delta": delta}]}), (None, "[DONE]"))
+    endpoint = _endpoint("custom", lambda _: httpx.Response(200, content=answer))
+    with pytest.raises(ProviderError) as caught:
+        await _collect(endpoint)
+    assert caught.value.reason == "bad_answer"
 
 
 async def test_anthropic_stream_and_models() -> None:

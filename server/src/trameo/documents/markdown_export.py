@@ -10,7 +10,7 @@ import posixpath
 import re
 import unicodedata
 from collections import defaultdict
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -21,6 +21,7 @@ from pycrdt import Doc
 
 from trameo.blocks import EXPORT_DIR, Node, export_path
 from trameo.core.attributes import clean_aliases, is_day
+from trameo.core.front_yaml import add_rules
 from trameo.core.i18n import tr
 from trameo.core.planned import DEFAULT_COVER_POSITION
 from trameo.documents.cover_gallery import gallery_export_path
@@ -28,6 +29,7 @@ from trameo.documents.covers import ICON_EXPORT_NAME, icon_file_id, page_cover
 from trameo.documents.properties import (
     MAX_TIME_MS,
     LinkedColumns,
+    PropertyDef,
     ValueReader,
     database_columns,
     page_properties,
@@ -80,8 +82,8 @@ def file_name(title: str) -> str:
 
 @dataclass(slots=True)
 class ExportedItem:
-    """An item of the tree in the export. `path` is its Markdown file (pages and
-    databases) and `directory` the directory of its children ("" if it has none)."""
+    """An item of the tree in the export. `path` is its file (pages and databases; folders
+    too in an HTML export) and `directory` the directory of its children ("" if it has none)."""
 
     node: PageNode
     path: str | None
@@ -95,6 +97,8 @@ class ExportLayout:
 
     items: list[ExportedItem] = field(default_factory=list)
     by_id: dict[UUID, ExportedItem] = field(default_factory=dict)
+    # Every database of the workspace: a row may be exported without its database.
+    databases: set[UUID] = field(default_factory=set)
 
     def href(self, from_path: str, page_id: str, anchor: str | None = None) -> str | None:
         """Relative link from the file `from_path` to an exported page, or None when the
@@ -127,8 +131,17 @@ def _escape_href(text: str) -> str:
     return _HREF_UNSAFE.sub(lambda m: f"%{ord(m.group(0)):02X}", text)
 
 
-def export_layout(root: Doc[Any]) -> ExportLayout:
-    """File layout of a workspace (#12):
+def export_layout(
+    root: Doc[Any],
+    *,
+    extension: str = ".md",
+    folder_files: bool = False,
+    top: UUID | None = None,
+    below: bool = True,
+    reserved: Iterable[str] = (),
+) -> ExportLayout:
+    """File layout of a workspace (#12), or of what is at and under `top` (#101; without
+    what is under it when `below` is false):
 
     - a folder is a directory;
     - a page or a database is `Title.md`; with children, they go in `Title/` beside it
@@ -137,6 +150,9 @@ def export_layout(root: Doc[Any]) -> ExportLayout:
       attached files of each directory;
     - the trash (and what is under a trashed item) is left out, as are kinds this
       version does not know, unless they have children (then they are a directory).
+
+    With `folder_files`, a folder has a file too, `Title.html`, that lists what it holds.
+    `reserved`: names no item takes at the root.
     """
     nodes = read_tree(root)
     parents = effective_parents(nodes)
@@ -148,42 +164,48 @@ def export_layout(root: Doc[Any]) -> ExportLayout:
     for siblings in children.values():
         siblings.sort(key=lambda n: (n.order, str(n.id)))
 
-    layout = ExportLayout()
+    layout = ExportLayout(databases={n.id for n in nodes if n.kind == "database"})
 
     # By directory: lowercase names taken, by files and directories alike, and the last
     # number given to each name.
-    names: dict[str, tuple[set[str], dict[str, int]]] = {}
-    waiting = [(node, "") for node in reversed(children.get(None, []))]
+    names: dict[str, tuple[set[str], dict[str, int]]] = {"": ({EXPORT_DIR, *reserved}, {})}
+    if top is None:
+        waiting = [(node, "") for node in reversed(children.get(None, []))]
+    else:
+        waiting = [(node, "") for node in nodes if node.id == top and top not in trashed]
+        if not below:
+            children = defaultdict(list)
     while waiting:
         node, directory = waiting.pop()
-        below = children.get(node.id, [])
-        if node.kind not in FILE_KINDS and node.kind != "folder" and not below:
+        inside = children.get(node.id, [])
+        if node.kind not in FILE_KINDS and node.kind != "folder" and not inside:
             continue
         taken, last = names.setdefault(directory, ({EXPORT_DIR}, {}))
         base = file_name(node.title.strip() or tr("Untitled"))
         n = last.get(base.lower(), 1)
         name = base if n == 1 else f"{base} ({n})"
-        while name.lower() in taken or f"{name}.md".lower() in taken:
+        while name.lower() in taken or f"{name}{extension}".lower() in taken:
             n += 1
             name = f"{base} ({n})"
         last[base.lower()] = n
         taken.add(name.lower())
         prefix = f"{directory}/" if directory else ""
-        path = f"{prefix}{name}.md" if node.kind in FILE_KINDS else None
+        has_file = folder_files or node.kind in FILE_KINDS
+        path = f"{prefix}{name}{extension}" if has_file else None
         if path is not None:
-            taken.add(f"{name}.md".lower())
-        sub = f"{prefix}{name}" if below or path is None else ""
+            taken.add(f"{name}{extension}".lower())
+        sub = f"{prefix}{name}" if inside or path is None else ""
         if len(sub) > MAX_DIRECTORY:
             # Nested too deep for a file system: what is below stays beside it.
             sub = directory
         item = ExportedItem(node, path, sub, parents.get(node.id))
         layout.items.append(item)
         layout.by_id[node.id] = item
-        waiting += [(child, sub) for child in reversed(below)]
+        waiting += [(child, sub) for child in reversed(inside)]
     return layout
 
 
-def _iso(ms: object) -> str | None:
+def iso_time(ms: object) -> str | None:
     if not isinstance(ms, int | float) or isinstance(ms, bool) or not 0 < ms <= MAX_TIME_MS:
         return None
     moment = datetime.fromtimestamp(float(ms) / 1000, tz=UTC).replace(microsecond=0)
@@ -238,8 +260,8 @@ def front_matter(
         elif node.icon:
             data["icon"] = node.icon
         if entry is not None:
-            created = _iso(entry.get("createdAt"))
-            edited = _iso(entry.get("editedAt"))
+            created = iso_time(entry.get("createdAt"))
+            edited = iso_time(entry.get("editedAt"))
             if created is not None:
                 data["created"] = created
             if edited is not None:
@@ -308,6 +330,8 @@ class _FrontDumper(yaml.SafeDumper):
 _FrontDumper.add_representer(
     type(None), lambda dumper, _: dumper.represent_scalar("tag:yaml.org,2002:null", "")
 )
+# Quotes around the texts the import would read as something else (#1240).
+add_rules(_FrontDumper)
 
 
 def _cell(value: Any) -> str:
@@ -321,6 +345,38 @@ def _cell(value: Any) -> str:
     return re.sub(r"\s+", " ", text).replace("\\", "\\\\").replace("|", "\\|").strip()
 
 
+def table_rows(
+    root: Doc[Any],
+    db: Doc[Any],
+    database_id: UUID,
+    people: Mapping[str, str] | None = None,
+    linked: LinkedColumns | None = None,
+) -> tuple[list[PropertyDef], list[tuple[PageNode, dict[str, Any]]]]:
+    """The columns of a database in their order, and its rows with their readable values.
+    `linked`: its reverse relations (#416) and rollups (#417), left out when not given."""
+    columns = database_columns(db, linked)
+    titles = page_titles(root)
+    reader = ValueReader(columns)
+    rows = [
+        (
+            row,
+            {
+                prop.id: readable_value(prop, value, people, titles)
+                for prop, value in page_values(
+                    db,
+                    row.id,
+                    root_entry(root, row.id),
+                    titles=titles,
+                    linked=linked,
+                    reader=reader,
+                )
+            },
+        )
+        for row in database_rows(root, database_id)
+    ]
+    return columns, rows
+
+
 def database_table(
     root: Doc[Any],
     db: Doc[Any],
@@ -330,25 +386,15 @@ def database_table(
     linked: LinkedColumns | None = None,
 ) -> str:
     """The rows of a database as a Markdown table: the name (a link to the row's file)
-    then the columns, in the order of the database. "" when it has no columns nor rows.
-    `linked`: its reverse relations (#416) and rollups (#417), left out when not given."""
-    rows = database_rows(root, database_id)
-    columns = database_columns(db, linked)
+    then the columns, in the order of the database. "" when it has no columns nor rows."""
+    columns, rows = table_rows(root, db, database_id, people, linked)
     if not rows and not columns:
         return ""
     lines = [
         "| " + " | ".join(_cell(c) for c in [tr("Name"), *(c.name for c in columns)]) + " |",
         "|" + " --- |" * (len(columns) + 1),
     ]
-    titles = page_titles(root)
-    reader = ValueReader(columns)
-    for row in rows:
-        values = {
-            prop.id: readable_value(prop, value, people, titles)
-            for prop, value in page_values(
-                db, row.id, root_entry(root, row.id), titles=titles, linked=linked, reader=reader
-            )
-        }
+    for row, values in rows:
         name = _cell(row.title.strip() or tr("Untitled"))
         href = link(str(row.id))
         cells = [f"[{name}]({href})" if href else name]
@@ -392,8 +438,7 @@ def rewrite_links(node: Node, href: Callable[[str, str | None], str | None]) -> 
 
 def is_row(item: ExportedItem, layout: ExportLayout) -> bool:
     """A page directly under a database is one of its rows."""
-    parent = layout.by_id.get(item.parent_id) if item.parent_id is not None else None
-    return parent is not None and parent.node.kind == "database" and item.node.kind == "page"
+    return item.parent_id in layout.databases and item.node.kind == "page"
 
 
 __all__ = [
@@ -404,6 +449,8 @@ __all__ = [
     "file_name",
     "front_matter",
     "is_row",
+    "iso_time",
     "relative_href",
     "rewrite_links",
+    "table_rows",
 ]

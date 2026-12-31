@@ -115,21 +115,24 @@ Le compte PostgreSQL doit pouvoir créer une base. C'est le cas avec l'image `po
 
 Une sauvegarde sur le même disque ne protège ni d'une panne de ce disque, ni d'un vol, ni d'un incendie. _Copiez le volume `backups` ailleurs_, chaque jour, après l'heure de la sauvegarde.
 
-Son contenu se prête bien à une copie incrémentale : des dossiers datés et des fichiers qui ne changent jamais. Quelques façons de faire :
+Copiez avec lui deux autres éléments, qu'aucune sauvegarde ne contient (§ 1) : le volume `modules`, si des modules sont installés, et le fichier `.env`. Ce fichier contient des clés : gardez sa copie en lieu sûr, à part des sauvegardes.
+
+Le contenu du volume `backups` se prête bien à une copie incrémentale : des dossiers datés et des fichiers qui ne changent jamais. Quelques façons de faire :
 
 - restic ou borg vers un autre serveur ou un stockage objet (S3, B2…), avec chiffrement ;
 - rsync vers un NAS :
 
   ```bash
   rsync -a --delete /var/lib/docker/volumes/trameo_backups/_data/ nas:/sauvegardes/trameo/
+  rsync -a --delete /var/lib/docker/volumes/trameo_modules/_data/ nas:/sauvegardes/trameo-modules/
   ```
 
 - monter un partage réseau comme volume `backups` dans `docker-compose.yml`.
 
-Le chemin du volume dépend de l'installation de Docker :
+Les chemins des volumes dépendent de l'installation de Docker :
 
 ```bash
-docker volume inspect trameo_backups --format '{{ .Mountpoint }}'
+docker volume inspect trameo_backups trameo_modules --format '{{ .Mountpoint }}'
 ```
 
 ## 5. Chiffrer les sauvegardes
@@ -193,7 +196,7 @@ Un fichier joint `blobs/sha256/ab/cd/<empreinte>.<id de clé>` s'ouvre de la mê
 Avant 0.4.0, les sauvegardes étaient chiffrées avec `TRAMEO_BACKUP_KEY` (clé secrète), ou `TRAMEO_BACKUP_PUBLIC_KEY` et `TRAMEO_BACKUP_PRIVATE_KEY`. Ces clés sont dépréciées :
 
 - réglez `TRAMEO_BACKUP_RECIPIENTS` et gardez les anciennes clés : les nouvelles sauvegardes sont chiffrées avec age, et les anciennes clés ne servent plus qu'à relire les sauvegardes plus anciennes, jusqu'à ce que la rétention les supprime. Retirez-les alors de `.env` ;
-- seules, les anciennes clés chiffrent encore les nouvelles sauvegardes, avec un avertissement dans le journal du worker, jusqu'à 0.6.0. Les sauvegardes de l'ancien format restent relisibles jusqu'à 1.0.0.
+- seules, les anciennes clés chiffrent encore les nouvelles sauvegardes, avec un avertissement dans le journal du worker, jusqu'à 0.7.0. Les sauvegardes de l'ancien format restent relisibles jusqu'à 1.0.0.
 
 ## 6. Restaurer
 

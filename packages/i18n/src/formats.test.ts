@@ -6,6 +6,8 @@ import {
   parseNumber,
   readNumber,
   zonedDay,
+  zonedInstant,
+  zonedMinute,
 } from "./formats.ts";
 import { bestLocale } from "./locales.ts";
 
@@ -73,6 +75,32 @@ describe("formats", () => {
       dateTimeFormat({ ...zurich, hourCycle: "h12" }, { timeStyle: "short" }).format(at),
     ).toMatch(/11:30/);
     expect(zonedDay(at, "Asia/Tokyo")).toEqual({ year: 2026, month: 12, day: 5 });
+  });
+
+  it("reads what the clocks of a zone show, and writes it back (#1206)", () => {
+    const zone = "Europe/Zurich";
+    const at = (text: string) => {
+      const time = zonedInstant(text, zone);
+      return time === null ? null : new Date(time).toISOString().slice(0, 16);
+    };
+    expect(at("2026-09-03T14:00")).toBe("2026-09-03T12:00");
+    expect(at("2026-12-04T00:30")).toBe("2026-12-03T23:30");
+    expect(zonedMinute(Date.UTC(2026, 11, 3, 23, 30), zone)).toBe("2026-12-04T00:30");
+    expect(zonedMinute(Date.UTC(2026, 11, 3, 23), zone)).toBe("2026-12-04T00:00");
+    // Skipped in spring; shown twice in autumn: the first one.
+    expect(at("2026-03-29T02:30")).toBe("2026-03-29T01:30");
+    expect(at("2026-10-25T02:30")).toBe("2026-10-25T00:30");
+    // Every other hour of the two days comes back as it was.
+    for (const start of [Date.UTC(2026, 2, 28), Date.UTC(2026, 9, 24)]) {
+      for (const other of [zone, "America/New_York", "Australia/Lord_Howe", "UTC"]) {
+        for (let hour = 0; hour < 72; hour++) {
+          const text = zonedMinute(start + hour * 3_600_000, other);
+          expect(zonedMinute(zonedInstant(text, other) ?? 0, other)).toBe(text);
+        }
+      }
+    }
+    expect(at("2026-13-01T10:00")).toBeNull();
+    expect(at("")).toBeNull();
   });
 
   it("picks the closest offered locale", () => {

@@ -4,7 +4,14 @@
  */
 import { type Editor, mergeAttributes, Node, type Range } from "@tiptap/core";
 import { Fragment, type Node as PMNode, type Schema, Slice } from "@tiptap/pm/model";
-import { type EditorState, NodeSelection, Plugin, PluginKey } from "@tiptap/pm/state";
+import {
+  type EditorState,
+  NodeSelection,
+  Plugin,
+  PluginKey,
+  TextSelection,
+} from "@tiptap/pm/state";
+import type { EditorView } from "@tiptap/pm/view";
 import { type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
 import Suggestion, { type SuggestionProps } from "@tiptap/suggestion";
 import {
@@ -306,6 +313,38 @@ export function convertPastedLinks(
   return Fragment.fromArray(out);
 }
 
+/** Whether what is typed or pasted at the selection goes into code: a block, or inline code. */
+function inCode({ schema, selection, storedMarks, doc }: EditorState): boolean {
+  const { $from, from, to, empty } = selection;
+  if ($from.parent.type.spec.code) return true;
+  const code = schema.marks.code;
+  if (!code) return false;
+  if (empty) return !!code.isInSet(storedMarks ?? $from.marks());
+  return doc.rangeHasMark(from, to, code);
+}
+
+/**
+ * A page link alone, pasted over words: these words become its text (#966), as they become a
+ * link when the address is that of another site.
+ */
+function linkSelection(view: EditorView, slice: Slice): boolean {
+  const { doc, selection, tr } = view.state;
+  if (!(selection instanceof TextSelection) || selection.empty) return false;
+  let link: PMNode | null = slice.content.childCount === 1 ? slice.content.firstChild : null;
+  if (link?.isTextblock) link = link.childCount === 1 ? link.firstChild : null;
+  if (link?.type.name !== "pageLink" || !selection.$from.sameParent(selection.$to)) return false;
+  const label = doc.textBetween(selection.from, selection.to).trim();
+  // A mention or an image has no text: it is replaced, as by any other paste.
+  if (!label) return false;
+  view.dispatch(
+    tr
+      .replaceSelectionWith(link.type.create({ ...link.attrs, label }), false)
+      .setMeta("paste", true)
+      .scrollIntoView(),
+  );
+  return true;
+}
+
 /**
  * How `[[` is recognised. Any character may come right before it, as in `(see [[` or
  * `foo[[` (#533): `[[` hardly appears in ordinary text. The `@` mention keeps the default
@@ -424,12 +463,15 @@ const PageLink = Node.create({
       new Plugin({
         key: pageLinkPasteKey,
         props: {
-          transformPasted: (slice) =>
-            new Slice(
-              convertPastedLinks(slice.content, editor.schema, pageHostOf(editor)),
-              slice.openStart,
-              slice.openEnd,
-            ),
+          transformPasted: (slice, view) =>
+            inCode(view.state)
+              ? slice
+              : new Slice(
+                  convertPastedLinks(slice.content, editor.schema, pageHostOf(editor)),
+                  slice.openStart,
+                  slice.openEnd,
+                ),
+          handlePaste: (view, _event, slice) => linkSelection(view, slice),
           handleDOMEvents: {
             // The Menu key or Shift+F10 on a selected link: the event comes from the editor,
             // which has the focus, not from the link (#783).

@@ -20,8 +20,10 @@ from uuid import UUID
 from pycrdt import Doc, Map, Text, XmlElement, XmlFragment, XmlText
 
 from trameo.blocks.content import fragment_to_json, insert_nodes, write_fragment
+from trameo.core.page_width import DEFAULT_PAGE_WIDTH, PageWidth
 from trameo.documents.properties import (
     PROP_PREFIX,
+    PROPERTY_ORDER,
     PropertyWriter,
     read_properties,
     root_entry,
@@ -31,7 +33,11 @@ from trameo.documents.tree import (
     CONTENT,
     META,
     PAGES,
+    READ_AT,
+    SAVED_AT,
+    SAVED_URL,
     SCHEMA_VERSION,
+    SCRATCHPAD,
     SYNCED_KIND,
     TAG_COLORS,
     TAG_PREFIX,
@@ -48,7 +54,8 @@ Node = dict[str, Any]
 TEMPLATE_PARENT = "templateParent"
 PARENT_MACRO = re.compile(r"^\s*\{\{\s*parent\s*\}\}\s*$", re.IGNORECASE)
 VARIABLE = re.compile(r"\{\{\s*(date|time|title|author)\s*\}\}", re.IGNORECASE)
-TEMPLATE_KEYS = ("icon", "cover", "width", "description")
+# The order of the properties in the page (#396) goes with them.
+TEMPLATE_KEYS = ("icon", "cover", "width", "description", PROPERTY_ORDER)
 
 
 class OperationError(ValueError):
@@ -219,11 +226,13 @@ def create_page(
     created_by: UUID,
     variables: Mapping[str, str],
     extra: Mapping[str, Any] | None = None,
+    width: PageWidth = DEFAULT_PAGE_WIDTH,
 ) -> tuple[UUID, str, bytes]:
     """A new page under `parent` (None: the root), last; with a template, its attributes
     and those of its ancestors (a child's own win). Returns its id, its title and the
     update of the root document. The content is written apart (`write_content`).
-    `extra`: more keys of its entry."""
+    `extra`: more keys of its entry. `width`: the one of the workspace, or chosen by the
+    person (#1039); a width chosen on a template wins."""
     nodes = {n.id: n for n in read_tree(root)}
     if parent is not None and (parent not in nodes or nodes[parent].trashed_at_ms is not None):
         raise OperationError("The folder does not exist.")
@@ -255,6 +264,7 @@ def create_page(
                 "trashedAt": None,
                 "createdAt": float(time.time() * 1000),
                 "createdBy": str(created_by),
+                **({"width": width} if width != "narrow" else {}),
                 **(extra or {}),
             }
         )
@@ -487,7 +497,8 @@ def change_tags(
 
 
 def move_page(root: Doc[Any], page_id: UUID, parent: UUID | None) -> bytes | None:
-    """Moves a page last under a folder or page (None: the root); never under itself."""
+    """Moves a page last under a folder or page (None: the root); never under itself. A note
+    of the scratchpad or an item of the reading list becomes an ordinary page (ADR 0060)."""
     nodes = {n.id: n for n in read_tree(root)}
     if page_id not in nodes:
         raise OperationError("The page does not exist.")
@@ -519,6 +530,9 @@ def move_page(root: Doc[Any], page_id: UUID, parent: UUID | None) -> bytes | Non
         if entry.get("parent") != target:
             entry["parent"] = target
         entry["order"] = order_after(last)
+        for key in (SCRATCHPAD, SAVED_URL, SAVED_AT, READ_AT):
+            if key in entry:
+                del entry[key]
 
     _, update = _changes(root, change)
     return update

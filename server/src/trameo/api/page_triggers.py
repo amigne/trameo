@@ -65,9 +65,11 @@ class PageTriggers:
         # Not past an update still being written (#550).
         upto = await store.settled_upto(position)
         updates = await store.changes_since(position, limit, upto)
+        # Workspaces whose tree is up to date with these updates, all read before (#999).
+        settled: set[UUID] = set()
         for update in updates:
             try:
-                await self._dispatch(update)
+                await self._dispatch(update, settled)
             except Exception:
                 logger.exception("automations: change %s not dispatched", update.id)
             await automations.set_cursor(CURSOR, update.id)
@@ -92,14 +94,16 @@ class PageTriggers:
         run = await self.services.automations.get_run(update.automation_run_id)
         return Acting(run.acting_id, update.automation_id, run.id, run.depth)
 
-    async def _dispatch(self, update: ChangedUpdate) -> None:
+    async def _dispatch(self, update: ChangedUpdate, settled: set[UUID]) -> None:
         if not isinstance(update.changes, dict):
             return
         workspace_id = await self._workspace(update.doc_id)
         if workspace_id is None:
             return
         # A page just created is only usable by an automation once it is projected (#958).
-        await self.services.projector.settle(workspace_id)
+        if workspace_id not in settled:
+            await self.services.projector.settle(workspace_id)
+            settled.add(workspace_id)
         root = await self.services.load_doc(root_doc_id(workspace_id))
         nodes = {n.id: n for n in read_tree(root)}
         properties = {p.id: p for p in read_properties(root)}
@@ -130,6 +134,13 @@ class PageTriggers:
             page_id = UUID(raw_id)
             node = nodes.get(page_id)
             if node is not None and node.template:
+                continue
+            # Already in the trash: the values kept there when its database moved (#1051).
+            if (
+                node is not None
+                and node.trashed_at_ms is not None
+                and node.trashed_at_ms <= update.created_at.timestamp() * 1000
+            ):
                 continue
             for field, (before, after) in values.items():
                 property_id = field.removeprefix(PROP_PREFIX)

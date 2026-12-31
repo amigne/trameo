@@ -78,7 +78,26 @@ function useThreads(doc: Y.Doc | null): readonly ThreadRecord[] {
   return useSyncExternalStore(store.subscribe, store.get);
 }
 
+/**
+ * What is typed in the comments and not sent yet (#1221), kept while the app is open: a
+ * composer goes away when another thread is opened, or with the panel.
+ */
+const unsent = new Map<string, JSONContent>();
+
+/** The props of a composer whose text is found again under `key`. */
+function keptAs(...key: string[]) {
+  const name = key.join(":");
+  return {
+    unsent: unsent.get(name) ?? null,
+    onUnsent(body: JSONContent | null) {
+      if (body) unsent.set(name, body);
+      else unsent.delete(name);
+    },
+  };
+}
+
 interface PageComments {
+  pageId: string | null;
   state: DocumentState;
   doc: Y.Doc | null;
   threads: readonly ThreadRecord[];
@@ -102,7 +121,7 @@ export function usePageComments(pageId: string | null): PageComments {
     await deleteLocalDocuments(user.id, [commentsDocId(pageId)]);
     setResetting(false);
   }, [pageId, user.id]);
-  return { state, doc, threads, discard };
+  return { pageId, state, doc, threads, discard };
 }
 
 export interface CommentUi {
@@ -286,6 +305,7 @@ export function CommentsPanel({
   const [filter, setFilter] = useState<ThreadFilter>("open");
   const version = useEditorVersion(editor);
   const { doc, threads, state } = comments;
+  const page = comments.pageId ?? "";
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `version` follows the page's changes.
   const placed = useMemo<Placed[]>(() => {
@@ -399,6 +419,7 @@ export function CommentsPanel({
           <div className="flex flex-col gap-2 rounded-lg border border-accent/50 bg-bg p-2">
             <Quote text={ui.draft.quote} />
             <CommentComposer
+              {...keptAs(user.id, page, "passage")}
               people={people}
               autofocus
               placeholder={t("Comment on this passage…")}
@@ -410,6 +431,7 @@ export function CommentsPanel({
         )}
         {writable && filter === "open" && !ui.draft && (
           <CommentComposer
+            {...keptAs(user.id, page, "page")}
             people={people}
             placeholder={t("Comment on the page…")}
             submitLabel={t("Comment")}
@@ -567,6 +589,7 @@ function ThreadCard({
         editing === comment.id && doc ? (
           <CommentComposer
             key={comment.id}
+            {...keptAs(userId, "edit", comment.id)}
             people={people}
             autofocus
             initial={comment.body as JSONContent}
@@ -593,6 +616,7 @@ function ThreadCard({
       )}
       {active && doc && !resolved && (
         <CommentComposer
+          {...keptAs(userId, "reply", thread.id)}
           people={people}
           placeholder={t("Reply…")}
           submitLabel={t("Reply")}

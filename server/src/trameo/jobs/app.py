@@ -8,6 +8,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 
 import procrastinate
+import procrastinate.jobs
 from psycopg import AsyncConnection
 from psycopg.rows import tuple_row
 
@@ -191,6 +192,19 @@ async def jobs_purge(context: procrastinate.JobContext, timestamp: int) -> None:
     )
 
 
+@app.periodic(cron="* * * * *")
+@app.task(name="trameo.jobs_unblock", queue="maintenance", pass_context=True)
+async def jobs_unblock(context: procrastinate.JobContext, timestamp: int) -> None:
+    """Ends the jobs of a worker that was killed (#1212): they would stay running, and keep the
+    next ones with the same lock waiting for ever. They are not started again, since one of them
+    may be what killed the worker: the scheduled ones come back by themselves."""
+    del timestamp
+    manager = context.app.job_manager
+    for job in await manager.get_stalled_jobs():
+        logger.warning("job %s (%s) ended: its worker is gone", job.id, job.task_name)
+        await manager.finish_job(job, procrastinate.jobs.Status.FAILED, delete_job=False)
+
+
 async def deliver_notifications() -> None:
     from trameo.jobs.notifications import build_notifications
     from trameo.notifications.service import BATCH
@@ -239,7 +253,7 @@ async def backup_check(timestamp: int) -> None:
 
 @app.task(name="trameo.export_workspace", queue="exports")
 async def export_workspace(export_id: str) -> None:
-    """Markdown export of a workspace (#12, ADR 0029), asked from the interface."""
+    """Export of a workspace, a folder or a page (ADR 0029, 0064), asked from the interface."""
     from uuid import UUID
 
     from trameo.jobs.exports import WorkspaceExporter, run_export
@@ -253,6 +267,8 @@ async def export_workspace(export_id: str) -> None:
             WorkspaceExporter(engine, files),
             UUID(export_id),
             settings.exports_dir,
+            settings.public_url,
+            settings.default_locale,
         )
 
 

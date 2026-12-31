@@ -40,7 +40,7 @@ Cliquez sur le nom d'une colonne pour ouvrir son menu :
 - **Renommer** ;
 - **Obligatoire** : une ligne sans valeur dans cette colonne est signalée (« Valeur obligatoire manquante ») ;
 - **Une seule personne**, pour une colonne personne ;
-- **Une seule page**, **Lie à** et **Afficher dans la base liée**, pour une colonne relation ([Pages d'une relation](organize/properties.md#pages-dune-relation), [Colonnes relation inverse](#colonnes-relation-inverse)) ;
+- **Une seule page**, **Lie à**, **Filtrer les lignes proposées…** et **Afficher dans la base liée**, pour une colonne relation ([Pages d'une relation](organize/properties.md#pages-dune-relation), [Colonnes relation inverse](#colonnes-relation-inverse)) ;
 - **Format : Nombre** (ou le format actuel), pour une colonne nombre ;
 - **Masquer dans cette vue** ;
 - **Déplacer à gauche** et **Déplacer à droite**, dans la vue actuelle ;
@@ -259,6 +259,19 @@ Le bouton **Vues du bloc**, à côté du titre de la base, propose :
 
 Dans **Actions sur la base**, **Largeur de la page** règle la largeur de la base affichée sur sa propre page, pour toutes ses vues : **Étroite**, **Large** (par défaut) ou **Pleine largeur**. Le choix est enregistré avec la base, pour tout le monde.
 
+## Lignes proposées dans les liens
+
+Quand vous liez une page avec `[[`, ou dans une relation vers **N'importe quelle page**, les lignes des bases sont proposées avec les autres pages. Pour en proposer moins, choisissez **Lignes proposées dans les liens…** dans **Actions sur la base** :
+
+- ajoutez des filtres, avec les mêmes conditions que ceux d'une vue : seules les lignes qui les remplissent tous sont proposées. La fenêtre indique combien ;
+- ou cochez **Ne proposer aucune ligne**. Les filtres sont gardés pour plus tard.
+
+![Les lignes d'une base proposées dans les liens](images/rows-offered-in-links.png)
+
+Une ligne écartée n'est jamais proposée, même si vous tapez son titre exact. La base elle-même l'est toujours. Le choix est enregistré avec la base, pour tous ceux qui lient ses lignes.
+
+Il ne change que ce qui est proposé : les liens et les relations déjà créés montrent toujours la ligne, la recherche la trouve et les vues l'affichent. Une relation vers cette base suit plutôt son propre filtre ([Pages d'une relation](organize/properties.md#pages-dune-relation)).
+
 ## Dupliquer une base
 
 Dans **Actions sur la base**, ou dans le menu de la base dans l'arbre :
@@ -268,6 +281,26 @@ Dans **Actions sur la base**, ou dans le menu de la base dans l'arbre :
 
 La copie, intitulée « <nom> (copie) », se place juste après l'original et s'ouvre. Quand la base n'a aucune ligne, le menu ne propose que **Dupliquer**.
 
+## Importer un fichier CSV
+
+Un fichier CSV, que tout tableur sait enregistrer, devient une base de données, ou ajoute des lignes à une base. Sa première ligne nomme les colonnes, et chacune des autres devient une ligne de la base.
+
+1. Pour une nouvelle base, cliquez sur le nom de l'espace en haut de la barre latérale, puis sur **Importer un fichier CSV…**. Pour ajouter des lignes à une base, ouvrez-la et choisissez **Importer un fichier CSV…** dans **Actions sur la base**.
+2. Cliquez sur **Choisir un fichier…**.
+3. Vérifiez la fenêtre : le nom de la base, et la destination de chaque colonne du fichier.
+4. Cliquez sur **Importer**.
+
+![Importer un fichier CSV dans une nouvelle base](images/import-csv.png)
+
+- Le **Séparateur** et l'**Encodage** sont reconnus. Si les colonnes sont coupées au mauvais endroit, ou si les accents s'affichent mal, choisissez-en d'autres.
+- Trameo propose un type pour chaque colonne : nombre, date, sélection, lien… Choisissez-en un autre, **Nom de la ligne**, ou **Ne pas importer**.
+- Dans une base existante, une colonne du fichier va par défaut dans la colonne du même nom. Vous pouvez en choisir une autre, ou créer une nouvelle colonne.
+- Les valeurs qui ne conviennent pas au type de leur colonne sont comptées sous elle avant l'import.
+
+Les nombres et les dates sont lus de la même façon dans toute une colonne : `03/04/2026` est le 3 avril si une autre date de la colonne ne peut se lire qu'avec le jour en premier. Quand rien ne tranche, ce sont votre [région et vos formats](getting-started.md#langue-région-et-formats) qui décident. Les codes qui commencent par des zéros, comme les codes postaux, restent des textes.
+
+Les personnes sont retrouvées par leur nom parmi les membres de l'espace, et les pages d'une relation par leur titre.
+
 ## Exporter une base
 
 **Exporter en CSV**, dans **Actions sur la base**, télécharge la base en fichier CSV : le nom de chaque ligne, puis ses colonnes, dans l'ordre de la base.
@@ -276,6 +309,7 @@ Un texte qui commence par `=`, `+`, `-` ou `@` reçoit une apostrophe devant lui
 
 ## Limitations
 
+- Un import CSV prend 5 000 lignes et 20 Mo au maximum. Il ne fait qu'ajouter des lignes : il ne met jamais à jour celles de la base. Les lignes ajoutées ne prennent pas le modèle de ligne par défaut. Il ne remplit ni les colonnes de fichiers, ni celles que Trameo calcule.
 - Un kanban ne regroupe les lignes que par une colonne sélection ou personne ; une ligne avec plusieurs personnes va dans le couloir de la première. Glisser sa carte dans un autre couloir remplace cette personne et garde les autres ; la glisser dans le couloir des lignes sans valeur retire tout le monde.
 - Le calendrier a besoin d'une colonne date.
 - Dans une fiche, l'aperçu de la page est en lecture seule et n'affiche pas les bases de données qu'elle contient.
@@ -283,7 +317,7 @@ Un texte qui commence par `=`, `+`, `-` ou `@` reçoit une apostrophe devant lui
 - Une formule ne lit que les colonnes de sa propre base. Dans les exports, `today()` et `now()` sont le jour et l'heure du serveur, en UTC.
 - Les résultats des formules ne sont pas trouvés par la recherche.
 - Une formule ne peut pas construire un texte de plus de 100 000 caractères : la cellule affiche alors une erreur.
-- Les formules d'une vue ont une limite pour toutes ses lignes ensemble : au-delà, les cellules des lignes restantes affichent la même erreur, un filtre sur ces formules écarte ces lignes, et une agrégation qui les lit affiche **Erreur**. Seuls des textes très longs, ou des dizaines de milliers de lignes avec beaucoup de formules, l'atteignent.
+- Les formules d'une vue ont une limite pour toutes ses lignes ensemble : au-delà, les cellules des lignes restantes affichent la même erreur, ces lignes comptent comme vides pour un filtre sur ces formules (**est vide** et **n'est pas** les gardent), et une agrégation affiche **Erreur** dans les lignes qui leur sont liées. Seuls des textes très longs, ou des dizaines de milliers de lignes avec beaucoup de formules, l'atteignent.
 - Une colonne relation inverse est en lecture seule, et ne s'affiche pas tant que la base de sa relation n'est pas disponible sur l'appareil.
 - Une relation qui lie à n'importe quelle page n'a pas de colonne inverse.
 - Une agrégation ne peut lire ni une autre agrégation, ni une formule qui en lit une. Elle ne s'affiche pas tant que la base liée n'est pas disponible sur l'appareil.

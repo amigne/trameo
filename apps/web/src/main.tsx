@@ -5,7 +5,7 @@ import { AppShell } from "./app/AppShell.tsx";
 import { CrashBoundary } from "./app/crash.tsx";
 import { startDeviceRuns } from "./app/device-runs.ts";
 import { applyStoredFormats } from "./app/formats.ts";
-import { loadNative } from "./app/native.ts";
+import { loadNative, native, saveOpenedFiles } from "./app/native.ts";
 import { PrintShell, printedPage } from "./app/PrintShell.tsx";
 import { startPushWorker } from "./app/push.ts";
 import { followSystemBars } from "./app/system-bars.ts";
@@ -18,6 +18,7 @@ followSystemBars();
 applyStoredFormats();
 startPushWorker();
 startDeviceRuns();
+if (native) saveOpenedFiles(document);
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: 1 } },

@@ -26,6 +26,7 @@ import { ArrowDown, ArrowUp, FileText, Folder, FolderOpen, Puzzle, Table2 } from
 import { RowBoundary } from "./boundaries.tsx";
 import { t } from "./i18n.ts";
 import { listColumnName } from "./list-columns.ts";
+import { useMoment } from "./moment.ts";
 import { navigateToPage } from "./navigation.ts";
 import { ValueDisplay } from "./properties.tsx";
 import { TagChip } from "./tags.tsx";
@@ -147,6 +148,8 @@ export function ItemList({
   /** Given: the headers sort the list. */
   onSort?: ((sort: ViewSort | null) => void) | undefined;
 }) {
+  // Read again when `today()` or `now()` give another value.
+  useMoment();
   const values = properties && pageValues(properties);
   return (
     <div className="overflow-x-auto">

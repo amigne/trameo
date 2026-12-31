@@ -14,7 +14,7 @@ import * as Y from "yjs";
 import { isDay } from "./day.ts";
 import { createPage, type MoveTarget, movePage } from "./ops.ts";
 import { addDays, today } from "./review.ts";
-import { pagesOf } from "./schema.ts";
+import { type PageWidth, pagesOf } from "./schema.ts";
 import { READ_AT, readScratchpad, SAVED_AT, SAVED_URL, SCRATCHPAD } from "./tree.ts";
 
 export { readScratchpad, SCRATCHPAD } from "./tree.ts";
@@ -33,15 +33,19 @@ export function latestReminder(day: string = today()): string {
   return addDays(day, MAX_SCRATCHPAD_DAYS);
 }
 
-/** A new note at the root, reminded after `days` (1 to 31). Returns its id. */
+/**
+ * A new note at the root, reminded after `days` (1 to 31), with the `width` its owner chose
+ * for the notes, else the workspace's (#1039). Returns its id.
+ */
 export function createScratchpadNote(
   doc: Y.Doc,
   days: number = DEFAULT_SCRATCHPAD_DAYS,
   day: string = today(),
+  width?: PageWidth | undefined,
 ): string {
   let id = "";
   doc.transact(() => {
-    id = createPage(doc, { parent: null });
+    id = createPage(doc, { parent: null, width });
     entryOf(doc, id).set(SCRATCHPAD, addDays(day, scratchpadDays(days)));
   });
   return id;

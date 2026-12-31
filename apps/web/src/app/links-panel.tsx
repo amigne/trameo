@@ -105,6 +105,11 @@ export function LinksPanel({ pageId, onClose }: { pageId: string; onClose: () =>
             {link.kind === "relation" && (
               <span className="ml-auto shrink-0 text-[11px] text-fg-faint">{t("relation")}</span>
             )}
+            {link.synced && (
+              <span className="ml-auto shrink-0 text-[11px] text-fg-faint">
+                {t("in a synced block")}
+              </span>
+            )}
           </span>
           {link.excerpt && (
             <span className="line-clamp-2 pl-5.5 text-[12px] text-fg-muted">{link.excerpt}</span>

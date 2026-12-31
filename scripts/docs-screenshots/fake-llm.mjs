@@ -8,6 +8,7 @@
  * is given with links to their pages, and writes a page following the template it is given.
  * For the tools of MCP servers (#217) it is also a calendar's MCP server at /mcp, and asks
  * to create an event when a question mentions the calendar.
+ * To translate a page (#1017) it knows the texts of the trip, in both languages.
  * It runs next to the disposable Trameo of `run.sh`, never on a real instance.
  */
 import { createServer } from "node:http";
@@ -170,6 +171,38 @@ const DATABASES = {
     "\n```",
   ],
 };
+
+// The texts of the page of the trip, to translate it (#1017).
+const TRANSLATIONS = [
+  ["Trip to Lisbon", "Voyage à Lisbonne"],
+  [
+    "Five days in Lisbon in May, with Ana and Tom: trams, tiles, pastries and a fado evening.",
+    "Cinq jours à Lisbonne en mai, avec Ana et Tom : trams, azulejos, pâtisseries et une soirée fado.",
+  ],
+  ["Ideas", "Idées"],
+  [
+    "Walk up to the Alfama viewpoints at sunset",
+    "Monter aux belvédères de l'Alfama au coucher du soleil",
+  ],
+  ["Eat pastéis de nata in Belém", "Manger des pastéis de nata à Belém"],
+  ["Take the train to Sintra for a day", "Prendre le train pour passer une journée à Sintra"],
+  ["To do", "À faire"],
+  ["Book the flights", "Réserver les vols"],
+  ["Find a hotel near Baixa", "Trouver un hôtel près de la Baixa"],
+  ["Book the fado evening", "Réserver la soirée fado"],
+  ["Passports", "Passeports"],
+  [
+    "Check that they are valid until at least June.",
+    "Vérifier qu'ils sont valides au moins jusqu'en juin.",
+  ],
+];
+
+function translated(request, french) {
+  return request.replace(/(<s id="\d+">)(.*?)(<\/s>)/gs, (_all, open, text, close) => {
+    const pair = TRANSLATIONS.find((texts) => texts[french ? 0 : 1] === text);
+    return `${open}${pair ? pair[french ? 1 : 0] : text}${close}`;
+  });
+}
 
 const EDITS = {
   en: [
@@ -471,15 +504,17 @@ createServer(async (request, response) => {
     const sourced = !writing && !editing && system.includes("<passage");
     const asked = sent.messages?.[1]?.content ?? "";
     const database = writing && /database|base de données/i.test(asked);
-    const parts = database
-      ? DATABASES[language]
-      : refined
-        ? [...PAGES[language], ...BEACH[language]]
-        : templated
-          ? templatedPage(system, language)
-          : sourced
-            ? sourcedAnswer(system, language)
-            : (editing ? EDITS : writing ? PAGES : ANSWERS)[language];
+    const parts = system.includes("You are a translator")
+      ? [translated(asked, system.includes("into French"))]
+      : database
+        ? DATABASES[language]
+        : refined
+          ? [...PAGES[language], ...BEACH[language]]
+          : templated
+            ? templatedPage(system, language)
+            : sourced
+              ? sourcedAnswer(system, language)
+              : (editing ? EDITS : writing ? PAGES : ANSWERS)[language];
     response.writeHead(200, { "content-type": "text/event-stream" });
     for (const part of parts) {
       response.write(`data: ${JSON.stringify({ choices: [{ delta: { content: part } }] })}\n\n`);

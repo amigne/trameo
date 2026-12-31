@@ -71,6 +71,7 @@ class ChangedUpdate:
     automation_id: UUID | None
     automation_run_id: UUID | None
     changes: dict[str, Any]
+    created_at: datetime
 
 
 @dataclass(frozen=True, slots=True)
@@ -263,6 +264,7 @@ class DocStore:
                     DocUpdate.automation_id,
                     DocUpdate.automation_run_id,
                     DocUpdate.changes,
+                    DocUpdate.created_at,
                 )
                 .where(*_after(after, upto), DocUpdate.changes.is_not(None))
                 .order_by(DocUpdate.id)
@@ -276,6 +278,7 @@ class DocStore:
                     row.automation_id,
                     row.automation_run_id,
                     row.changes,
+                    row.created_at,
                 )
                 for row in rows
             ]

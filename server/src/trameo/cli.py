@@ -105,7 +105,7 @@ def _with_identity(action: str, email: str | None = None) -> None:
     password = ""
     if action == "reset":
         password = getpass("New password: ")
-        if getpass("Confirmez : ") != password:
+        if getpass("Confirm: ") != password:
             sys.exit("the two entries differ")
 
     async def run() -> None:
@@ -163,7 +163,7 @@ def _backup(
         sys.exit(str(exc))
 
     def show(info: BackupInfo) -> None:
-        size = f"{info.size / 1e6:.1f} Mo"
+        size = f"{info.size / 1e6:.1f} MB"
         detail = f" — {info.error}" if info.error else ""
         print(f"{info.name}  {info.status:<10}  {info.kind:<9}  {size:>10}{detail}")
 
@@ -186,6 +186,7 @@ def _backup(
                     show(info)
             case "verify":
                 try:
+                    service.require(name or "")
                     info = await service.verify(
                         name or "", allow_clear=allow_clear, allow_unsigned=allow_unsigned
                     )
@@ -197,6 +198,10 @@ def _backup(
                 if info.status != "ok":
                     sys.exit(1)
             case "restore":
+                try:
+                    service.require(name or "")
+                except BackupError as exc:
+                    sys.exit(f"restore refused: {exc}")
                 info = service.layout.info(name or "")
                 if not yes:
                     print(
@@ -368,7 +373,7 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("setup-code", help="issue a code to create the first account")
     reset = sub.add_parser("reset-password", help="change the password of an account")
     reset.add_argument("email")
-    backup = sub.add_parser("backup", help="sauvegardes : run, list, verify, restore")
+    backup = sub.add_parser("backup", help="backups: run, list, verify, restore")
     backup_sub = backup.add_subparsers(dest="action", required=True)
     backup_sub.add_parser("run", help="make a backup now, and prove it")
     backup_sub.add_parser("list", help="list the backups and the status")

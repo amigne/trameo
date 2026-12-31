@@ -26,6 +26,7 @@ import {
   trashPage,
 } from "@trameo/workspace";
 import {
+  FileCode,
   FilePlus,
   Folder,
   FolderPlus,
@@ -40,11 +41,13 @@ import { AiAccessChoice } from "./ai-access.tsx";
 import { copyPageLink } from "./copy-link.ts";
 import { deleteItems } from "./delete-items.ts";
 import { useDocumentTitle } from "./document-title.ts";
+import { ExportDialog } from "./ExportDialog.tsx";
 import { FolderListBar } from "./FolderListBar.tsx";
 import { Header } from "./Header.tsx";
 import { ItemList } from "./ItemList.tsx";
 import { t } from "./i18n.ts";
 import { JournalCalendar } from "./journal.tsx";
+import { useMoment } from "./moment.ts";
 import { navigate, TRASH_PATH } from "./navigation.ts";
 import { IconHeader } from "./PageIcon.tsx";
 import { createAndOpen, createFolderAndOpen } from "./PageTree.tsx";
@@ -89,7 +92,10 @@ export function FolderView({
   const label = record ? pageLabel(record.title) : "";
 
   useDocumentTitle(label);
+  // Filters and sorts may read `today()`.
+  useMoment();
 
+  const [exporting, setExporting] = useState(false);
   if (!record || !root) return null;
   const inTrash = tree.isInTrash(folderId);
   const editable = canWrite && !inTrash;
@@ -166,6 +172,11 @@ export function FolderView({
               <MenuItem icon={Link} onSelect={() => void copyPageLink(folderId)}>
                 {t("Copy link")}
               </MenuItem>
+              {!inTrash && info && (
+                <MenuItem icon={FileCode} onSelect={() => setExporting(true)}>
+                  {t("Export as HTML…")}
+                </MenuItem>
+              )}
               {writable && (
                 <>
                   <MenuSeparator />
@@ -178,6 +189,16 @@ export function FolderView({
           </Menu>
         }
       />
+      {info && (
+        <ExportDialog
+          workspaceId={info.id}
+          workspaceName={info.name}
+          format="html"
+          page={{ id: folderId, title: label, choice: false }}
+          open={exporting}
+          onOpenChange={setExporting}
+        />
+      )}
       {!canWrite && <ReadOnlyNotice />}
       {inTrash && canWrite && (
         <TrashBanner

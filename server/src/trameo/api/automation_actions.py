@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 from pycrdt import Doc
 
 from trameo.automations import Action, Context, Setting, StepError
+from trameo.core.page_width import DEFAULT_PAGE_WIDTH
 from trameo.documents.automation_ops import (
     OperationError,
     change_tags,
@@ -177,6 +178,7 @@ class PageActions:
         root_id = root_doc_id(context.workspace_id)
         root = await self._copy(root_id)
         title = str(config.get("title") or "")[:500]
+        workspace = await self.services.workspaces.get(context.workspace_id)
         try:
             page_id, title, update = create_page(
                 root,
@@ -185,6 +187,7 @@ class PageActions:
                 template_id=template,
                 created_by=context.acting_id,
                 variables=await self._variables(context, title),
+                width=workspace.default_page_width if workspace else DEFAULT_PAGE_WIDTH,
             )
         except OperationError as exc:
             raise StepError(str(exc)) from exc

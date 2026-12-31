@@ -6,6 +6,7 @@
 - `ai_keys`: API keys at three levels (global, workspace, personal), encrypted, with an
   optional quota per person and period (#81), in tokens and/or money (#76).
 - `ai_conversations`, `ai_messages`: chat history, readable by its author only.
+- `page_translations`: translations of pages, kept until the page changes (ADR 0063).
 - `ai_usage`: one row per request, in tokens, and its cost when the model has a price
   (#76).
 """
@@ -26,6 +27,7 @@ from sqlalchemy import (
     SmallInteger,
     String,
     Text,
+    UniqueConstraint,
     Uuid,
     func,
 )
@@ -159,6 +161,37 @@ class AiMessage(Base):
     error: Mapped[str | None] = mapped_column(String(32))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), index=True
+    )
+
+
+class PageTranslation(Base):
+    """The translation of a page into a language (ADR 0063)."""
+
+    __tablename__ = "page_translations"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    page_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("pages.id", ondelete="CASCADE"))
+    language: Mapped[str] = mapped_column(String(16))
+    # None: for every reader of the page. A person: for them only, made by a model at an
+    # address they chose themselves.
+    user_id: Mapped[UUID | None] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"))
+    # What was translated: the translation expires when the page no longer gives this digest.
+    source: Mapped[str] = mapped_column(String(64))
+    title: Mapped[str] = mapped_column(Text)
+    description: Mapped[str] = mapped_column(Text)
+    # The translated content, as the state of a Yjs document.
+    content: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint(
+            "page_id",
+            "language",
+            "user_id",
+            name="uq_page_translations_page_language_user",
+            postgresql_nulls_not_distinct=True,
+        ),
+        Index("ix_page_translations_user_id", "user_id"),
     )
 
 

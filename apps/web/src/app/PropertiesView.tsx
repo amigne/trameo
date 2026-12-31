@@ -25,13 +25,7 @@ import {
   Pencil,
   Trash2,
 } from "lucide-react";
-import {
-  type PointerEvent as ReactPointerEvent,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useMemo, useState } from "react";
 import type * as Y from "yjs";
 import { useDocumentTitle } from "./document-title.ts";
 import { Header } from "./Header.tsx";
@@ -39,7 +33,8 @@ import { ItemIcon } from "./ItemList.tsx";
 import { t } from "./i18n.ts";
 import { navigateToPage } from "./navigation.ts";
 import { PROPERTY_TYPE_LABEL, TypeIcon } from "./properties.tsx";
-import { autoScrollStep, dropIndex, restingStreak, rowAt, stepIndex } from "./property-order.ts";
+import { type PropertyHandle, usePropertyDrag } from "./property-drag.ts";
+import { dropIndex, stepIndex } from "./property-order.ts";
 import { RetypeSub } from "./retype.tsx";
 import { notify } from "./toasts.tsx";
 import { pageLabel, useWorkspace } from "./workspace.tsx";
@@ -65,69 +60,14 @@ export function PropertiesView({ onExpand }: { onExpand?: (() => void) | undefin
   const move = (id: string, index: number | null) => {
     if (doc && index !== null) moveProperty(doc, id, index);
   };
-  const listRef = useRef<HTMLUListElement>(null);
-  const [dragged, setDragged] = useState<string | null>(null);
-  const [dropAt, setDropAt] = useState<{ target: string; after: boolean } | null>(null);
-  // Held near the top or bottom of the page, a dragged property scrolls the list (#405).
-  const pointerY = useRef<number | null>(null);
-  const resting = useRef<{ id: string; count: number } | null>(null);
-  useEffect(() => {
-    const list = listRef.current;
-    const scroller = list?.closest<HTMLElement>("[data-tab-scroll]");
-    if (!dragged || !list || !scroller) return;
-    let frame = 0;
-    const tick = () => {
-      const y = pointerY.current;
-      if (y !== null) {
-        const box = scroller.getBoundingClientRect();
-        const step = autoScrollStep(y, box.top, box.bottom);
-        const before = scroller.scrollTop;
-        if (step !== 0) scroller.scrollTop += step;
-        if (scroller.scrollTop !== before) {
-          const at = rowAt(list, y);
-          if (at) setDropAt(at);
-        }
-      }
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => {
-      cancelAnimationFrame(frame);
-      pointerY.current = null;
-    };
-  }, [dragged]);
-  const drag = (id: string) => ({
-    onPointerDown: (event: ReactPointerEvent<HTMLElement>) => {
-      if (event.button !== 0) return;
-      event.preventDefault();
-      event.currentTarget.setPointerCapture(event.pointerId);
-      setDragged(id);
-      setDropAt(null);
-    },
-    onPointerMove: (event: ReactPointerEvent<HTMLElement>) => {
-      if (dragged !== id || !listRef.current) return;
-      pointerY.current = event.clientY;
-      const at = rowAt(listRef.current, event.clientY);
-      if (at) setDropAt(at);
-    },
-    onPointerUp: () => {
-      if (dragged === id && dropAt) {
-        const index = dropIndex(order, id, dropAt.target, dropAt.after);
-        move(id, index);
-        resting.current = restingStreak(resting.current, id, index !== null);
-        if (resting.current?.count === 3) {
-          resting.current = null;
-          notify(t("It was doing just fine where it was."));
-        }
-      }
-      setDragged(null);
-      setDropAt(null);
-    },
-    onPointerCancel: () => {
-      setDragged(null);
-      setDropAt(null);
-    },
-  });
+  const {
+    ref: listRef,
+    handle: drag,
+    dragged,
+    drop,
+  } = usePropertyDrag<HTMLUListElement>(order, (id, target, after) =>
+    move(id, dropIndex(order, id, target, after)),
+  );
 
   useDocumentTitle(t("Properties"));
 
@@ -212,12 +152,7 @@ export function PropertiesView({ onExpand }: { onExpand?: (() => void) | undefin
                     ? {
                         handle: drag(property.id),
                         dragged: dragged === property.id,
-                        drop:
-                          dropAt?.target === property.id && dragged !== property.id
-                            ? dropAt.after
-                              ? "after"
-                              : "before"
-                            : null,
+                        drop: drop(property.id),
                         up: stepIndex(order, property.id, -1),
                         down: stepIndex(order, property.id, 1),
                         onMove: (index) => move(property.id, index),
@@ -255,12 +190,7 @@ function PropertyRow({
   /** In the order of the pages, for an editor (#395). */
   reorder?:
     | {
-        handle: {
-          onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void;
-          onPointerMove: (event: ReactPointerEvent<HTMLElement>) => void;
-          onPointerUp: () => void;
-          onPointerCancel: () => void;
-        };
+        handle: PropertyHandle;
         dragged: boolean;
         drop: "before" | "after" | null;
         up: number | null;

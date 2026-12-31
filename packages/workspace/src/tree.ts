@@ -6,7 +6,9 @@ import * as Y from "yjs";
 import { COVER, type PageCover, readCover } from "./covers.ts";
 import { isDay } from "./day.ts";
 import { LIST_VIEW, type ListView, readListView } from "./listview.ts";
+import { type RowsOffered, readRowsOffered } from "./offered-rows.ts";
 import { rawValues } from "./properties.ts";
+import { readPropertyOrder } from "./property-order.ts";
 import { type Review, readReview } from "./review.ts";
 import { CONTENT_TEMPLATE } from "./row-template.ts";
 import {
@@ -22,6 +24,7 @@ import {
   PAGE_ID_PATTERN,
   type PageRecord,
   type PageWidth,
+  PROPERTY_ORDER,
   pagesOf,
   TAG_PREFIX,
   TEMPLATE,
@@ -41,6 +44,8 @@ interface RawPage {
   cover: PageCover | null;
   description: string;
   width: PageWidth;
+  /** A width was chosen: a template without one leaves it to the settings (#1039). */
+  hasWidth: boolean;
   trashedAt: number | null;
   erasing: boolean;
   createdAt: number;
@@ -56,7 +61,9 @@ interface RawPage {
   journalHome: boolean;
   defaultTemplate: string | null;
   contentTemplate: string | null;
+  rowsOffered: RowsOffered;
   templateParent: string | null;
+  propertyOrder: readonly string[];
   /** Reminder day of a scratchpad note (#413), null for any other page. */
   scratchpad: string | null;
   /** An item of the reading list (ADR 0060), null for any other page. */
@@ -92,8 +99,18 @@ export function readSaved(entry: Y.Map<unknown>): Saved | null {
   const at = entry.get(SAVED_AT);
   const readAt = entry.get(READ_AT);
   if (typeof url !== "string" || !/^https?:\/\//.test(url)) return null;
-  if (typeof at !== "number" || !Number.isFinite(at)) return null;
-  return { url, at, readAt: typeof readAt === "number" ? readAt : null };
+  if (url.length > MAX_SAVED_URL || typeof at !== "number") return null;
+  return { url, at: instant(at), readAt: typeof readAt === "number" ? instant(readAt) : null };
+}
+
+/** Longest address of a saved page; the same as on the server. */
+const MAX_SAVED_URL = 4000;
+/** The end of 9999. */
+const MAX_INSTANT = 253_402_300_799_000;
+
+/** An instant brought back into those a date can hold, as `_instant` of the server does. */
+function instant(value: number): number {
+  return Number.isNaN(value) ? 0 : Math.min(Math.max(value, 0), MAX_INSTANT);
 }
 
 export const MAX_ALIASES = 20;
@@ -146,6 +163,7 @@ function readRaw(doc: Y.Doc): RawPage[] {
       kind: itemKind,
       tags: tags.sort(),
       props: rawValues(entry),
+      propertyOrder: readPropertyOrder(entry.get(PROPERTY_ORDER)),
       parent: typeof parent === "string" && PAGE_ID_PATTERN.test(parent) ? parent : null,
       order: typeof order === "string" ? order : "",
       title: title instanceof Y.Text ? title.toString() : "",
@@ -156,6 +174,7 @@ function readRaw(doc: Y.Doc): RawPage[] {
           ? (entry.get("description") as string).slice(0, MAX_DESCRIPTION)
           : "",
       width: isPageWidth(width) ? width : defaultWidth(itemKind),
+      hasWidth: isPageWidth(width),
       trashedAt: timeOf(trashedAt),
       erasing: timeOf(trashedAt) !== null && typeof entry.get("eraseAt") === "number",
       createdAt: timeOf(createdAt) ?? 0,
@@ -175,6 +194,7 @@ function readRaw(doc: Y.Doc): RawPage[] {
         PAGE_ID_PATTERN.test(entry.get(DEFAULT_TEMPLATE) as string)
           ? (entry.get(DEFAULT_TEMPLATE) as string)
           : null,
+      rowsOffered: readRowsOffered(entry as Y.Map<unknown>),
       contentTemplate:
         typeof entry.get(CONTENT_TEMPLATE) === "string" &&
         PAGE_ID_PATTERN.test(entry.get(CONTENT_TEMPLATE) as string)

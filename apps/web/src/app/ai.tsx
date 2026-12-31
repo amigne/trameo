@@ -57,6 +57,7 @@ type StreamBodies = {
   "/api/v1/ai/write": Schemas["WriteIn"];
   "/api/v1/ai/edit": Schemas["EditIn"];
   "/api/v1/ai/image": Schemas["ImageIn"];
+  "/api/v1/ai/translation": Schemas["TranslateIn"];
 };
 
 export async function streamAi<Path extends keyof StreamBodies>(
@@ -276,6 +277,8 @@ export function AssistantPanel({
   const [streaming, setStreaming] = useState<AbortController | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const end = useRef<HTMLDivElement | null>(null);
+  // The last conversation asked for: a slower answer for another one is left out (#921).
+  const opening = useRef(0);
 
   const conversations = useQuery({
     queryKey: ["ai", "conversations", workspaceId],
@@ -302,13 +305,15 @@ export function AssistantPanel({
 
   const openConversation = async (id: string | null) => {
     streaming?.abort();
+    opening.current += 1;
+    const mine = opening.current;
     setConversation(id);
     setMessages([]);
     if (!id) return;
     const { data } = await api.GET("/api/v1/ai/conversations/{conversation_id}", {
       params: { path: { conversation_id: id } },
     });
-    if (!data) return;
+    if (!data || mine !== opening.current) return;
     setMessages(
       data.messages.map((m) => ({
         id: String(m.id),

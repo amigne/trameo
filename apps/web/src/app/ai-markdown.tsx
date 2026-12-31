@@ -31,7 +31,7 @@ function cells(line: string): string[] {
 
 /** The blocks of a Markdown text; an unfinished code block (still streaming) is kept. */
 export function parseBlocks(source: string): MdBlock[] {
-  const lines = source.replace(/\r\n?/g, "\n").split("\n");
+  const lines = source.split(/\r\n?|[\n\u2028\u2029]/);
   const blocks: MdBlock[] = [];
   let i = 0;
   while (i < lines.length) {
@@ -101,7 +101,9 @@ export function parseBlocks(source: string): MdBlock[] {
       blocks.push({ kind: "list", ordered, items });
       continue;
     }
-    const body: string[] = [];
+    // This line at least, whatever it holds: the loop always moves on (#963).
+    const body: string[] = [line];
+    i++;
     while (
       i < lines.length &&
       (lines[i] ?? "").trim() &&

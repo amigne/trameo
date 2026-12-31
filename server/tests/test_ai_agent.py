@@ -12,7 +12,7 @@ from tests.conftest import Account, MakeAccount
 from tests.test_ai import FakeProvider, _add, _team, fake  # noqa: F401
 from trameo.ai import agent_prompt, fit_pages
 from trameo.ai.prompts import ContextPage
-from trameo.api.page_triggers import PageTriggers
+from trameo.api.page_triggers import CURSOR, PageTriggers
 from trameo.blocks import fragment_to_json
 
 pytestmark = pytest.mark.db
@@ -378,6 +378,53 @@ async def test_agent_on_a_local_key_reaches_a_local_address_only(
     assert all(asked)
 
 
+async def test_agent_takes_a_local_key_for_what_only_a_local_model_may_read(
+    client: httpx.AsyncClient,
+    fake: FakeProvider,  # noqa: F811
+    alice: Account,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The first key is an online one: it stays the choice for the other pages (#971)."""
+    from tests.test_ai_access import _restrict
+
+    workspace, (projet, _tache, autre) = await _team(client, alice)
+    for label in ("Local", "Online"):
+        added = await _add(client, alice, label=label)
+        assert added.status_code == 201, added.text
+
+    async def is_local(key: Any) -> bool:
+        return bool(key.label == "Local")
+
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    stream = services.ai.stream
+    used: list[str] = []
+
+    def anywhere(key: Any, *args: Any, **kwargs: Any) -> Any:
+        used.append(key.label)
+        return stream(key, *args, **{**kwargs, "local": False})
+
+    monkeypatch.setattr("trameo.api.ai_context.key_is_local", is_local)
+    monkeypatch.setattr(services.ai, "stream", anywhere)
+    # `Online` first, whatever the order the keys are given in.
+    usable = services.ai.usable_keys
+
+    async def ordered(*args: Any, **kwargs: Any) -> Any:
+        return sorted(await usable(*args, **kwargs), key=lambda k: k.label, reverse=True)
+
+    monkeypatch.setattr(services.ai, "usable_keys", ordered)
+    await _restrict(client, workspace, projet, "local")
+    for source, expected in ((autre, "Online"), (projet, "Local")):
+        agent = await _agent(
+            client,
+            alice,
+            workspace,
+            {"prompt": "Sum up", "sources": str(source), "mode": "append", "page": str(autre)},
+        )
+        run = await _run(client, alice, agent)
+        assert run.state == "succeeded", (run.error, run.log)
+        assert used[-1] == expected
+
+
 async def test_agent_online_refuses_what_a_local_run_wrote(
     client: httpx.AsyncClient,
     fake: FakeProvider,  # noqa: F811
@@ -424,8 +471,9 @@ async def test_agent_online_refuses_what_a_local_run_wrote(
     second = await automation({"type": "core.page_created", "config": {}}, copy)
     asks = ("core.ai_agent", {"prompt": "{{trigger.title}}", "mode": "new_page", "title": "Out"})
     third = await automation({"type": "core.page_created", "config": {}}, asks)
-    # The first pass only finds where to start from.
-    await PageTriggers(services).dispatch_due()
+    # Past every change made before: those of the pages above, and of the earlier tests, which
+    # may leave gaps in the ids that the dispatcher waits for.
+    await services.automations.set_cursor(CURSOR, await services.store.last_id())
 
     started = await client.post(f"/api/v1/automations/{first}/run", headers=alice.headers)
     assert started.status_code == 202, started.text

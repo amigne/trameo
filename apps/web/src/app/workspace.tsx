@@ -7,6 +7,7 @@ import {
   readProperties,
   readTags,
   readTree,
+  setWorkspacePageWidth,
   TagSnapshot,
   TreeSnapshot,
   tagsOf,
@@ -227,6 +228,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const root = useDocument(info?.root_doc_id ?? null);
   const doc = root.document?.doc ?? null;
+  // The width of new pages (#1039), known offline too. Set while rendering: an effect of
+  // a child may create a page before those of this component run.
+  const pageWidth = info?.default_page_width;
+  if (doc && pageWidth) setWorkspacePageWidth(doc, pageWidth);
   const tree = useTree(doc);
   // Edits made on this device are recorded on this workspace (ADR 0022).
   useEffect(() => {

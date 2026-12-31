@@ -15,6 +15,7 @@ from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, ServicesDep
 from trameo.api.v1.pages import page_access
+from trameo.core.page_width import DEFAULT_PAGE_WIDTH
 from trameo.core.pause import Pause
 from trameo.core.token_scope import for_model
 from trameo.documents.linked import load_linked
@@ -254,9 +255,17 @@ async def add_database_row(
     root = await services.store.load(root_doc_id(page.workspace_id))
     db = await services.store.load(str(database_id))
     members = await _members(services, page.workspace_id)
+    workspace = await services.workspaces.get(page.workspace_id)
     try:
         updates = add_row(
-            root.doc, db.doc, database_id, body.title, body.values, user.user.id, members
+            root.doc,
+            db.doc,
+            database_id,
+            body.title,
+            body.values,
+            user.user.id,
+            members,
+            workspace.default_page_width if workspace else DEFAULT_PAGE_WIDTH,
         )
     except RowError as exc:
         raise ApiError.of(status.HTTP_422_UNPROCESSABLE_CONTENT, exc) from exc

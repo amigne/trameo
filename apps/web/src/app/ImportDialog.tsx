@@ -2,7 +2,7 @@ import { formatSize } from "@trameo/editor";
 import { Button, cn, Dialog } from "@trameo/ui";
 import { FileArchive, FolderOpen, KeyRound, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { api, useInstance } from "./api.ts";
+import { answered, api, useInstance } from "./api.ts";
 import { t } from "./i18n.ts";
 import {
   type ImportJob,
@@ -164,9 +164,11 @@ export function ImportDialog({
     setStage({ kind: "connect" });
     // The token does not stay in the window: it only serves this import.
     setToken("");
-    const { data, error, response } = await api.POST(
-      "/api/v1/workspaces/{workspace_id}/imports/notion",
-      { params: { path: { workspace_id: workspaceId } }, body: { token: secret } },
+    const { data, error, response } = await answered(
+      api.POST("/api/v1/workspaces/{workspace_id}/imports/notion", {
+        params: { path: { workspace_id: workspaceId } },
+        body: { token: secret },
+      }),
     );
     if (data) {
       setStage({ kind: "job", job: data });
@@ -175,11 +177,11 @@ export function ImportDialog({
     setStage({
       kind: "error",
       message:
-        response.status === 403
+        response?.status === 403
           ? t("Your role does not allow importing here.")
           : errorMessage(
               error,
-              t("The server refused the import ({{status}}).", { status: response.status }),
+              t("The server refused the import ({{status}}).", { status: response?.status }),
             ),
     });
   };

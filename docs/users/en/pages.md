@@ -58,9 +58,17 @@ Aliases are other names of the page: search finds the page by them, and they are
 
 ## Page width
 
-In **Page actions**, **Page width** sets how wide the content is shown: **Narrow** (by default), **Wide** or **Full width**.
+In **Page actions**, **Page width** sets how wide the content is shown: **Narrow**, **Wide** or **Full width**.
 
 ![The width of the page, in the page actions](images/page-width.png)
+
+A new page takes its width when it is created, from the first of these that gives one:
+
+1. its [template](templates.md#width-of-the-pages);
+2. for a page of the [journal](organize/journal.md), of the [scratchpad](organize/scratchpad.md) or of the [reading list](organize/reading-list.md), the width you chose in **My account** ([Language, region and formats](getting-started.md#language-region-and-formats));
+3. the **Default page width** of the workspace ([Workspaces and sharing](workspaces-and-sharing.md)): **Narrow**, unless an owner changed it.
+
+Changing one of these settings later does not change the pages already created. A page keeps its width when you move it, to another workspace too.
 
 ## Locking a page
 
@@ -92,7 +100,7 @@ To send a page to another member of the workspace, choose **Copy link** in **Pag
 
 The link keeps working when the page is renamed or moved. Opening it shows the page to members of its workspace only.
 
-When you paste the link of a page or a block into a page you are editing, it becomes a page link that shows the target's current title. A link in a page that points to another page of the workspace opens that page inside Trameo, in the same tab; hold <kbd>Ctrl</kbd> (<kbd>⌘</kbd> on a Mac) or use the middle mouse button to open it in a new tab.
+When you paste the link of a page or a block into a page you are editing, it becomes a page link that shows the target's current title. Pasted over selected words, it makes these words the link. In code, it stays text. A link in a page that points to another page of the workspace opens that page inside Trameo, in the same tab; hold <kbd>Ctrl</kbd> (<kbd>⌘</kbd> on a Mac) or use the middle mouse button to open it in a new tab.
 
 ![The menu of a page in the tree, on Copy link](images/copy-link.png)
 
@@ -113,7 +121,7 @@ Click the link button at the top right of a page to open **Linked pages** beside
 - **Linked from**: the pages that link to this page, with the text around each link;
 - **Links to**: the pages this page links to.
 
-A link to a block or a heading of the page counts as a link to the page. The pages of a relation column count too, marked “relation”: untick **Include relation columns** to leave them out. Click a page to open it. Pages in the trash, and pages you cannot read, are not listed. Offline, the panel shows the lists it last received.
+A link to a block or a heading of the page counts as a link to the page. A link written in a [synced block](blocks.md#synced-blocks) counts for every page that shows the block, marked “in a synced block”. The pages of a relation column count too, marked “relation”: untick **Include relation columns** to leave them out. Click a page to open it. Pages in the trash, and pages you cannot read, are not listed. Offline, the panel shows the lists it last received.
 
 ![The linked pages of a page](images/linked-pages.png)
 

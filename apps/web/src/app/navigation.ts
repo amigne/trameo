@@ -73,7 +73,18 @@ export function pagePath(id: string): string {
 }
 
 const listeners = new Set<() => void>();
+/**
+ * Leaves the field being typed in, so that it saves its text before its page goes away: the
+ * browser tells React nothing of a field removed with the focus (#1154). An editor saves as
+ * it goes, and keeps the focus.
+ */
+function leaveField() {
+  const field = document.activeElement;
+  if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) field.blur();
+}
+
 window.addEventListener("popstate", () => {
+  leaveField();
   for (const listener of listeners) listener();
 });
 
@@ -100,6 +111,8 @@ export function onNavigate(listener: () => void): () => void {
 export function navigate(path: string, { replace = false } = {}): void {
   for (const listener of moves) listener();
   if (path === location.pathname + location.hash) return;
+  // An anchor of the same page removes nothing.
+  if (path.split("#")[0] !== location.pathname) leaveField();
   if (replace) history.replaceState(null, "", path);
   else history.pushState(null, "", path);
   for (const listener of listeners) listener();

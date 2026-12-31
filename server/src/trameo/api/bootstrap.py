@@ -352,7 +352,7 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
     store = DocStore(engine)
     documents = DocumentService(engine)
     projector = TreeProjector(documents)
-    access = AccessService(engine)
+    access = AccessService(engine, IdentityService.active_among)
     authorizer = DocumentAuthorizer(access, documents, projector)
     files = FileService(engine, LocalStorage(settings.files_dir), settings.max_upload_bytes)
 

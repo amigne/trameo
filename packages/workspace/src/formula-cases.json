@@ -164,6 +164,14 @@
       "value": "0.000001"
     },
     {
+      "formula": "toText(12345678901234567890)",
+      "value": "12345678901234567000"
+    },
+    {
+      "formula": "toText(0 - 2 ^ 60)",
+      "value": "-1152921504606847000"
+    },
+    {
       "formula": "toText(100)",
       "value": "100"
     },
@@ -302,6 +310,14 @@
     {
       "formula": "toNumber(\" 3,5 \")",
       "value": 3.5
+    },
+    {
+      "formula": "toNumber(\"\uff11\uff12\")",
+      "value": null
+    },
+    {
+      "formula": "trim(\"\ufeff\u00a0a\u001c\")",
+      "value": "a\u001c"
     },
     {
       "formula": "toNumber(\"abc\")",

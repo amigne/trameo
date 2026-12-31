@@ -93,6 +93,35 @@ export function zonedDay(
   return { year: get("year"), month: get("month"), day: get("day") };
 }
 
+/** The day and minute of an instant on the clocks of a zone, `YYYY-MM-DDTHH:MM`. */
+export function zonedMinute(time: Date | number, timeZone: string): string {
+  const parts = dateTimeFormat(
+    { ...DEFAULT_FORMATS, locale: "en-US", timeZone },
+    { hour: "2-digit", minute: "2-digit", hourCycle: "h23" },
+  ).formatToParts(time);
+  const { year, month, day } = zonedDay(time, timeZone);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${String(year).padStart(4, "0")}-${two(month)}-${two(day)}T${get("hour")}:${get("minute")}`;
+}
+
+const DAY = 86_400_000;
+
+/**
+ * The instant at which the clocks of a zone show a day and a minute (`YYYY-MM-DDTHH:MM`);
+ * null when unreadable. A time skipped in spring gives the one an hour later, as `Date` does.
+ */
+export function zonedInstant(text: string, timeZone: string): number | null {
+  const wanted = Date.parse(`${text}Z`);
+  if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(text) || Number.isNaN(wanted)) return null;
+  // The offsets of the zone on each side of a change of its clocks nearby.
+  const [before, after] = [wanted - DAY, wanted + DAY].map(
+    (time) => Date.parse(`${zonedMinute(time, timeZone)}Z`) - Math.floor(time / 60_000) * 60_000,
+  ) as [number, number];
+  const shown = [before, after].find((o) => zonedMinute(wanted - o, timeZone) === text);
+  return wanted - (shown ?? before);
+}
+
 const numberCache = new Map<string, Intl.NumberFormat>();
 
 const SEPARATORS: Record<NumberStyle, { group: string; decimal: string }> = {
@@ -150,10 +179,10 @@ export function readNumber(text: string, settings: FormatSettings): number | nul
   const sample = formatNumber(1234567.5, settings, { useGrouping: true });
   const comma = sample.at(-2) === ",";
   const thousands = sample.includes(comma ? "." : ",") ? (comma ? "." : ",") : "";
-  if (thousands === "." && /^[-+]?\d{1,3}\.\d{3}$/.test(plain)) return null;
+  if (thousands === "." && /^[-+]?[1-9]\d{0,2}\.\d{3}$/.test(plain)) return null;
   // Spaces and apostrophes only separate thousands; a plain "." is always read as decimals.
   const written = new RegExp(
-    `^([-+]?)(\\d{1,3}([ '${thousands}])\\d{3}(?:\\3\\d{3})*|\\d*)(?:([.${comma ? "," : ""}])(\\d*))?(e[-+]?\\d+)?$`,
+    `^([-+]?)([1-9]\\d{0,2}([ '${thousands}])\\d{3}(?:\\3\\d{3})*|\\d*)(?:([.${comma ? "," : ""}])(\\d*))?(e[-+]?\\d+)?$`,
     "i",
   ).exec(plain);
   if (!written) return null;

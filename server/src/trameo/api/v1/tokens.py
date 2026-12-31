@@ -9,11 +9,12 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Body, status
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import BaseModel, Field
 
 from trameo.access import allows
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentAdmin, ServicesDep, SessionOnlyUser, login_required
+from trameo.api.values import Moment
 from trameo.identity import IdentityError
 from trameo.identity.service import SessionEnded
 from trameo.identity.tokens import MAX_TOKEN_NAME, OwnedToken, TokenInfo
@@ -83,7 +84,7 @@ class TokenIn(BaseModel):
     workspace_ids: list[UUID] | None = Field(default=None, max_length=500)
     # None: the token lasts until it is revoked.
     # With a time zone (#554): a naive date is refused (422).
-    expires_at: AwareDatetime | None = None
+    expires_at: Moment | None = None
 
 
 @router.get("/me/tokens", operation_id="listOwnTokens")

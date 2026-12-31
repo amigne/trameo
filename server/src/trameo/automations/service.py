@@ -21,8 +21,8 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, Protocol
 from uuid import UUID
 
-from sqlalchemy import and_, case, cast, delete, func, select, text, update
-from sqlalchemy.dialects.postgresql import JSONB, distinct_on, insert
+from sqlalchemy import Text, and_, case, cast, delete, func, select, text, update
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, distinct_on, insert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from trameo.automations.models import (
@@ -76,6 +76,8 @@ MAX_RESUMED = 3
 MAX_DEFINITION = 500_000
 # What a step says of its outputs, kept however long they are: written by a local model.
 MARKS = ("local_only",)
+# Names of the cursors of the dates reached that wait for the rate: `dates:<automation>`.
+WAITING_PREFIX = "dates:"
 
 
 def carries(variables: Mapping[str, Any], mark: str) -> bool:
@@ -169,6 +171,10 @@ class Refused(ValueError):
         super().__init__(message)
         self.code = code
         self.message = message
+
+
+class OverRate(Exception):
+    """The automation has reached its rate for now; the run can be started later."""
 
 
 @dataclass(slots=True)
@@ -882,6 +888,7 @@ class AutomationService:
         key: str | None = None,
         personal_only: bool = False,
         in_person: bool = False,
+        wait: bool = False,
     ) -> RunInfo | None:
         """Starts a run, or records why it cannot start (`refused`, `stopped`).
 
@@ -890,7 +897,8 @@ class AutomationService:
         and returns None. `personal_only`: refuses an automation that would act with its
         author's rights, checked on the automation the run starts from (#467, #525).
         `in_person`: `triggered_by` is behind the run whatever its trigger ("Run now",
-        #543), and it acts with their rights.
+        #543), and it acts with their rights. `wait`: over its rate, nothing is recorded and
+        `OverRate` is raised, for the caller to try again later (dates reached, #906).
         """
         automation = await self.get(automation_id)
         if personal_only and not self.personal(automation):
@@ -953,7 +961,7 @@ class AutomationService:
             )
 
         row, state, reason = await self._guarded_insert(
-            automation, state, reason, now, run_row, clicker=clicker
+            automation, state, reason, now, run_row, clicker=clicker, wait=wait
         )
         if row is None:
             return None
@@ -1095,11 +1103,13 @@ class AutomationService:
         *,
         device: bool = False,
         clicker: UUID | None = None,
+        wait: bool = False,
     ) -> tuple[Any, str, str | None]:
         """Inserts a run (`statement` for its state and reason), refused when its workspace
         is held or the automation over its rate; the row (None when it existed already),
         the state and the reason. A run a `device` finished counts toward the rate too
-        (#730). `clicker`: a button click, rate-limited against that person's clicks (#744)."""
+        (#730). `clicker`: a button click, rate-limited against that person's clicks (#744).
+        `wait`: raises `OverRate` instead of recording a run over the rate."""
         async with self._engine.begin() as conn:
             # One automation's runs count and insert one at a time, so runs started at the
             # same moment cannot each pass the rate before the others are recorded (#749).
@@ -1112,6 +1122,8 @@ class AutomationService:
             if state == "queued" or (device and state in ("failed", "succeeded")):
                 reason = await self._over_rate(conn, automation.id, now, clicker)
                 if reason is not None:
+                    if wait:
+                        raise OverRate(reason)
                     state = "refused"
             row = (await conn.execute(statement(state, reason))).first()
         return row, state, reason
@@ -1179,6 +1191,39 @@ class AutomationService:
                 .values(name=name, position=position)
                 .on_conflict_do_update(index_elements=["name"], set_={"position": position})
             )
+
+    async def keys_used(self, automation_id: UUID, keys: Sequence[str]) -> set[str]:
+        """Those of these keys that started a run of this automation already."""
+        async with self._engine.connect() as conn:
+            found = await conn.execute(
+                select(AutomationRun.source_key).where(
+                    AutomationRun.automation_id == automation_id,
+                    AutomationRun.source_key == func.any(cast(list(keys), ARRAY(Text))),
+                )
+            )
+            return {str(key) for key in found.scalars()}
+
+    async def waiting_dates(self) -> dict[UUID, datetime]:
+        """The automations with dates reached that wait for the rate, and the earliest of
+        these dates (#906). Kept in the database: a restart loses none."""
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(
+                select(AutomationCursor).where(AutomationCursor.name.startswith(WAITING_PREFIX))
+            )
+            return {
+                UUID(row.name.removeprefix(WAITING_PREFIX)): datetime.fromtimestamp(
+                    row.position, UTC
+                )
+                for row in rows
+            }
+
+    async def set_waiting_date(self, automation_id: UUID, since: datetime | None) -> None:
+        name = f"{WAITING_PREFIX}{automation_id}"
+        if since is not None:
+            await self.set_cursor(name, math.floor(since.timestamp()))
+            return
+        async with self._engine.begin() as conn:
+            await conn.execute(delete(AutomationCursor).where(AutomationCursor.name == name))
 
     async def _over_rate(
         self, conn: AsyncConnection, automation_id: UUID, now: datetime, clicker: UUID | None = None

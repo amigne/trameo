@@ -19,6 +19,7 @@ from sqlalchemy import (
     literal,
     select,
     text,
+    true,
     union_all,
 )
 from sqlalchemy.dialects.postgresql import insert
@@ -401,14 +402,18 @@ class DocumentService:
             )
             return list(rows.scalars())
 
-    async def list_pages(self, workspace_id: UUID) -> list[Page]:
-        """Items of a workspace's tree (the contents of synced blocks are left out)."""
+    async def list_pages(self, workspace_id: UUID, *, synced: bool = False) -> list[Page]:
+        """Items of a workspace's tree. The contents of synced blocks are left out, unless
+        `synced`: they then come last."""
         async with self._engine.connect() as conn:
             result = await conn.execute(
                 select(Page)
-                .where(Page.workspace_id == workspace_id, Page.kind != SYNCED_KIND)
+                .where(
+                    Page.workspace_id == workspace_id,
+                    true() if synced else Page.kind != SYNCED_KIND,
+                )
                 # Fractional order keys: byte-by-byte comparison, not linguistic.
-                .order_by(Page.position.collate("C"), Page.id)
+                .order_by(Page.kind == SYNCED_KIND, Page.position.collate("C"), Page.id)
             )
             return [Page(**row._mapping) for row in result]
 

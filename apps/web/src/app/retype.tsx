@@ -63,7 +63,7 @@ function apply(
   const label = PROPERTY_TYPE_LABEL[to].toLowerCase();
   notify(
     t("“{{name}}” is now of type {{type}}", { name: property.name, type: label }) +
-      (done.converted > 0 ? ` : ${pages(done.converted)} converties` : "") +
+      (done.converted > 0 ? t(": {{pages}} converted", { pages: pages(done.converted) }) : "") +
       (done.lost > 0 ? t(", {{pages}} emptied", { pages: pages(done.lost) }) : "") +
       ".",
   );

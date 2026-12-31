@@ -94,8 +94,11 @@ function summary(version: Version, properties: PropertySnapshot): string {
     .filter((f) => f.startsWith("prop:"))
     .map((f) => properties.get(f.slice(5))?.name)
     .filter((name): name is string => Boolean(name));
+  // The order of the properties in the page (#396).
+  const ordered = fields.has("propOrder");
   if (props.length) parts.push(t("Properties: {{names}}", { names: props.join(", ") }));
-  else if (version.fields.some((f) => f.startsWith("prop:"))) parts.push(t("Properties changed"));
+  else if (ordered || version.fields.some((f) => f.startsWith("prop:")))
+    parts.push(t("Properties changed"));
   if (version.fields.some((f) => f.startsWith("tag:"))) parts.push(t("Tags changed"));
   if (["icon", "cover", "description", "aliases", "width"].some((f) => fields.has(f)))
     parts.push(t("Appearance changed"));
@@ -262,7 +265,7 @@ function useVersionState(pageId: string, target: HistoryTarget) {
   });
 }
 
-function base64Bytes(text: string): Uint8Array {
+export function base64Bytes(text: string): Uint8Array {
   const binary = atob(text);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);

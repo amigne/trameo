@@ -14,6 +14,7 @@ import {
   journalPage,
   localDay,
   openJournal,
+  type PageWidth,
   setJournal,
   type TreeSnapshot,
 } from "@trameo/workspace";
@@ -49,10 +50,19 @@ export function journalTitle(day: string): string {
  * Opens the journal page of a day (today by default), created if missing, from the
  * journal folder's template when it has one (#70).
  */
-async function openJournalDay(doc: Y.Doc, day = localDay()): Promise<void> {
-  const { id, template } = openJournal(doc, day, journalTitle(day));
+async function openJournalDay(
+  doc: Y.Doc,
+  width: PageWidth | null | undefined,
+  day = localDay(),
+): Promise<void> {
+  const { id, template } = openJournal(doc, day, journalTitle(day), width ?? undefined);
   if (template) await fillFromTemplate(doc, template, id);
   navigateToPage(id);
+}
+
+/** The width chosen in the account for new journal pages (#1039); none: the workspace's. */
+function useJournalWidth(): PageWidth | null | undefined {
+  return useUser().preferences?.journal_width;
 }
 
 /** The account's own personal workspace (listed first). */
@@ -79,12 +89,13 @@ function subscribePending(listener: () => void): () => void {
  */
 export function useOpenJournal(): ((day?: string) => void) | null {
   const { info, workspaces, doc, select } = useWorkspace();
+  const width = useJournalWidth();
   const personal = personalWorkspace(workspaces);
   const open = useCallback(
     (day = localDay()) => {
       if (!personal) return;
       if (info?.id === personal.id && doc) {
-        void openJournalDay(doc, day);
+        void openJournalDay(doc, width, day);
         return;
       }
       setPendingDay(day);
@@ -92,7 +103,7 @@ export function useOpenJournal(): ((day?: string) => void) | null {
       navigate("/");
       select(personal.id);
     },
-    [personal, info, doc, select],
+    [personal, info, doc, select, width],
   );
   return personal ? open : null;
 }
@@ -105,6 +116,7 @@ export function useJournalPending(): string | null {
 /** Opens the day asked from another workspace once the personal workspace is there. */
 export function JournalOpener() {
   const { info, workspaces, doc, settled, canWrite } = useWorkspace();
+  const width = useJournalWidth();
   const day = useJournalPending();
   const personal = personalWorkspace(workspaces);
   const opening = useRef(false);
@@ -114,13 +126,13 @@ export function JournalOpener() {
     opening.current = true;
     void (async () => {
       try {
-        if (canWrite) await openJournalDay(doc, day);
+        if (canWrite) await openJournalDay(doc, width, day);
       } finally {
         opening.current = false;
         setPendingDay(null);
       }
     })();
-  }, [day, personal, info, doc, settled, canWrite]);
+  }, [day, personal, info, doc, settled, canWrite, width]);
   return null;
 }
 
@@ -357,6 +369,7 @@ export function JournalCalendar({
   editable: boolean;
 }) {
   const formats = useFormats();
+  const width = useJournalWidth();
   const today = localDay();
   const [shown, setShown] = useState(() => {
     const now = new Date();
@@ -453,7 +466,7 @@ export function JournalCalendar({
                       aria-current={isToday ? "date" : undefined}
                       disabled={!page && !editable}
                       onClick={() =>
-                        page ? navigateToPage(page.id) : void openJournalDay(doc, day)
+                        page ? navigateToPage(page.id) : void openJournalDay(doc, width, day)
                       }
                       className={cn(
                         "flex h-14 w-full flex-col items-center justify-center gap-1 rounded-md text-[14px] hover:bg-bg-hover disabled:hover:bg-transparent",

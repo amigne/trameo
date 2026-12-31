@@ -744,6 +744,265 @@ body.trameo-resizing {
   white-space: pre-wrap;
 }
 
+.trameo-mermaid-start {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--tr-border);
+  border-radius: 6px;
+  background: var(--tr-bg);
+  color: var(--tr-text);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.trameo-mermaid-start:hover {
+  background: var(--tr-bg-hover);
+}
+
+/* The wizard of diagrams (#503): the form and its preview side by side, one above the other
+   on a phone. */
+.trameo-wizard-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  padding: 16px 20px 20px;
+  overflow-y: auto;
+}
+
+.trameo-wizard-note {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--tr-bg-subtle);
+}
+
+.trameo-wizard-kinds {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trameo-wizard-kind {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 100%;
+  padding: 12px;
+  border: 1px solid var(--tr-border);
+  border-radius: 8px;
+  background: var(--tr-bg);
+  color: var(--tr-text);
+  text-align: start;
+  cursor: pointer;
+}
+
+.trameo-wizard-kind:hover {
+  background: var(--tr-bg-hover);
+}
+
+.trameo-wizard-kind-icon {
+  flex: none;
+  color: var(--tr-accent);
+}
+
+.trameo-wizard-kind-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.trameo-wizard-kind-name {
+  font-weight: 600;
+}
+
+.trameo-wizard-kind-use {
+  color: var(--tr-text-muted);
+  font-size: 12px;
+}
+
+.trameo-wizard-others {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.trameo-wizard-body {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  min-height: 0;
+}
+
+.trameo-wizard-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  padding: 16px 20px;
+  overflow-y: auto;
+}
+
+.trameo-wizard-preview {
+  display: grid;
+  align-items: center;
+  min-height: 0;
+  overflow: auto;
+  border-inline-start: 1px solid var(--tr-border);
+  background: var(--tr-bg-subtle);
+}
+
+.trameo-wizard-preview > p {
+  margin: 0;
+  padding: 16px;
+  color: var(--tr-text-muted);
+  text-align: center;
+}
+
+.trameo-wizard-preview > .trameo-mermaid:only-child {
+  border-bottom: 0;
+}
+
+.trameo-wizard-lines {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.trameo-wizard-lines legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-weight: 600;
+}
+
+.trameo-wizard-lines ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.trameo-wizard-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.trameo-wizard-fields {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.trameo-wizard-fields select {
+  flex: 1 1 96px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.trameo-wizard-text {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.trameo-wizard-invalid {
+  display: block;
+  color: var(--tr-danger);
+  font-size: 12px;
+}
+
+.trameo-wizard-event {
+  display: flex;
+  flex: 1 1 100%;
+  gap: 4px;
+  padding-inline-start: 14px;
+}
+
+.trameo-wizard-date {
+  flex: 1 1 130px;
+  height: 32px;
+  padding-inline: 10px;
+  border: 1px solid var(--tr-border);
+  border-radius: 6px;
+}
+
+.trameo-wizard-tools {
+  display: flex;
+  flex: none;
+  padding-top: 2px;
+}
+
+.trameo-wizard-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.trameo-wizard-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--tr-border);
+}
+
+.trameo-wizard-footer > p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+/* Wide drawings go under their form. */
+.trameo-wizard-body[data-wide] {
+  grid-template-rows: minmax(0, 1fr) minmax(0, 38%);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.trameo-wizard-body[data-wide] > .trameo-wizard-preview {
+  border-inline-start: 0;
+  border-top: 1px solid var(--tr-border);
+}
+
+@media (max-width: 720px) {
+  .trameo-wizard-body {
+    grid-template-rows: minmax(0, 1fr) minmax(0, 34%);
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .trameo-wizard-preview {
+    border-inline-start: 0;
+    border-top: 1px solid var(--tr-border);
+  }
+
+  .trameo-wizard-line {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 8px;
+    border: 1px solid var(--tr-border);
+    border-radius: 8px;
+  }
+
+  .trameo-wizard-tools {
+    justify-content: flex-end;
+  }
+}
+
 /* Line numbers on a darker column, kept in view when the code scrolls sideways. */
 .trameo-code-gutter {
   position: sticky;

@@ -19,6 +19,7 @@ export function AliasesBar({
   onChange: (aliases: string[]) => void;
 }) {
   const [draft, setDraft] = useState("");
+  const cancelled = useRef(false);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (adding) input.current?.focus();
@@ -68,6 +69,7 @@ export function AliasesBar({
               commit();
             }
             if (event.key === "Escape") {
+              cancelled.current = true;
               setDraft("");
               event.currentTarget.blur();
             }
@@ -76,7 +78,8 @@ export function AliasesBar({
             }
           }}
           onBlur={() => {
-            if (draft.trim()) commit();
+            if (!cancelled.current && draft.trim()) commit();
+            cancelled.current = false;
             onAddingChange(false);
           }}
           className="h-6 min-w-40 flex-1 rounded-md border border-transparent bg-transparent px-1 outline-none placeholder:text-fg-faint focus:border-accent"

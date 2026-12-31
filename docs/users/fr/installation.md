@@ -123,16 +123,18 @@ Un lien vers une page de Trameo suit cette page quand elle est renommée. Dans l
    docker compose exec worker trameo rewrite-page-links
    ```
 
-   La commande donne le nombre de liens de chaque page. Elle liste aussi les adresses écrites en simple texte : elle ne les change jamais, mais vous pouvez les remplacer à la main.
+   La commande donne le nombre de liens de chaque page et de chaque bloc synchronisé. Elle liste aussi les adresses écrites en simple texte : elle ne les change jamais, mais vous pouvez les remplacer à la main.
 
-2. [Faites une sauvegarde](backup.md), puis arrêtez l'API et le worker :
+2. Ouvrez Trameo sur chaque appareil qui peut contenir des modifications faites sans réseau, jusqu'à leur envoi. Un texte tapé hors ligne à côté d'un de ces liens, et envoyé après la commande, pourrait être perdu ou déplacé.
+
+3. [Faites une sauvegarde](backup.md), puis arrêtez l'API et le worker :
 
    ```bash
    docker compose exec worker trameo backup run
    docker compose stop api worker caddy
    ```
 
-3. Transformez les liens, puis redémarrez :
+4. Transformez les liens, puis redémarrez :
 
    ```bash
    docker compose run --rm --no-deps worker trameo rewrite-page-links --yes

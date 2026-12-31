@@ -16,6 +16,7 @@ import { reverseView, showReverse } from "./reverse.ts";
 import { createRollup, rollupTargets, rollupType, rollupView, runRollup } from "./rollup.ts";
 import cases from "./rollup-cases.json" with { type: "json" };
 import { readTree } from "./tree.ts";
+import { applyView, readViews, type ViewRecord } from "./views.ts";
 
 const text = (value: PropertyValue): string[] =>
   Array.isArray(value)
@@ -141,6 +142,45 @@ describe("rollup columns", () => {
     expect(f.view().columns.find((c) => c.id === avg)?.rollupError).toBe("column");
     deleteProperty(f.tripsDb, f.linked);
     expect(f.view().columns.find((c) => c.id === avg)?.rollupError).toBe("relation");
+  });
+
+  it("is filtered and sorted by its results in a view", () => {
+    const f = fixture();
+    const porto = createRow(f.root, f.tripsDb, f.trips, { title: "Porto" });
+    const faro = createRow(f.root, f.tripsDb, f.trips, { title: "Faro" });
+    const total = createRollup(f.tripsDb, "Total", {
+      relation: f.linked,
+      column: f.cost,
+      fn: "sum",
+    });
+    const tree = readTree(f.root);
+    const { columns: computed, values } = rollupView({
+      databaseId: f.trips,
+      tree,
+      columns: readProperties(f.tripsDb),
+      values: new Map([
+        [f.lisbon, { [f.linked]: [f.tram, f.fado] }],
+        [porto, { [f.linked]: [f.tram] }],
+        [faro, {}],
+      ]),
+      docs: new Map([[f.activities, f.activitiesDb]]),
+      names: (id) => id,
+      titles: (id) => id,
+    });
+    const columns = new PropertySnapshot([...computed]);
+    const [view] = readViews(new Y.Doc());
+    const shown = (settings: Partial<ViewRecord>) =>
+      applyView(tree.children(f.trips), (id) => columns.values(values.get(id) ?? {}), columns, {
+        ...(view as ViewRecord),
+        ...settings,
+      }).map((row) => row.title);
+    expect(shown({ filters: [{ property: total, op: "gte", value: 40 }] })).toEqual(["Lisbon"]);
+    expect(shown({ filters: [{ property: total, op: "lt", value: 40 }] })).toContain("Porto");
+    // Without a result: last, in both directions.
+    const sorted = (direction: "asc" | "desc") =>
+      shown({ sorts: [{ property: total, direction }] });
+    expect(sorted("asc")).toEqual(["Porto", "Lisbon", "Faro"]);
+    expect(sorted("desc")).toEqual(["Lisbon", "Porto", "Faro"]);
   });
 
   it("refuses to read a rollup, or a formula reading one", () => {

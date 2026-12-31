@@ -64,7 +64,13 @@ Click the value, then type to search the options. Click an option, or press <kbd
 
 Click the value, then type to search the pages; click a page to add or remove it. A linked page is shown by its title: click it to open the page. A page deleted since is no longer shown.
 
-In the menu of the property, **Links to** chooses which pages it offers: **Any page** of the workspace, or the rows of one database. **One page only** keeps a single page.
+In the menu of the property, **Links to** chooses which pages it offers: **Any page** of the workspace, or the rows of one database. **One page only** keeps a single page. A database can offer only some of its rows to the relations that link to **Any page** ([Rows offered in links](../databases.md#rows-offered-in-links)).
+
+When the property links to a database, **Filter the rows offered…**, in its menu, limits the choice to the rows that meet conditions on the columns of that database: the active clients only, for example. The number of filters is shown next to it.
+
+![The filter of the rows offered by a relation](../images/relation-filter.png)
+
+The filter is saved with the property, for everyone. It only limits what can be chosen: a page already chosen stays, even when it no longer meets the filter, and can be removed. The list says that a filter limits the rows offered. Choosing another database in **Links to** removes the filter.
 
 ### Format of a number
 
@@ -76,10 +82,21 @@ Click the name of a property on a page:
 
 - **Rename** it (on every page);
 - **One person only**, for a person property;
-- **One page only** and **Links to**, for a relation property (see below);
+- **One page only**, **Links to** and **Filter the rows offered…**, for a relation property (see below);
 - **Format: Number** (or the current format), for a number property;
+- **Move up** and **Move down** change its place in this page (see below);
 - **Remove from this page**: the property stays in the workspace;
 - **Delete the property…**, then **Delete from all pages**: the property and all its values are erased.
+
+## The order of the properties in a page
+
+A page shows its properties in the order of the workspace, or, for a row of a database, in the order of the columns. To give a page its own order, drag a property by the handle that appears left of its name, with the mouse or a finger, or choose **Move up** or **Move down** in its menu. Only this page changes, for every member.
+
+- A property added afterwards goes at the end.
+- A page made from a template takes the order of the template ([Templates](../templates.md)).
+- **Use the workspace order**, in the menu of a property (**Use the order of the columns** in a row), goes back to the common order.
+
+![A property dragged to another place in its page](../images/properties-page-order.png)
 
 ## All the properties of the workspace
 
@@ -89,7 +106,7 @@ Click **Properties** at the bottom of the sidebar to see every **Workspace prope
 - **Merge into “…”** another property: its values move to the other one; a page that already has a value keeps it;
 - **Delete**, with all its values.
 
-In **page order**, an editor changes the order of the properties on every page: drag a property by its handle, left of its name, with the mouse or a finger (held near the top or bottom of the page, it scrolls the list), or choose **Move up** or **Move down** in its “⋯” menu. The new order shows at once on every page, for every member.
+In **page order**, an editor changes the order of the properties on every page that does not have [its own](#the-order-of-the-properties-in-a-page): drag a property by its handle, left of its name, with the mouse or a finger (held near the top or bottom of the page, it scrolls the list), or choose **Move up** or **Move down** in its “⋯” menu. The new order shows at once, for every member.
 
 ![The workspace properties in page order, one being moved](../images/properties-order.png)
 

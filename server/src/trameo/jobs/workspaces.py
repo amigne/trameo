@@ -18,11 +18,16 @@ from trameo.sync import DocStore
 from trameo.workspaces import WorkspaceService, root_doc_id
 
 
-async def erase_workspace(engine: AsyncEngine, files: FileService, workspace_id: UUID) -> None:
-    """Erases a deleted workspace: its documents (comments included), its file citations and
-    notifications, its members, then the workspace itself with its pages, tags and files.
-    The page ids stay reserved to it, so no other workspace can claim them. Unused file
-    contents go with the next files cleanup."""
+async def erase_workspace(
+    engine: AsyncEngine, files: FileService, workspace_id: UUID, before: datetime
+) -> bool:
+    """Erases a workspace deleted before `before`: its documents (comments included), its
+    file citations and notifications, its members, then the workspace itself with its pages,
+    tags and files. The page ids stay reserved to it, so no other workspace can claim them.
+    Unused file contents go with the next files cleanup. False, and nothing is erased, if it
+    was restored meanwhile: from here on, it no longer can be (#897)."""
+    if not await WorkspaceService(engine).start_erasing(workspace_id, before):
+        return False
     page_ids = await DocumentService(engine).reserve_page_ids(workspace_id)
     await DocStore(engine).erase(
         [
@@ -37,6 +42,7 @@ async def erase_workspace(engine: AsyncEngine, files: FileService, workspace_id:
     await files.drop_page_refs(page_ids)
     await AccessService(engine).drop_workspace(workspace_id)
     await WorkspaceService(engine).remove(workspace_id)
+    return True
 
 
 async def erase_deleted_workspaces(
@@ -45,6 +51,7 @@ async def erase_deleted_workspaces(
     """Erases the workspaces deleted more than `grace` ago. Returns how many."""
     before = (now or datetime.now(UTC)) - grace
     expired = await WorkspaceService(engine).deleted(before=before)
+    erased = 0
     for workspace in expired:
-        await erase_workspace(engine, files, workspace.id)
-    return len(expired)
+        erased += await erase_workspace(engine, files, workspace.id, before)
+    return erased

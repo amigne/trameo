@@ -28,6 +28,7 @@ from trameo.core.rollup_types import (  # noqa: F401  (re-exported)
 )
 from trameo.documents import formula
 from trameo.documents.properties import (
+    PAST_LIMIT,
     PROP_PREFIX,
     REVERSE_RELATION,
     ROLLUP,
@@ -249,6 +250,8 @@ class _Linked:
     by_name: dict[str, PropertyDef]
     formulas: dict[str, formula.FormulaType]
     values: dict[str, dict[str, Any]]
+    # The formulas past a limit, by row id.
+    past_limit: dict[str, frozenset[str]]
 
 
 async def rollup_columns(
@@ -286,6 +289,7 @@ async def rollup_columns(
             columns = read_properties(doc)
             entries = doc.get(PAGES, type=Map)
             found: dict[str, dict[str, Any]] = {}
+            past_limit: dict[str, frozenset[str]] = {}
             reader = ValueReader(columns)
             for row in database_rows(root, target):
                 await pause()
@@ -296,8 +300,10 @@ async def rollup_columns(
                     names,
                     page_titles,
                 )
+                if reader.past_limit:
+                    past_limit[str(row.id)] = reader.past_limit
             linked_cache[target] = _Linked(
-                columns, first_by_name(columns), formula_types(columns), found
+                columns, first_by_name(columns), formula_types(columns), found, past_limit
             )
         return linked_cache[target]
 
@@ -355,6 +361,10 @@ async def rollup_columns(
                 ids_of[relation.id][row_id] = [i for i in ids if i in linked]
         for row_id, ids in ids_of[relation.id].items():
             await pause()
+            # A result without it would be wrong. A count of the linked rows reads none.
+            if fn != "count" and any(read.id in target_rows.past_limit.get(i, ()) for i in ids):
+                values.setdefault(row_id, {})[prop.id] = PAST_LIMIT
+                continue
             result = (
                 run_rollup(fn, kind, [linked[i].get(read.id) for i in ids], text)
                 if listed <= MAX_LISTED

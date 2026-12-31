@@ -4,7 +4,7 @@ import math
 import re
 from typing import Any
 
-from trameo_module_api import BlockConverter, BlockModule, MarkdownContext, Node
+from trameo_module_api import BlockConverter, BlockModule, HtmlContext, MarkdownContext, Node
 
 PROGRESS_TYPE = "progressBar"
 SEGMENTS = 10
@@ -81,6 +81,13 @@ def plain_text(node: Node, ctx: MarkdownContext) -> str:
     return f"{label} {value} %" if label else f"{value} %"
 
 
+def to_html(node: Node, ctx: HtmlContext) -> str:
+    value = clamp_value((node.get("attrs") or {}).get("value"))
+    label = _label(node)
+    name = f"{ctx.escape(label)} " if label else ""
+    return f'<p><label>{name}<progress max="100" value="{value}"></progress></label> {value} %</p>'
+
+
 def to_v2(node: Node) -> dict[str, Any]:
     """Version 2 (#227): the value is stored as an integer between 0 and 100."""
     attrs = dict(node.get("attrs") or {})
@@ -91,7 +98,15 @@ module = BlockModule(
     id="progress",
     name="Progress bar (example)",
     blocks=(
-        BlockConverter(PROGRESS_TYPE, to_markdown, plain_text, version=2, migrations={1: to_v2}),
+        BlockConverter(
+            PROGRESS_TYPE,
+            to_markdown,
+            plain_text,
+            version=2,
+            migrations={1: to_v2},
+            texts=("label",),
+            to_html=to_html,
+        ),
     ),
-    api="^1.0",
+    api="^1.1",
 )

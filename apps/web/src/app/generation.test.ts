@@ -111,3 +111,41 @@ it("does not erase the local copies while another tab does (#1048)", async () =>
   expect(clear).not.toHaveBeenCalled();
   expect(reload).toHaveBeenCalledTimes(1);
 });
+
+it("keeps what another account stored (#1058)", async () => {
+  localStorage.setItem("trameo.user", '{"id":"alice"}');
+  localStorage.setItem("trameo.unsent.alice", '{"page":"a"}');
+  localStorage.setItem("trameo.unsent.bob", '{"page":"b"}');
+  localStorage.setItem("trameo.expanded", "[]");
+  probe.mockResolvedValue([]);
+  void startWithGeneration("alice");
+  await vi.advanceTimersByTimeAsync(10);
+  expect(localStorage.getItem("trameo.unsent.alice")).toBeNull();
+  expect(localStorage.getItem("trameo.expanded")).toBeNull();
+  expect(localStorage.getItem("trameo.unsent.bob")).toBe('{"page":"b"}');
+});
+
+it("starts again when the local copies cannot be erased (#1058)", async () => {
+  probe.mockResolvedValue([]);
+  clear.mockRejectedValue(new Error("no database"));
+  void startWithGeneration("alice");
+  await vi.advanceTimersByTimeAsync(10);
+  expect(reload).toHaveBeenCalledTimes(1);
+  expect(localStorage.getItem("trameo.generation.alice")).toBe("before");
+});
+
+it("erases nothing for an account that left during the comparison (#1058)", async () => {
+  let answer = (_: never[]) => {};
+  probe.mockReturnValue(
+    new Promise((resolve) => {
+      answer = resolve;
+    }),
+  );
+  void startWithGeneration("alice");
+  await vi.advanceTimersByTimeAsync(10);
+  forgetGenerationCheck();
+  answer([]);
+  await vi.advanceTimersByTimeAsync(10);
+  expect(clear).not.toHaveBeenCalled();
+  expect(reload).not.toHaveBeenCalled();
+});

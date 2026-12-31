@@ -34,6 +34,18 @@ async function open(page) {
   await page.getByText("Synced", { exact: true }).first().waitFor({ timeout: 30_000 });
 }
 
+/** Ends the connection of a page already offline. Without waiting for a close that the
+ * network would have to confirm. */
+async function loseConnection(page) {
+  await page.evaluate(() => {
+    for (const socket of window.sockets) {
+      socket.onclose?.(new CloseEvent("close", { code: 1006 }));
+      socket.close();
+    }
+  });
+  await page.getByText("Offline", { exact: true }).first().waitFor({ timeout: 30_000 });
+}
+
 /** Ends this browser's session from outside, like an expiry: nothing is erased by hand. */
 async function endSession(context) {
   const cookies = await context.cookies();
@@ -64,10 +76,7 @@ try {
   await open(page);
 
   await context.setOffline(true);
-  await page.evaluate(() => {
-    for (const socket of window.sockets) socket.close();
-  });
-  await page.getByText("Offline", { exact: true }).first().waitFor({ timeout: 30_000 });
+  await loseConnection(page);
   await page.getByText("Sent text.").click();
   await page.keyboard.press("End");
   await page.keyboard.type(" Written offline.");
@@ -98,16 +107,7 @@ try {
   await open(page);
   await open(closed);
   await context.setOffline(true);
-  for (const tab of [page, closed]) {
-    // Without waiting for a close that the network would have to confirm.
-    await tab.evaluate(() => {
-      for (const socket of window.sockets) {
-        socket.onclose?.(new CloseEvent("close", { code: 1006 }));
-        socket.close();
-      }
-    });
-    await tab.getByText("Offline", { exact: true }).first().waitFor({ timeout: 30_000 });
-  }
+  for (const tab of [page, closed]) await loseConnection(tab);
   await closed.getByText("Sent text.").click();
   await closed.keyboard.press("End");
   await closed.keyboard.type(" From a closed tab.");

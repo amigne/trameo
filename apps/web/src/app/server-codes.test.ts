@@ -17,6 +17,9 @@ const CODES: [string, Record<string, unknown>][] = [
   ["page_write_refused", {}],
   ["ambiguous_credentials", {}],
   ["conflict", {}],
+  ["too_many_requests", {}],
+  ["ai_conversation_local_only", {}],
+  ["unreachable", {}],
 ];
 
 describe("server error codes (#557)", () => {

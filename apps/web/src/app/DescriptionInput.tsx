@@ -18,6 +18,7 @@ export function DescriptionInput({
 }) {
   const [draft, setDraft] = useState(value);
   const focused = useRef(false);
+  const cancelled = useRef(false);
   const ref = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (!focused.current) setDraft(value);
@@ -48,7 +49,8 @@ export function DescriptionInput({
       onChange={(event) => setDraft(event.target.value)}
       onBlur={() => {
         focused.current = false;
-        if (draft !== value) onChange(draft);
+        if (!cancelled.current && draft !== value) onChange(draft);
+        cancelled.current = false;
       }}
       onKeyDown={(event) => {
         if (event.key === "Enter" && !event.shiftKey) {
@@ -56,6 +58,8 @@ export function DescriptionInput({
           event.currentTarget.blur();
         }
         if (event.key === "Escape") {
+          // Leaving the field saves what `draft` still holds at that time, as in #912.
+          cancelled.current = true;
           setDraft(value);
           event.currentTarget.blur();
         }

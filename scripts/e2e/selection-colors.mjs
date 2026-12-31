@@ -165,8 +165,20 @@ for (const [name, engine] of [
         painted = true;
       }
       const fills = new Set();
+      const plain = await tab.evaluate(() => getComputedStyle(document.body).backgroundColor);
+      const rgb = (color) => color.match(/\d+/g).slice(0, 3).map(Number);
+      const near = (a, b) => rgb(a).every((value, i) => Math.abs(value - rgb(b)[i]) <= 2);
+      /** The selection is drawn a moment after it is made: like the ones before, or, for the
+       * first one, unlike the page. */
+      const isDrawn = (color) =>
+        fills.size === 0 ? !near(color, plain) : [...fills].some((fill) => near(color, fill));
       const measure = async (what, box) => {
-        const { background, text } = await drawn(tab, box);
+        const end = Date.now() + 5000;
+        let { background, text } = await drawn(tab, box);
+        while (!isDrawn(background) && Date.now() < end) {
+          await tab.waitForTimeout(100);
+          ({ background, text } = await drawn(tab, box));
+        }
         fills.add(background);
         check(text >= 4.5, `${name}, ${colorScheme}: ${what} at ${text.toFixed(1)}:1`);
       };

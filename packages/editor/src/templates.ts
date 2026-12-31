@@ -7,6 +7,7 @@ import type { Editor, Range } from "@tiptap/core";
 import { LayoutTemplate } from "lucide-react";
 import type { BlockNode, SlashItem } from "./contract.ts";
 import { t } from "./i18n.ts";
+import { insertable } from "./marks.ts";
 
 export interface TemplateRef {
   readonly id: string;
@@ -40,7 +41,7 @@ export function templateSlashItems(host: TemplateHost | null): SlashItem[] {
         editor
           .chain()
           .focus()
-          .insertContentAt(Math.min(at, editor.state.doc.content.size), [...blocks])
+          .insertContentAt(Math.min(at, editor.state.doc.content.size), insertable(blocks))
           .run();
       });
     },

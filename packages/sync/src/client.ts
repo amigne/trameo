@@ -24,6 +24,9 @@ import {
   startFrame,
 } from "./frames.ts";
 
+/** Shortest time between two sendings of the presence in a document, in milliseconds. */
+const PRESENCE_EVERY = 100;
+
 export type ConnectionStatus = "connecting" | "online" | "offline" | "unauthorized" | "outdated";
 
 /** Server refusal: document not accessible, or accessible read-only. */
@@ -341,18 +344,43 @@ export class SyncClient {
       syncProtocol.writeUpdate(encoder, update);
       this.#send(encoder);
     };
-    const onAwareness = (
-      { added, updated, removed }: { added: number[]; updated: number[]; removed: number[] },
-      origin: unknown,
-    ) => {
-      if (origin === this) return;
-      const changed = [...added, ...updated, ...removed];
+    // Presence follows every key: sent at most every `PRESENCE_EVERY`, the last state always.
+    // Above its rate, the server drops it, and the cursor would stay behind (#1065).
+    let presence: Set<number> | null = null;
+    let presenceTimer: ReturnType<typeof setTimeout> | undefined;
+    const sendPresence = (changed: number[]) => {
       const encoder = startFrame(id, MESSAGE_AWARENESS);
       encoding.writeVarUint8Array(
         encoder,
         awarenessProtocol.encodeAwarenessUpdate(awareness, changed),
       );
       this.#send(encoder);
+    };
+    const nextPresence = () => {
+      const waiting = presence;
+      presence = null;
+      if (!waiting?.size) return;
+      sendPresence([...waiting]);
+      presence = new Set();
+      presenceTimer = setTimeout(nextPresence, PRESENCE_EVERY);
+    };
+    const onAwareness = (
+      { added, updated, removed }: { added: number[]; updated: number[]; removed: number[] },
+      origin: unknown,
+    ) => {
+      if (origin === this) return;
+      const changed = [...added, ...updated, ...removed];
+      if (origin === "release") {
+        clearTimeout(presenceTimer);
+        sendPresence(changed);
+        return;
+      }
+      if (presence) {
+        for (const client of changed) presence.add(client);
+        return;
+      }
+      presence = new Set(changed);
+      nextPresence();
     };
     const onTransaction = (transaction: Y.Transaction) => {
       if (transaction.local) this.#options.onLocalTransaction?.(id, doc, transaction);
@@ -421,7 +449,8 @@ export class SyncClient {
       return;
     }
     const ws = this.#ws;
-    refresh().then(
+    // Within the promise: a database the browser closed makes the reading throw at once (#1052).
+    new Promise<unknown>((resolve) => resolve(refresh())).then(
       () => {
         // Dropped or freed meanwhile: the next exchange does it again.
         if (this.#ws !== ws || !entry.answered || this.#entries.get(entry.id) !== entry) return;

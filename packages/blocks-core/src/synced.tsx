@@ -10,6 +10,7 @@ import {
   type BlockDefinition,
   canTurnIntoSynced,
   IconGlyph,
+  insertable,
   nodeView,
   SYNC_ATTR,
   SYNCED_BLOCK,
@@ -137,7 +138,7 @@ function SyncedBlockNode({ editor, node, getPos, selected }: NodeViewProps) {
     editor
       .chain()
       .focus()
-      .insertContentAt(at, content.length > 0 ? content : [{ type: "paragraph" }])
+      .insertContentAt(at, content.length > 0 ? insertable(content) : [{ type: "paragraph" }])
       .run();
   };
 

@@ -34,9 +34,10 @@ import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote, unquote, urljoin, urlsplit
+from urllib.parse import SplitResult, quote, unquote, urljoin, urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
@@ -200,6 +201,14 @@ def _plain(rich: Any) -> str:
     if not isinstance(rich, list):
         return ""
     return "".join(str(r.get("plain_text", "")) for r in rich if isinstance(r, dict))
+
+
+def _split(url: str) -> SplitResult | None:
+    """The parts of an address; None when it cannot be read, as `http://[server]/share`."""
+    try:
+        return urlsplit(url)
+    except ValueError:
+        return None
 
 
 def _timestamp(value: Any) -> float | None:
@@ -431,7 +440,9 @@ RASTER_ICONS = frozenset({"image/png", "image/jpeg", "image/gif", "image/webp"})
 
 def _notion_gallery(url: str) -> bool:
     """A cover of Notion's own gallery (`/images/page-cover/…`), downloaded like a file."""
-    parts = urlsplit(url)
+    parts = _split(url)
+    if parts is None:
+        return False
     host = parts.netloc.lower()
     in_notion = host in ("", "www.notion.so", "notion.so", "app.notion.com", "www.notion.com")
     return in_notion and parts.path.startswith("/images/")
@@ -617,7 +628,7 @@ class NotionClient:
                     kind = response.headers.get("content-type")
                     return size, kind.split(";")[0].strip() if kind else None
             raise _Missing(url)
-        except (httpx.HTTPError, BlockedAddress) as exc:
+        except (httpx.HTTPError, httpx.InvalidURL, BlockedAddress, ValueError) as exc:
             await asyncio.to_thread(target.unlink, missing_ok=True)
             raise _Missing(url) from exc
         except BaseException:
@@ -1083,20 +1094,39 @@ class NotionReader:
         self.plan.imported_blocks += converter.imported_blocks
 
     async def _property_files(self, entry: _Entry) -> None:
-        """Files properties (#24): Notion-hosted files are downloaded now (their address
-        is valid for an hour) and noted in the item as `trameo_file`; external links stay
-        as they are."""
-        for prop in (entry.data.get("properties") or {}).values():
+        """Files properties (#24): Notion-hosted files are downloaded now and noted in the
+        item as `trameo_file`; external links stay as they are. Their address, read at
+        discovery, is valid for an hour: past it, the page is read again once (#1238)."""
+        fresh: dict[str, Any] | None = None
+
+        async def again(prop_name: str, index: int, name: object) -> str | None:
+            nonlocal fresh
+            if fresh is None:
+                try:
+                    page = await self.client.request("GET", f"pages/{entry.notion_id}")
+                except _Missing:
+                    page = {}
+                fresh = page.get("properties") or {}
+            files = (fresh.get(prop_name) or {}).get("files") or []
+            item = files[index] if index < len(files) else None
+            if not isinstance(item, dict) or item.get("name") != name:
+                return None
+            url = (item.get("file") or {}).get("url")
+            return url if isinstance(url, str) else None
+
+        for prop_name, prop in (entry.data.get("properties") or {}).items():
             if not isinstance(prop, dict) or prop.get("type") != "files":
                 continue
-            for item in prop.get("files") or []:
+            for index, item in enumerate(prop.get("files") or []):
                 if not isinstance(item, dict) or item.get("type") != "file":
                     continue
                 url = (item.get("file") or {}).get("url")
                 if not isinstance(url, str):
                     continue
                 name = item.get("name") if isinstance(item.get("name"), str) else None
-                target = await self._download(url, name)
+                target = await self._download(
+                    url, name, again=partial(again, prop_name, index, item.get("name"))
+                )
                 if target is not None:
                     item["trameo_file"] = {
                         "fileId": str(target.id),
@@ -1122,10 +1152,17 @@ class NotionReader:
             self.files[block_id] = target
 
     async def _download(
-        self, url: str, name: str | None, *, missing_ok: bool = False
+        self,
+        url: str,
+        name: str | None,
+        *,
+        missing_ok: bool = False,
+        again: Callable[[], Awaitable[str | None]] | None = None,
     ) -> FileTarget | None:
-        """Downloads a file into the plan, or None (warning given) when it cannot be."""
-        name = name or unquote(posixpath.basename(urlsplit(url).path)) or "file"
+        """Downloads a file into the plan, or None (warning given) when it cannot be.
+        `again` gives a new address for a file no longer at the first one."""
+        parts = _split(url)
+        name = name or unquote(posixpath.basename(parts.path if parts else "")) or "file"
         if self.downloaded >= MAX_TOTAL:
             self.warn(tr("Notion files beyond the allowed total size: ignored"), once="total")
             return None
@@ -1139,6 +1176,8 @@ class NotionReader:
             self.warn(tr("File too large, ignored: {name}", name=name))
             return None
         except _Missing:
+            if again is not None and (newer := await again()) is not None and newer != url:
+                return await self._download(newer, name, missing_ok=missing_ok)
             if not missing_ok:
                 self.warn(tr("Notion file not found, ignored: {name}", name=name))
             return None
@@ -1428,7 +1467,9 @@ class _Converter:
 
     def page_of_url(self, href: str) -> str | None:
         """Link to an imported Notion page (`/abc…`, `notion.so/Title-abc…`)."""
-        parts = urlsplit(href)
+        parts = _split(href)
+        if parts is None:
+            return None
         host = parts.netloc.lower()
         if host and not f".{host}".endswith((".notion.so", ".notion.com")):
             return None

@@ -69,6 +69,16 @@ Les liens et scripts écrits dans la source ne sont pas gardés dans le diagramm
 
 ![Un diagramme Mermaid au-dessus de sa source](images/block-mermaid.png)
 
+#### L'assistant de diagramme
+
+Un nouveau diagramme ouvre l'**Assistant de diagramme**, qui écrit la source à votre place. Choisissez un type de diagramme : **Organigramme**, **Diagramme de séquence**, **Diagramme de Gantt**, **Carte mentale**, **Chronologie** ou **Camembert**. **Partir d'une source vide** et **Partir d'un exemple** quittent l'assistant pour écrire la source à la main.
+
+Remplissez le formulaire : le diagramme est dessiné au fil de la saisie, sans les lignes encore vides. Dans un texte, <kbd>Entrée</kbd> ajoute une ligne dessous. Les boutons à côté d'une ligne la déplacent ou la retirent ; dans une carte mentale, deux autres changent son niveau. Une étape ajoutée à la fin d'un organigramme est reliée à la précédente. **Insérer le diagramme** place le résultat dans le bloc.
+
+Pour modifier un diagramme ensuite, utilisez **Assistant de diagramme** dans la barre d'outils du bloc : le formulaire reprend le contenu de la source. Quand la source contient quelque chose que l'assistant ne connaît pas, comme un autre type de diagramme ou un commentaire, il le dit, et la source se modifie dans le bloc.
+
+![L'assistant de diagramme, avec l'aperçu d'un organigramme](images/diagram-wizard.png)
+
 ## Formules
 
 Les formules s'écrivent en LaTeX.
@@ -177,7 +187,7 @@ Cliquez sur une date pour la changer, ajouter une **Heure**, ou une **Date de fi
 
 **Lien vers une page** (`/page-link`), ou tapez `[[` n'importe où dans le texte, même collé à un mot ou à une parenthèse, puis cherchez la page ou la base de données par son titre ou l'un de ses alias. Tapez `#` après le nom d'une page pour viser l'un de ses titres.
 
-Sous chaque suggestion, le menu indique où se trouve la page : ses dossiers et pages parents, ou « Racine de l'espace ». Un chemin trop long est raccourci par le début ; survolez-le pour le lire en entier. Vous distinguez ainsi des pages qui portent le même titre. À correspondance égale, les pages les plus proches de celle que vous modifiez viennent en premier : ses sous-pages, sa page parente et ses voisines, puis les pages plus éloignées dans l'arbre. Les titres proposés après `#` indiquent de la même façon la page et son emplacement.
+Sous chaque suggestion, le menu indique où se trouve la page : ses dossiers et pages parents, ou « Racine de l'espace ». Un chemin trop long est raccourci par le début ; survolez-le pour le lire en entier. Vous distinguez ainsi des pages qui portent le même titre. À correspondance égale, les pages les plus proches de celle que vous modifiez viennent en premier : ses sous-pages, sa page parente et ses voisines, puis les pages plus éloignées dans l'arbre. Les titres proposés après `#` indiquent de la même façon la page et son emplacement. Une base peut ne proposer qu'une partie de ses lignes, ou aucune ([Lignes proposées dans les liens](databases.md#lignes-proposées-dans-les-liens)).
 
 ![Le menu [[, avec l'emplacement de chaque page sous son titre](images/page-link-menu.png)
 
@@ -203,7 +213,7 @@ Pour une image :
 - choisissez **Aligner à gauche**, **Centrer** ou **Aligner à droite** ;
 - ajoutez un **Texte alternatif** qui décrit l'image pour qui ne la voit pas.
 
-Pendant l'envoi d'un fichier, le bloc affiche sa progression. Un fichier ajouté sans réseau attend sur votre appareil (« En attente du réseau · gardé sur cet appareil ») et part au retour de la connexion. **Ouvrir dans un nouvel onglet** affiche un fichier dans un onglet à part.
+Pendant l'envoi d'un fichier, le bloc affiche sa progression. Un fichier ajouté sans réseau attend sur votre appareil (« En attente du réseau · gardé sur cet appareil ») et part au retour de la connexion. **Ouvrir dans un nouvel onglet** affiche un fichier dans un onglet à part ; les applications pour Windows et Android l'enregistrent à la place.
 
 ## Blocs synchronisés
 

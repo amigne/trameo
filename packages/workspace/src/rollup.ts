@@ -20,6 +20,7 @@ import {
   formulaErrorOf,
   normalizeValue,
   optionNames,
+  PAST_LIMIT,
   type PropertyRecord,
   type PropertySnapshot,
   type PropertyValue,
@@ -47,10 +48,10 @@ export const ROLLUP_FUNCTIONS = [
 export type RollupFunction = (typeof ROLLUP_FUNCTIONS)[number];
 export type RollupType = "number" | "date" | "text";
 /**
- * Errors of a rollup column: relation, column, type, cycle, an unknown function, or a linked
- * formula past a limit (`length`): a result without it would be wrong.
+ * Errors of a rollup column: relation, column, type, cycle, or an unknown function. A linked
+ * formula past a limit is an error of the rows that link to it only (`PAST_LIMIT`).
  */
-export type RollupErrorCode = "relation" | "column" | "type" | "cycle" | "function" | "length";
+export type RollupErrorCode = "relation" | "column" | "type" | "cycle" | "function";
 
 export function isRollupFunction(fn: string): fn is RollupFunction {
   return (ROLLUP_FUNCTIONS as readonly string[]).includes(fn);
@@ -317,11 +318,16 @@ export interface RollupInput {
   readonly formulas?: FormulaOptions;
 }
 
+type RollupResult = PropertyValue | typeof PAST_LIMIT;
+
 export interface RollupView {
   /** Rollup columns to show, with their result type or error. */
   readonly columns: readonly PropertyRecord[];
-  /** Raw values by row id: column id → result. */
-  readonly values: ReadonlyMap<string, Readonly<Record<string, PropertyValue>>>;
+  /**
+   * Raw values by row id: column id → result, or `PAST_LIMIT` when a linked formula is past
+   * a limit: a result without it would be wrong.
+   */
+  readonly values: ReadonlyMap<string, Readonly<Record<string, RollupResult>>>;
   /** Columns left out until their linked database is loaded. */
   readonly hidden: ReadonlySet<string>;
 }
@@ -355,7 +361,7 @@ export function rollupView(input: RollupInput): RollupView {
   const { tree, columns, docs } = input;
   const shown: PropertyRecord[] = [];
   const hidden = new Set<string>();
-  const values = new Map<string, Record<string, PropertyValue>>();
+  const values = new Map<string, Record<string, RollupResult>>();
   const rows = databaseRows(tree, input.databaseId);
   // One limit for the formulas of all the linked rows.
   const formulas = { ...input.formulas, budget: { done: 0 } };
@@ -422,10 +428,9 @@ export function rollupView(input: RollupInput): RollupView {
       }
       idsOf.set(relation.id, lists);
     }
-    const found = new Map<string, PropertyValue>();
-    let partial = false;
     for (const row of rows) {
       if (listed > MAX_LISTED) break;
+      let partial = false;
       const inputs = (lists.get(row.id) ?? []).map((id) => {
         // A count of the linked rows reads none of them.
         if (column.rollup?.fn === "count") return undefined;
@@ -433,15 +438,12 @@ export function rollupView(input: RollupInput): RollupView {
         if (formulaErrorOf(value, read.id)?.code === "length") partial = true;
         return value.get(read.id);
       });
-      if (partial) break;
-      const result = runRollup(column.rollup.fn, valueType, inputs, text);
+      const result = partial ? PAST_LIMIT : runRollup(column.rollup.fn, valueType, inputs, text);
       if (result === undefined) continue;
       if (column.rollup.fn === "list" && typeof result === "string") listed += result.length;
-      found.set(row.id, result);
-    }
-    if (partial) {
-      fail("length");
-      continue;
+      const entry = values.get(row.id) ?? {};
+      entry[column.id] = result;
+      values.set(row.id, entry);
     }
     const percent =
       column.rollup.fn === "percentChecked" || column.rollup.fn === "percentUnchecked";
@@ -452,11 +454,6 @@ export function rollupView(input: RollupInput): RollupView {
       // A share (0 to 1) reads as a percentage unless another format is chosen.
       numberFormat: percent && column.numberFormat === "plain" ? "percent" : column.numberFormat,
     });
-    for (const [id, result] of found) {
-      const entry = values.get(id) ?? {};
-      entry[column.id] = result;
-      values.set(id, entry);
-    }
   }
   return { columns: shown, values, hidden };
 }

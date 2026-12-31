@@ -3,6 +3,7 @@
 import hashlib
 import logging
 import re
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
@@ -271,6 +272,14 @@ class IdentityService:
         async with self._engine.connect() as conn:
             rows = await conn.execute(select(*_USER_COLUMNS).where(User.id.in_(ids)))
             return {row.id: _user(row) for row in rows}
+
+    @staticmethod
+    async def active_among(conn: AsyncConnection, ids: Collection[UUID]) -> set[UUID]:
+        """The accounts, among `ids`, that are not disabled."""
+        rows = await conn.execute(
+            select(User.id).where(User.id.in_(ids), User.disabled_at.is_(None))
+        )
+        return set(rows.scalars())
 
     async def list_users(self) -> list[UserInfo]:
         async with self._engine.connect() as conn:

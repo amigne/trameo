@@ -98,7 +98,7 @@ class OAuthCode(Base):
     redirect address and the PKCE challenge; carries what the person consented to."""
 
     __tablename__ = "oauth_codes"
-    __table_args__ = (CheckConstraint("access IN ('read', 'write', 'save')", name="access_known"),)
+    __table_args__ = (CheckConstraint("access IN ('read', 'write')", name="access_known"),)
 
     code_hash: Mapped[bytes] = mapped_column(LargeBinary(32), primary_key=True)
     client_id: Mapped[UUID] = mapped_column(
@@ -116,7 +116,7 @@ class ApiToken(Base):
     """Personal access token (ADR 0037): only its digest is kept."""
 
     __tablename__ = "api_tokens"
-    __table_args__ = (CheckConstraint("access IN ('read', 'write')", name="access_known"),)
+    __table_args__ = (CheckConstraint("access IN ('read', 'write', 'save')", name="access_known"),)
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, server_default=text("uuidv7()"))
     user_id: Mapped[UUID] = mapped_column(

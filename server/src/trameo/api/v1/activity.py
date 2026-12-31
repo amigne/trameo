@@ -13,11 +13,12 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Query
-from pydantic import AwareDatetime, BaseModel
+from pydantic import BaseModel
 
 from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, ServicesDep
+from trameo.api.values import Moment
 from trameo.documents import SYNCED_KIND
 from trameo.documents.history import entry_values
 from trameo.sync.touched import WHOLE
@@ -124,8 +125,8 @@ async def my_activity(
     services: ServicesDep,
     user: CurrentUser,
     # With a time zone (#554): a naive date is refused (422), it cannot be compared.
-    start: Annotated[AwareDatetime, Query(description="Start of the period")],
-    end: Annotated[AwareDatetime, Query(description="End of the period, excluded")],
+    start: Annotated[Moment, Query(description="Start of the period")],
+    end: Annotated[Moment, Query(description="End of the period, excluded")],
 ) -> ActivityOut:
     """The pages the current account created, edited or deleted during a period (a day of
     their journal), in all their workspaces, the most recent first."""

@@ -24,6 +24,7 @@ from pycrdt import Doc, Map
 
 from trameo.blocks.content import Node
 from trameo.blocks.synced import MAX_CHARS, MAX_NODES, node_weight
+from trameo.documents.formula import number_text
 from trameo.documents.properties import MAX_TIME_MS
 from trameo.documents.tree import PAGES, read_tree
 
@@ -131,11 +132,7 @@ def _date_text(value: str) -> str:
 
 
 def _number_text(value: float) -> str:
-    if not math.isfinite(value):
-        return ""
-    if float(value).is_integer() and abs(value) < 2**53:
-        return str(int(value))
-    return repr(float(value))
+    return number_text(value) if math.isfinite(value) else ""
 
 
 @dataclass(frozen=True, slots=True)

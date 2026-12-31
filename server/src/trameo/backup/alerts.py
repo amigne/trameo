@@ -56,7 +56,8 @@ class Notifier:
                     )
                     response.raise_for_status()
                 sent.append("webhook")
-            except httpx.HTTPError as exc:
+            # An address that cannot be read is no `HTTPError` (#985).
+            except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
                 logger.error("webhook alert failed: %s", exc)
         if self.config.email and self.config.smtp_host:
             try:

@@ -21,12 +21,13 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query
 from pycrdt import Doc
-from pydantic import AwareDatetime, BaseModel
+from pydantic import BaseModel
 
 from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, ServicesDep
 from trameo.api.v1.pages import page_access
+from trameo.api.values import Moment, RowId
 from trameo.core.pairs import Cuts
 from trameo.documents.history import ContentChanges, blocks_of, entry_values, marks
 from trameo.identity import SessionUser
@@ -304,7 +305,7 @@ async def _state(
     responses={404: {"description": "unknown page or version"}},
 )
 async def page_version(
-    page_id: UUID, version_id: int, services: ServicesDep, user: CurrentUser
+    page_id: UUID, version_id: RowId, services: ServicesDep, user: CurrentUser
 ) -> VersionStateOut:
     """A version of the page as it was right after it, with the blocks it changed."""
     item, root_id, sessions = await _history(services, user, page_id)
@@ -325,8 +326,8 @@ async def page_changes_by(
     user: CurrentUser,
     author: UUID,
     # With a time zone (#554): a naive date is refused (422), it cannot be compared.
-    start: Annotated[AwareDatetime, Query(description="Start of the period")],
-    end: Annotated[AwareDatetime, Query(description="End of the period, excluded")],
+    start: Annotated[Moment, Query(description="Start of the period")],
+    end: Annotated[Moment, Query(description="End of the period, excluded")],
 ) -> VersionStateOut:
     """The page after the last change one person made to it during a period (a day of
     the journal, #174), with the blocks they changed then."""

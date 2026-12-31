@@ -255,6 +255,7 @@ async def save_page(
             created_by=user.user.id,
             variables={},
             extra={SAVED_URL: url, SAVED_AT: now, READ_AT: None},
+            width=user.user.preferences.reading_list_width or workspace.default_page_width,
         )
         await services.hub.apply_server_update(root_id, update, user)
     await services.projector.flush()

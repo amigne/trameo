@@ -16,6 +16,8 @@ Select some text in the page, then click **Comment** in the bar that appears abo
 
 The **Comments** panel opens on the right of the page, with the passage quoted. Write your comment, then click **Comment** or press <kbd>Ctrl</kbd> + <kbd>Enter</kbd>. <kbd>Esc</kbd> gives up.
 
+A comment not sent yet is kept while Trameo stays open: it is still there when you come back to its discussion. **Cancel** drops it.
+
 The commented passage is highlighted in the page. Click it to open its discussion in the panel; clicking a discussion in the panel scrolls the page to its passage.
 
 To comment on a whole block (an image, a table…), select it with its handle `⋮⋮`, then click **Comment**.

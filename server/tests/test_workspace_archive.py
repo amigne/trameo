@@ -2,25 +2,28 @@
 
 import io
 import json
+import time
 import zipfile
 from typing import Any
 from uuid import UUID, uuid4
 
 import httpx
 import pytest
-from pycrdt import Array, Doc, Map, Text, XmlElement, XmlFragment, XmlText
+from pycrdt import Array, Doc, Map, StickyIndex, Text, XmlElement, XmlFragment, XmlText
 from sqlalchemy import text
 
 from tests.conftest import Account
 from tests.test_import import PNG, _wait, zip_bytes
 from trameo.blocks import fragment_to_json
-from trameo.documents import read_tags, read_tree
+from trameo.comments import comments_doc_id, read_threads
+from trameo.documents import NewItem, add_items, read_tags, read_tree
 from trameo.jobs.exports import WorkspaceExporter, run_export
 from trameo.transfer import ArchiveError
 from trameo.transfer.exports import ExportJobs
 from trameo.transfer.workspace_archive import (
     FORMAT,
     decode_doc,
+    decode_state,
     encode_doc,
     mentioned_ids,
     parse_manifest,
@@ -158,7 +161,9 @@ def test_manifest_checks() -> None:
         assert caught.value.code == code
 
 
-async def _export_trameo(client: httpx.AsyncClient, account: Account, workspace_id: str) -> bytes:
+async def _export_trameo(
+    client: httpx.AsyncClient, account: Account, workspace_id: str, pages: int = 4, files: int = 1
+) -> bytes:
     services = client._transport.app.state.services  # type: ignore[attr-defined]
     response = await client.post(
         f"/api/v1/workspaces/{workspace_id}/exports?format=trameo", headers=account.headers
@@ -187,8 +192,8 @@ async def _export_trameo(client: httpx.AsyncClient, account: Account, workspace_
     assert [j["id"] for j in listed.json()] == [job["id"]]
     status = listed.json()[0]
     assert status["status"] == "done", status
-    assert status["report"]["pages"] == 4
-    assert status["report"]["files"] == 1
+    assert status["report"]["pages"] == pages
+    assert status["report"]["files"] == files
     archive = await client.get(f"/api/v1/exports/{job['id']}/archive", headers=account.headers)
     assert archive.status_code == 200
     assert ".trameo" in archive.headers["content-disposition"]
@@ -285,6 +290,157 @@ async def test_export_then_import_as_a_new_workspace(
     assert str(found.workspace_id) == copy
     pages = await client.get(f"/api/v1/workspaces/{copy}/pages", headers=alice.headers)
     assert {p["title"] for p in pages.json()} >= {"Accueil", "Idées", "Projet", "Tâche"}
+
+
+def _clock(doc: Doc[Any], client: int) -> int:
+    """The clock of the next item of a client, read in a state vector of one client."""
+    values, value, shift = [], 0, 0
+    for byte in doc.get_state():
+        value |= (byte & 0x7F) << shift
+        shift += 7
+        if byte < 0x80:
+            values.append(value)
+            value = shift = 0
+    assert values[:2] == [1, client]
+    return values[2]
+
+
+def _mention(account: Account) -> dict[str, Any]:
+    return {"type": "mention", "attrs": {"userId": account.user_id, "label": "Alice"}}
+
+
+@pytest.mark.db
+async def test_comments_are_carried(
+    client: httpx.AsyncClient, alice: Account, make_account: Any
+) -> None:
+    """#1237: comments come with their pages, authors, dates, state and passages."""
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    created = await client.post("/api/v1/workspaces", headers=alice.headers, json={"name": "C"})
+    workspace = UUID(created.json()["id"])
+    colleague = await make_account(str(workspace), "editor")
+    page, bare = uuid4(), uuid4()
+    root = (await services.store.load(root_doc_id(workspace))).doc
+    update = add_items(root, [NewItem(page, "page", "A"), NewItem(bare, "page", "B")], None)
+    await services.hub.apply_server_update(root_doc_id(workspace), update, UUID(alice.user_id))
+    # A page typed by one device: the letters of its text are the items of this client.
+    typed: Doc[Any] = Doc(client_id=77)
+    paragraph = XmlElement("paragraph", {})
+    typed.get("content", type=XmlFragment).children.append(paragraph)
+    run = XmlText()
+    paragraph.children.append(run)
+    clock = _clock(typed, 77)
+    run.insert(0, f"See /p/{page} and the passage")
+    # A mention of the page's own id, which the import changes in place.
+    paragraph.attributes["ref"] = str(bare)
+    await services.hub.apply_server_update(str(page), typed.get_update(), UUID(alice.user_id))
+
+    def place(offset: int) -> dict[str, Any]:
+        return {"type": None, "tname": None, "item": {"client": 77, "clock": clock + offset}}
+
+    now = time.time() * 1000
+    body = {"type": "doc", "content": [{"type": "paragraph", "content": [_mention(alice)]}]}
+    comments: Doc[Any] = Doc()
+    comments.get("threads", type=Map)["t1"] = {
+        "createdAt": now,
+        "createdBy": colleague.user_id,
+        "anchor": {"start": place(45), "end": place(52), "quote": "the passage"},
+        "resolvedAt": now,
+        "resolvedBy": alice.user_id,
+    }
+    comments.get("comments", type=Map)["c1"] = {
+        "thread": "t1",
+        "author": colleague.user_id,
+        "createdAt": now,
+        "body": body,
+    }
+    # Not written by a device: left out.
+    comments.get("comments", type=Map)["c2"] = {"thread": "t1", "author": "x"}
+    await services.hub.apply_server_update(
+        comments_doc_id(page), comments.get_update(), UUID(colleague.user_id)
+    )
+    data = await _export_trameo(client, alice, str(workspace), pages=2, files=0)
+    names = zipfile.ZipFile(io.BytesIO(data)).namelist()
+    assert f"comments/{page}.json" in names
+    assert f"states/{page}" in names
+    assert not [n for n in names if str(bare) in n and n.startswith(("comments", "states"))]
+
+    made = []
+    for _ in range(2):
+        job = await _import(client, alice, data)
+        assert job["report"]["warnings"] == []
+        copy = (await services.store.load(root_doc_id(UUID(job["workspace_id"])))).doc
+        tree = {n.title: n.id for n in read_tree(copy)}
+        stored = (await services.store.load(comments_doc_id(tree["A"]))).doc
+        [thread] = read_threads(stored)
+        assert thread.created_by == colleague.user_id
+        assert thread.resolved_by == alice.user_id
+        assert thread.resolved_at_ms == now
+        [comment] = thread.comments
+        assert comment.author == colleague.user_id
+        assert comment.created_at_ms == now
+        assert comment.body == body
+        assert thread.anchor is not None
+        assert thread.anchor.quote == "the passage"
+        doc = (await services.store.load(str(tree["A"]))).doc
+        # The place still points at the same letters, in the page whose ids changed.
+        with doc.transaction() as txn:
+            for position, index in ((thread.anchor.start, 45), (thread.anchor.end, 52)):
+                item = {k: int(v) for k, v in position["item"].items()}
+                assert StickyIndex.from_json({**position, "item": item}).get_index(txn) == index
+        assert dict(doc.get("content", type=XmlFragment).children[0].attributes) == {
+            "ref": str(tree["B"])
+        }
+        made += [thread.id, comment.id]
+    assert len(set(made)) == 4
+    assert not {"t1", "c1"} & set(made)
+    async with services.engine.connect() as conn:
+        rows = await conn.execute(
+            text("SELECT count(*) FROM comment_index WHERE comment_id = ANY(:ids)"), {"ids": made}
+        )
+        assert rows.scalar_one() == 2
+        # An import tells nobody of comments that are not new.
+        told = await conn.execute(
+            text("SELECT count(*) FROM notifications WHERE payload->>'comment_id' = ANY(:ids)"),
+            {"ids": made},
+        )
+        assert told.scalar_one() == 0
+
+
+def test_a_state_that_says_something_else_is_not_taken() -> None:
+    """#1237: an archive is untrusted: the Yjs state must hold what the JSON says."""
+    doc = _sample()
+    data = json.loads(json.dumps(encode_doc(doc)))
+    same = decode_state(doc.get_update(), data)
+    assert same is not None
+    assert encode_doc(same) == data
+    before = doc.get_state()
+    doc.get("pages", type=Map)["b"] = 1.0
+    assert decode_state(doc.get_update(), data) is None
+    # What waits for changes the archive does not have, another top-level type, and noise.
+    assert decode_state(doc.get_update(before), data) is None
+    odd = _sample()
+    odd.get("whiteboard", type=Map)["x"] = 1
+    assert decode_state(odd.get_update(), data) is None
+    assert decode_state(b"noise", data) is None
+    # An item inside something that is not a shared type: pycrdt refuses it with an error of
+    # another kind.
+    inside = bytes([1, 2, 1, 0, 4, 1, 7]) + b"content" + bytes([1]) + b"a"
+    inside += bytes([4, 0, 1, 0, 1]) + b"b" + bytes([0])
+    with pytest.raises(RuntimeError):
+        Doc().apply_update(inside)
+    assert decode_state(inside, {}) is None
+
+
+def test_a_state_of_too_many_items_is_not_taken(monkeypatch: pytest.MonkeyPatch) -> None:
+    """#1237: what is deleted does not show in the JSON, but takes memory once read."""
+    doc: Doc[Any] = Doc()
+    pages = doc.get("pages", type=Map)
+    for _ in range(50):
+        pages["a"] = 1.0
+    data = encode_doc(doc)
+    assert decode_state(doc.get_update(), data) is not None
+    monkeypatch.setattr("trameo.transfer.workspace_archive.MAX_ITEMS", 1)
+    assert decode_state(doc.get_update(), data) is None
 
 
 @pytest.mark.db

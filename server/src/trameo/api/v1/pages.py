@@ -142,13 +142,15 @@ async def synced_locations(
 
 class LinkedPageOut(BaseModel):
     """A page linking to the page, or linked from it (#98): by its content (`excerpt`: the
-    text around the link) or by a relation property (`excerpt` null)."""
+    text around the link) or by a relation property (`excerpt` null). `synced`: the link is
+    written in a synced block the page shows (#446)."""
 
     page_id: UUID
     title: str
     icon: str | None
     kind: Literal["content", "relation"]
     excerpt: str | None
+    synced: bool
 
 
 class PageLinksOut(BaseModel):
@@ -177,6 +179,7 @@ async def page_links(page_id: UUID, services: ServicesDep, user: CurrentUser) ->
                 icon=i.icon,
                 kind=i.kind,
                 excerpt=i.excerpt if i.kind == "content" else None,
+                synced=i.synced,
             )
             for i in items
         ]
@@ -482,6 +485,9 @@ def _unwrap_synced(node: Node) -> Node:
 async def print_content(page_id: UUID, services: ServicesDep, user: CurrentUser) -> PrintContentOut:
     """What the printable page shows: what the rendering service prints."""
     page, _ = await page_access(services, user, page_id)
+    # A page in the trash is not exported, as for the Markdown and CSV exports (#871).
+    if page.in_trash:
+        raise ApiError(404, "page_not_found", "Page not found")
     if page.kind != "page":
         raise ApiError(404, "not_a_page", "This item is not a page")
     loaded = await services.store.load(str(page_id))
@@ -516,6 +522,9 @@ async def export_pdf(
     if user.token is not None and is_print_ticket(bearer_token(request) or ""):
         raise ApiError(403, "session_required", "Not available with a print ticket")
     page, _ = await page_access(services, user, page_id)
+    # A page in the trash is not exported, as for the Markdown and CSV exports (#871).
+    if page.in_trash:
+        raise ApiError(404, "page_not_found", "Page not found")
     if page.kind != "page":
         raise ApiError(404, "not_a_page", "This item is not a page")
     settings = await services.instance.get()

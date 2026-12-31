@@ -45,6 +45,12 @@ def size(value: Any) -> int:
     return total
 
 
+def _storable(value: str) -> str:
+    """`value` without what PostgreSQL refuses: null characters, and the halves of a
+    surrogate pair, left by a cut in the middle of an emoji (#899)."""
+    return value.replace("\0", "").encode("utf-8", "ignore").decode()
+
+
 def kept(values: Mapping[str, Any], limit: int = MAX_KEPT) -> dict[str, Any]:
     """`values` as the variables of a run keep them: long texts cut, what goes past `limit`
     characters or is nested too deep left out, and nothing PostgreSQL cannot store."""
@@ -60,7 +66,7 @@ def kept_part(values: Mapping[str, Any], limit: int = MAX_KEPT) -> tuple[dict[st
         nonlocal left, cut
         if isinstance(value, str):
             cut = cut or len(value) > left
-            value = value[:left].replace("\0", "")
+            value = _storable(value[:left])
             left -= len(value) + 2
             return value
         if isinstance(value, float) and not math.isfinite(value):
@@ -81,7 +87,7 @@ def kept_part(values: Mapping[str, Any], limit: int = MAX_KEPT) -> tuple[dict[st
                 return items
             found = {}
             for key, item in value.items():
-                name = str(key)[:MAX_KEPT].replace("\0", "")
+                name = _storable(str(key)[:MAX_KEPT])
                 if left <= len(name):
                     cut = True
                     break

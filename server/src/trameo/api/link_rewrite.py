@@ -12,7 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from trameo.comments.document import comments_doc_id, read_threads
-from trameo.documents.tree import CONTENT
+from trameo.documents.tree import CONTENT, SYNCED_KIND
 from trameo.transfer.link_rewrite import Rewritten, rewrite_links
 
 if TYPE_CHECKING:
@@ -23,6 +23,7 @@ if TYPE_CHECKING:
 class PageReport:
     workspace: str
     page_id: UUID
+    # "Synced block" for the content of one (#970), which has no title of its own.
     title: str
     found: Rewritten
 
@@ -52,8 +53,8 @@ async def rewrite_page_links(
     """The pages that hold something to report, one after the other; their links are
     rewritten with `apply`, through the sync hub, so that search and linked pages follow."""
     for workspace in await services.workspaces.list_all():
-        pages = await services.documents.list_pages(workspace.id)
-        titles = {str(page.id): page.title for page in pages}
+        pages = await services.documents.list_pages(workspace.id, synced=True)
+        titles = {str(page.id): page.title for page in pages if page.kind != SYNCED_KIND}
         for page in pages:
             doc = (await services.store.load(str(page.id))).doc
             comments = (await services.store.load(comments_doc_id(page.id))).doc
@@ -67,7 +68,8 @@ async def rewrite_page_links(
             if apply and found.update is not None:
                 await services.hub.apply_server_update(str(page.id), found.update)
             if found.links or found.formatted or found.commented or found.unknown or found.bare:
-                yield PageReport(workspace.name, page.id, page.title, found)
+                title = "Synced block" if page.kind == SYNCED_KIND else page.title
+                yield PageReport(workspace.name, page.id, title, found)
         if apply:
             await services.references.flush()
             await services.indexer.flush()

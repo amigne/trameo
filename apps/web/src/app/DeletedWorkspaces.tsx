@@ -17,6 +17,12 @@ const dateFormat = {
     dateTimeFormat(currentFormats(), { dateStyle: "medium" }).format(date),
 };
 
+/** In place of a list without entries: nothing there, or not known (#989). */
+export function EmptyList({ failed, pending }: { failed: boolean; pending: boolean }) {
+  if (failed) return <FormError>{t("The list could not be loaded.")}</FormError>;
+  return <p className="text-fg-faint">{pending ? t("Loading…") : t("None.")}</p>;
+}
+
 export function DeletedWorkspacesSection({ open }: { open: boolean }) {
   const queryClient = useQueryClient();
   const refreshWorkspaces = useRefreshWorkspaces();
@@ -25,7 +31,11 @@ export function DeletedWorkspacesSection({ open }: { open: boolean }) {
     enabled: open,
     // A workspace may have been deleted from another window or device just before.
     refetchOnMount: "always",
-    queryFn: async () => (await api.GET("/api/v1/deleted-workspaces")).data ?? [],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/v1/deleted-workspaces");
+      if (!data) throw new Error(errorMessage(error));
+      return data;
+    },
   });
   const [error, setError] = useState<string | null>(null);
   const restore = useMutation({
@@ -83,7 +93,7 @@ export function DeletedWorkspacesSection({ open }: { open: boolean }) {
           ))}
         </ul>
       ) : (
-        <p className="text-fg-faint">{t("None.")}</p>
+        <EmptyList failed={deleted.isError} pending={deleted.isPending} />
       )}
       <p className="text-[12px] text-fg-faint">
         {t(

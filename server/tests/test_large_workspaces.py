@@ -325,6 +325,7 @@ def test_what_a_run_keeps_has_a_limit() -> None:
     assert (found["a"], found["n"]) == ("xy", None)
     assert "end" not in found
     assert size(found) < MAX_KEPT + 100
+    assert kept({"cut\ud83d": ["party \ud83c", "🎉"]}) == {"cut": ["party ", "🎉"]}
     assert kept({"n": 3, "list": [1, "b"], "o": {"k": True}}) == {
         "n": 3,
         "list": [1, "b"],

@@ -11,6 +11,22 @@ api.use({
   },
 });
 
+/**
+ * The result of a request whose failure on the network is an error of the request, like a
+ * refusal of the server, instead of an exception: for a window that must show a message and
+ * give its buttons back (#964).
+ */
+export async function answered<T extends object>(
+  request: Promise<T>,
+): Promise<T | { data?: undefined; error: { code: "unreachable" }; response?: undefined }> {
+  try {
+    return await request;
+  } catch (error) {
+    console.warn("no answer from the server", error);
+    return { error: { code: "unreachable" } };
+  }
+}
+
 export function useInstance() {
   return useQuery({
     queryKey: ["instance"],

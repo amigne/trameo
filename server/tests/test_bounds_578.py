@@ -1,5 +1,6 @@
 """Configuration bounds, Alembic autogenerate, search patterns, channel tests (#578)."""
 
+import re
 from typing import Any
 from uuid import UUID
 
@@ -9,7 +10,7 @@ from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from fastapi import FastAPI
 from pydantic import ValidationError
-from sqlalchemy import Connection, text
+from sqlalchemy import CheckConstraint, Connection, inspect, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from tests.conftest import Account
@@ -116,3 +117,27 @@ async def test_channel_tests_are_limited(
     assert refused.status_code == 429
     assert refused.json()["code"] == "too_many_attempts_wait"
     assert "Retry-After" in refused.headers
+
+
+@pytest.mark.db
+async def test_the_values_the_models_allow_are_those_of_the_migrations(migrated: str) -> None:
+    """#979: `compare_metadata` does not look at the check constraints."""
+
+    def values(sql: object) -> list[str]:
+        return sorted(re.findall(r"'([^']*)'", str(sql)))
+
+    def allowed(conn: Connection, table: str) -> dict[str, list[str]]:
+        return {
+            str(c["name"]): values(c["sqltext"]) for c in inspect(conn).get_check_constraints(table)
+        }
+
+    engine = create_async_engine(migrated)
+    try:
+        async with engine.connect() as conn:
+            for table in Base.metadata.sorted_tables:
+                found = await conn.run_sync(allowed, table.name)
+                for check in table.constraints:
+                    if isinstance(check, CheckConstraint):
+                        assert found.get(str(check.name)) == values(check.sqltext), check.name
+    finally:
+        await engine.dispose()

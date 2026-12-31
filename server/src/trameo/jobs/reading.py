@@ -11,6 +11,7 @@ from pycrdt import Doc
 
 from trameo.access import AccessService, allows
 from trameo.blocks import LoadSynced, Node, expand_synced
+from trameo.core.i18n import tr
 from trameo.documents import SYNCED_KIND, DocumentService
 from trameo.documents.automation_ops import TEMPLATE_PARENT, expand_template, template_chain
 from trameo.documents.linked import load_linked
@@ -136,7 +137,7 @@ async def member_names(
     """Account id → name of the members of a workspace, for person values (never an
     e-mail)."""
     users = await member_users(access, identity, workspace_id)
-    return {str(uid): (user.name or "").strip() or "Membre" for uid, user in users.items()}
+    return {str(uid): (user.name or "").strip() or tr("Member") for uid, user in users.items()}
 
 
 @dataclass(slots=True)

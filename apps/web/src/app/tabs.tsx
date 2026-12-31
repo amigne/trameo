@@ -7,8 +7,9 @@
  */
 import { IconGlyph, newUuid } from "@trameo/editor";
 import { Button, cn, Dialog } from "@trameo/ui";
-import { ArrowLeft, ArrowRight, FileText, Plus, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, FileText, Plus, X } from "lucide-react";
 import {
+  type ButtonHTMLAttributes,
   type DragEvent,
   type KeyboardEvent,
   useEffect,
@@ -19,6 +20,7 @@ import {
 import { t } from "./i18n.ts";
 import { navigate, pagePath, useRoute } from "./navigation.ts";
 import { useUser } from "./session.tsx";
+import { useTabStrip } from "./tab-strip.ts";
 import {
   activate,
   activeTab,
@@ -360,6 +362,7 @@ export function TabBar() {
   const tabs = useTabs();
   const list = useRef<HTMLDivElement>(null);
   const [dragged, setDragged] = useState<string | null>(null);
+  const strip = useTabStrip(list, tabs?.active ?? null, tabs?.tabs.length ?? 0);
   if (!tabs) return null;
   const current = activeTab(tabs);
 
@@ -384,6 +387,10 @@ export function TabBar() {
   const onDrop = (event: DragEvent, index: number) => {
     event.preventDefault();
     if (dragged) moveTabTo(dragged, index);
+    endDrag();
+  };
+  const endDrag = () => {
+    strip.stop();
     setDragged(null);
   };
 
@@ -411,36 +418,75 @@ export function TabBar() {
           <ArrowRight className="size-3.5" />
         </Button>
       </div>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: only while a tab is dragged. */}
       <div
-        ref={list}
-        role="tablist"
-        aria-label={t("Tabs")}
-        className="flex min-w-0 flex-1 items-end gap-0.5 overflow-x-auto"
+        className="flex min-w-0 flex-1 items-end"
+        onDragOver={dragged ? strip.onDragOver : undefined}
       >
-        {tabs.tabs.map((tab, index) => (
-          <TabButton
-            key={tab.id}
-            tab={tab}
-            active={tab.id === tabs.active}
-            dragging={dragged === tab.id}
-            onKeyDown={(event) => onKeyDown(event, tab, index)}
-            onDragStart={() => setDragged(tab.id)}
-            onDragEnd={() => setDragged(null)}
-            onDrop={(event) => onDrop(event, index)}
-          />
-        ))}
+        {strip.hidden.left && (
+          <TabArrow label={t("Show the tabs on the left")} {...strip.arrow(-1)}>
+            <ChevronLeft className="size-4" />
+          </TabArrow>
+        )}
+        <div
+          ref={list}
+          role="tablist"
+          aria-label={t("Tabs")}
+          className="flex min-w-0 items-end gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {tabs.tabs.map((tab, index) => (
+            <TabButton
+              key={tab.id}
+              tab={tab}
+              active={tab.id === tabs.active}
+              dragging={dragged === tab.id}
+              onKeyDown={(event) => onKeyDown(event, tab, index)}
+              onDragStart={() => setDragged(tab.id)}
+              onDragEnd={endDrag}
+              onDrop={(event) => onDrop(event, index)}
+            />
+          ))}
+        </div>
+        {strip.hidden.right && (
+          <TabArrow label={t("Show the tabs on the right")} {...strip.arrow(1)}>
+            <ChevronRight className="size-4" />
+          </TabArrow>
+        )}
         <Button
           variant="ghost"
           size="icon"
           aria-label={t("New tab (Alt+T)")}
           title={t("New tab (Alt+T)")}
-          className="mb-1 shrink-0"
+          className="mb-1 ml-0.5 shrink-0"
           onClick={newTabAtHome}
         >
           <Plus className="size-3.5" />
         </Button>
       </div>
     </div>
+  );
+}
+
+/**
+ * An arrow at an end of the tabs, narrower than the ones of the history and over the bar's
+ * edge. The keyboard goes from tab to tab, which brings them into view: it skips the arrows.
+ */
+function TabArrow({
+  label,
+  children,
+  ...props
+}: { label: string } & ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      aria-label={label}
+      title={label}
+      className="grid h-8 w-5 shrink-0 touch-none place-items-center rounded-t-md bg-bg-active text-fg-muted hover:text-fg"
+      {...props}
+    >
+      {children}
+    </button>
   );
 }
 
