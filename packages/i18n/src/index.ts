@@ -12,6 +12,8 @@ export {
   readNumber,
   relativeTimeFormat,
   zonedDay,
+  zonedInstant,
+  zonedMinute,
 } from "./formats.ts";
 export {
   addMessages,

@@ -125,6 +125,11 @@ describe("types of the columns", () => {
     expect(values("number", ["1.234", "950.5"])).toEqual([1.234, 950.5]);
   });
 
+  it("reads a time without a zone in the one of the person (#1206)", () => {
+    setFormats({ ...DEFAULT_FORMATS, timeZone: "Asia/Tokyo" });
+    expect(values("date", ["2026-05-10 08:30"])).toEqual([{ start: "2026-05-09T23:30Z" }]);
+  });
+
   it("reads the time of a zone", () => {
     expect(values("date", ["2026-05-10 14:30:00+02:00", "2026-05-10T14:30:00+0200"])).toEqual([
       { start: "2026-05-10T12:30Z" },

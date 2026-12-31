@@ -9,6 +9,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { DateInput, formatDateRange, parseDateValue, safeLinkHref } from "@trameo/editor";
+import { currentFormats, zonedInstant, zonedMinute } from "@trameo/i18n";
 import {
   cn,
   Menu,
@@ -46,7 +47,6 @@ import {
   isNumberFormat,
   type KnownPropertyType,
   localDay,
-  localMinute,
   MAX_PROPERTIES,
   MAX_PROPERTY_NAME,
   MAX_TEXT_VALUE,
@@ -1613,26 +1613,25 @@ function NumberValue({
   );
 }
 
-function dayOfValue(value: string): string {
-  if (!value.includes("T")) return value;
-  return localDay(new Date(value.replace("Z", ":00Z")));
+// The fields read and write the zone in which times are shown (#1206).
+function shownDateTime(value: string): string {
+  if (!value.includes("T")) return `${value}T09:00`;
+  return zonedMinute(new Date(value.replace("Z", ":00Z")), currentFormats().timeZone);
 }
 
-function localDateTime(value: string): string {
-  const d = value.includes("T") ? new Date(value.replace("Z", ":00Z")) : new Date(`${value}T09:00`);
-  return localMinute(d);
+function dayOfValue(value: string): string {
+  return value.includes("T") ? shownDateTime(value).slice(0, 10) : value;
 }
 
 function fromInput(text: string, withTime: boolean): string | null {
   if (!withTime) return parseDateValue(text) ? text : null;
-  const d = new Date(text);
-  if (Number.isNaN(d.getTime())) return null;
-  return utcMinute(d);
+  const time = zonedInstant(text, currentFormats().timeZone);
+  return time === null ? null : utcMinute(new Date(time));
 }
 
 function convert(value: string | undefined, withTime: boolean): string | undefined {
   if (value === undefined) return undefined;
-  return (withTime ? fromInput(localDateTime(value), true) : dayOfValue(value)) ?? undefined;
+  return (withTime ? fromInput(shownDateTime(value), true) : dayOfValue(value)) ?? undefined;
 }
 
 function DateValue({
@@ -1672,7 +1671,7 @@ function DateValue({
             id={`${id}-start`}
             withTime={withTime}
             className="h-7 flex-1 rounded-md border border-border bg-bg px-1.5"
-            value={value ? (withTime ? localDateTime(value.start) : dayOfValue(value.start)) : ""}
+            value={value ? (withTime ? shownDateTime(value.start) : dayOfValue(value.start)) : ""}
             onCommit={(typed) => {
               const start = fromInput(typed, withTime);
               if (start) onChange(value?.end ? { start, end: value.end } : { start });
@@ -1686,7 +1685,7 @@ function DateValue({
               id={`${id}-end`}
               withTime={withTime}
               className="h-7 flex-1 rounded-md border border-border bg-bg px-1.5"
-              value={withTime ? localDateTime(value.end) : dayOfValue(value.end)}
+              value={withTime ? shownDateTime(value.end) : dayOfValue(value.end)}
               onCommit={(typed) => {
                 const end = fromInput(typed, withTime);
                 if (end) onChange({ start: value.start, end });

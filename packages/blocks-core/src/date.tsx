@@ -27,36 +27,33 @@ import {
   useDateSettings,
   useEditable,
 } from "@trameo/editor";
+import { currentFormats, zonedDay, zonedInstant, zonedMinute } from "@trameo/i18n";
 import { CalendarDays } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { textOf } from "./attrs.ts";
 import { msg, t } from "./i18n.ts";
 
-const pad = (n: number) => String(n).padStart(2, "0");
-
-/** Value of an `<input type="date">` (local day). */
+/** Value of an `<input type="date">` (day in the reader's zone, as shown: #1206). */
 function inputDay(value: DateValue): string {
   if (value.kind === "date") return dateValue(value.year, value.month, value.day);
   return todayValue(new Date(value.time));
 }
 
-/** Value of an `<input type="datetime-local">` (local time). */
+/** Value of an `<input type="datetime-local">` (time in the reader's zone). */
 function inputDateTime(value: DateValue): string {
-  const d =
-    value.kind === "date"
-      ? new Date(value.year, value.month - 1, value.day, 9, 0)
-      : new Date(value.time);
-  return `${todayValue(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return value.kind === "date"
+    ? `${inputDay(value)}T09:00`
+    : zonedMinute(value.time, currentFormats().timeZone);
 }
 
 /** Typed value → stored value; null if the field is empty or invalid. */
 function fromInput(text: string, withTime: boolean): string | null {
   if (!withTime) return parseDateValue(text) ? text : null;
-  const local = new Date(text);
-  return Number.isNaN(local.getTime()) ? null : dateTimeValue(local);
+  const time = zonedInstant(text, currentFormats().timeZone);
+  return time === null ? null : dateTimeValue(time);
 }
 
-/** Changes the type of a value: day ↔ day and time (9 am, local time, by default). */
+/** Changes the type of a value: day ↔ day and time (9 am by default). */
 function convert(value: string | null, withTime: boolean): string | null {
   const parsed = parseDateValue(value);
   if (!parsed) return null;
@@ -268,8 +265,11 @@ export function dateSuggestions(
   settings: DateSettings,
   now: Date = new Date(),
 ): DateSuggestion[] {
-  const day = (offset: number) =>
-    todayValue(new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset));
+  const day = (offset: number) => {
+    const today = zonedDay(now, currentFormats().timeZone);
+    const date = new Date(Date.UTC(today.year, today.month - 1, today.day + offset));
+    return date.toISOString().slice(0, 10);
+  };
   const named: Array<[string, string]> = [
     [t("Today"), day(0)],
     [t("Tomorrow"), day(1)],

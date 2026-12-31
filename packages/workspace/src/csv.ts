@@ -2,7 +2,7 @@
  * Reading a CSV file (#100): its encoding, its separator, its columns, the type each column
  * looks like, and its cells as values. Nothing is written here (see `csv-import.ts`).
  */
-import { currentFormats, formatNumber, readNumber } from "@trameo/i18n";
+import { currentFormats, formatNumber, readNumber, zonedInstant } from "@trameo/i18n";
 import { utcMinute } from "./days.ts";
 import { isDate, type KnownPropertyType, MAX_MULTI, MAX_TEXT_VALUE } from "./properties.ts";
 import { EMAIL, FALSE, fold, type Person, TRUE, URL } from "./retype.ts";
@@ -227,8 +227,11 @@ function dateOf(
   if (Number(hour) > 23 || Number(minute) > 59) return null;
   const offset =
     zone && zone !== "Z" && !zone.includes(":") ? `${zone.slice(0, 3)}:${zone.slice(3)}` : zone;
-  // Without a zone, the time is that of the person.
-  const at = new Date(`${day}T${two(hour)}:${minute}:00${offset ?? ""}`);
+  // Without a zone, the time is that of the person, as shown (#1206).
+  const time = `${day}T${two(hour)}:${minute}`;
+  const at = new Date(
+    offset ? `${time}:00${offset}` : (zonedInstant(time, currentFormats().timeZone) ?? Number.NaN),
+  );
   const value = Number.isNaN(at.getTime()) ? null : utcMinute(at);
   return isDate(value) ? value : null;
 }
