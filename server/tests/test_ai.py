@@ -78,7 +78,7 @@ def test_keys_are_sealed_to_their_row() -> None:
     with pytest.raises(Unreadable):
         box.open(sealed, "row-2")
     with pytest.raises(Unreadable):
-        box.open(Sealed(sealed.master_id, sealed.data[:-1] + b"x"), "row-1")
+        box.open(Sealed(sealed.master_id, sealed.data[:-1] + bytes([sealed.data[-1] ^ 1])), "row-1")
 
 
 def test_previous_master_key_still_reads() -> None:
