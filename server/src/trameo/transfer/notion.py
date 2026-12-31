@@ -34,6 +34,7 @@ import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any
 from urllib.parse import SplitResult, quote, unquote, urljoin, urlsplit
@@ -1093,20 +1094,39 @@ class NotionReader:
         self.plan.imported_blocks += converter.imported_blocks
 
     async def _property_files(self, entry: _Entry) -> None:
-        """Files properties (#24): Notion-hosted files are downloaded now (their address
-        is valid for an hour) and noted in the item as `trameo_file`; external links stay
-        as they are."""
-        for prop in (entry.data.get("properties") or {}).values():
+        """Files properties (#24): Notion-hosted files are downloaded now and noted in the
+        item as `trameo_file`; external links stay as they are. Their address, read at
+        discovery, is valid for an hour: past it, the page is read again once (#1238)."""
+        fresh: dict[str, Any] | None = None
+
+        async def again(prop_name: str, index: int, name: object) -> str | None:
+            nonlocal fresh
+            if fresh is None:
+                try:
+                    page = await self.client.request("GET", f"pages/{entry.notion_id}")
+                except _Missing:
+                    page = {}
+                fresh = page.get("properties") or {}
+            files = (fresh.get(prop_name) or {}).get("files") or []
+            item = files[index] if index < len(files) else None
+            if not isinstance(item, dict) or item.get("name") != name:
+                return None
+            url = (item.get("file") or {}).get("url")
+            return url if isinstance(url, str) else None
+
+        for prop_name, prop in (entry.data.get("properties") or {}).items():
             if not isinstance(prop, dict) or prop.get("type") != "files":
                 continue
-            for item in prop.get("files") or []:
+            for index, item in enumerate(prop.get("files") or []):
                 if not isinstance(item, dict) or item.get("type") != "file":
                     continue
                 url = (item.get("file") or {}).get("url")
                 if not isinstance(url, str):
                     continue
                 name = item.get("name") if isinstance(item.get("name"), str) else None
-                target = await self._download(url, name)
+                target = await self._download(
+                    url, name, again=partial(again, prop_name, index, item.get("name"))
+                )
                 if target is not None:
                     item["trameo_file"] = {
                         "fileId": str(target.id),
@@ -1132,9 +1152,15 @@ class NotionReader:
             self.files[block_id] = target
 
     async def _download(
-        self, url: str, name: str | None, *, missing_ok: bool = False
+        self,
+        url: str,
+        name: str | None,
+        *,
+        missing_ok: bool = False,
+        again: Callable[[], Awaitable[str | None]] | None = None,
     ) -> FileTarget | None:
-        """Downloads a file into the plan, or None (warning given) when it cannot be."""
+        """Downloads a file into the plan, or None (warning given) when it cannot be.
+        `again` gives a new address for a file no longer at the first one."""
         parts = _split(url)
         name = name or unquote(posixpath.basename(parts.path if parts else "")) or "file"
         if self.downloaded >= MAX_TOTAL:
@@ -1150,6 +1176,8 @@ class NotionReader:
             self.warn(tr("File too large, ignored: {name}", name=name))
             return None
         except _Missing:
+            if again is not None and (newer := await again()) is not None and newer != url:
+                return await self._download(newer, name, missing_ok=missing_ok)
             if not missing_ok:
                 self.warn(tr("Notion file not found, ignored: {name}", name=name))
             return None

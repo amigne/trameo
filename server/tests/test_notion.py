@@ -1214,6 +1214,49 @@ async def test_notion_covers(tmp_path: Path) -> None:
     assert items["Écrire"].cover is None
 
 
+async def test_notion_files_whose_address_has_ended(tmp_path: Path) -> None:
+    """#1238: past an hour, the page is read again for the new addresses of its files."""
+    fake = FakeNotion()
+    entry = fake.pages[2]
+
+    def files(signature: str) -> dict[str, Any]:
+        items = [
+            {
+                "type": "file",
+                "name": name,
+                "file": {"url": f"https://fichiers.example/{name}?sig={signature}"},
+            }
+            for name in ("contract.pdf", "gone.pdf", "plan.pdf")
+        ]
+        return {"id": "fl", "type": "files", "files": items}
+
+    entry["properties"]["Documents"] = files("old")
+    reads = 0
+    answer = fake.handler
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal reads
+        if request.url.host == "fichiers.example" and request.url.path.endswith(".pdf"):
+            ended = "old" in str(request.url) or "gone" in request.url.path
+            return httpx.Response(403) if ended else httpx.Response(200, content=b"%PDF")
+        if request.url.path == f"/v1/pages/{entry['id']}":
+            reads += 1
+            fresh = {**entry, "properties": {**entry["properties"], "Documents": files("new")}}
+            return httpx.Response(200, json=fresh)
+        return answer(request)
+
+    fake.handler = handler  # type: ignore[method-assign]
+    plan, _ = await _read(tmp_path, fake)
+    names = [f.name for f in plan.files]
+    assert "contract.pdf" in names
+    assert "plan.pdf" in names
+    assert "gone.pdf" not in names
+    assert reads == 1
+    assert [w for w in plan.warnings if "not found" in w] == [
+        "Notion file not found, ignored: gone.pdf"
+    ]
+
+
 async def test_notion_custom_icons(tmp_path: Path) -> None:
     """#22: an image uploaded as icon is downloaded; Notion's own icons are not."""
     fake = FakeNotion()
