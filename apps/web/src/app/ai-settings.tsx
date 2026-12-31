@@ -9,7 +9,7 @@ import type { Schemas } from "@trameo/api-client";
 import { currentFormats, formatNumber, useFormats } from "@trameo/i18n";
 import { Button, Field, FormError, Input, Select } from "@trameo/ui";
 import { ArrowDown, ArrowUp, BarChart3, RefreshCw, Trash2 } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import { formatMoney } from "./ai.tsx";
 import { api } from "./api.ts";
 import { t, useAppT } from "./i18n.ts";
@@ -796,6 +796,9 @@ const LEVEL_LABEL: Record<Level, () => string> = {
   global: () => t("Instance keys"),
 };
 
+/** A change of the settings, or what it is from the last ones saved. */
+type Change = Partial<Settings> | ((current: Settings) => Partial<Settings>);
+
 /** Administration: the instance settings and the instance keys. */
 export function AiAdminSection({ open }: { open: boolean }) {
   const queryClient = useQueryClient();
@@ -807,11 +810,13 @@ export function AiAdminSection({ open }: { open: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const [networks, setNetworks] = useState<string | null>(null);
   const [models, setModels] = useState<Record<string, string> | null>(null);
+  const saving = useRef<Promise<void>>(Promise.resolve());
   const data = settings.data;
   if (!data) return <p className="text-fg-faint">{t("Loading…")}</p>;
 
-  const save = async (change: Partial<Settings>) => {
-    const next = { ...data, ...change };
+  const write = async (change: Change) => {
+    const current = queryClient.getQueryData<Settings>(["admin", "ai"]) ?? data;
+    const next = { ...current, ...(typeof change === "function" ? change(current) : change) };
     const {
       available: _,
       index: __,
@@ -825,12 +830,19 @@ export function AiAdminSection({ open }: { open: boolean }) {
     if (saved) queryClient.setQueryData(["admin", "ai"], saved);
     void queryClient.invalidateQueries({ queryKey: ["ai"] });
   };
-  const move = (index: number, by: number) => {
-    const order = [...data.order];
-    const [level] = order.splice(index, 1);
-    if (level) order.splice(index + by, 0, level);
-    void save({ order });
+  // Every setting is sent each time: a change waits for the one before, and starts from its
+  // result (#1205).
+  const save = (change: Change) => {
+    const done = saving.current.then(() => write(change));
+    saving.current = done.catch(() => {});
+    return done;
   };
+  const move = (level: Level, by: number) =>
+    void save((current) => {
+      const order = current.order.filter((l) => l !== level);
+      order.splice(current.order.indexOf(level) + by, 0, level);
+      return { order };
+    });
   const allowedText = (provider: Provider) =>
     models?.[provider] ?? (data.allowed_models[provider] ?? []).join(", ");
 
@@ -869,7 +881,7 @@ export function AiAdminSection({ open }: { open: boolean }) {
                 size="icon"
                 aria-label={t("Move up")}
                 disabled={index === 0}
-                onClick={() => move(index, -1)}
+                onClick={() => move(level, -1)}
               >
                 <ArrowUp className="size-4" />
               </Button>
@@ -878,7 +890,7 @@ export function AiAdminSection({ open }: { open: boolean }) {
                 size="icon"
                 aria-label={t("Move down")}
                 disabled={index === data.order.length - 1}
-                onClick={() => move(index, 1)}
+                onClick={() => move(level, 1)}
               >
                 <ArrowDown className="size-4" />
               </Button>
@@ -964,10 +976,13 @@ export function AiAdminSection({ open }: { open: boolean }) {
                 key={data.default_models[feature] ?? ""}
                 onBlur={(event) => {
                   const value = event.target.value.trim();
-                  const default_models = { ...data.default_models };
-                  if (value) default_models[feature] = value;
-                  else delete default_models[feature];
-                  void save({ default_models });
+                  if (value === (data.default_models[feature] ?? "")) return;
+                  void save((current) => {
+                    const default_models = { ...current.default_models };
+                    if (value) default_models[feature] = value;
+                    else delete default_models[feature];
+                    return { default_models };
+                  });
                 }}
               />
             )}
@@ -989,14 +1004,16 @@ export function AiAdminSection({ open }: { open: boolean }) {
                 onChange={(event) => setModels({ ...models, [provider]: event.target.value })}
                 onBlur={() => {
                   if (models?.[provider] === undefined) return;
-                  const allowed_models = { ...data.allowed_models };
                   const ids = (models[provider] ?? "")
                     .split(",")
                     .map((id) => id.trim())
                     .filter(Boolean);
-                  if (ids.length) allowed_models[provider] = ids;
-                  else delete allowed_models[provider];
-                  void save({ allowed_models });
+                  void save((current) => {
+                    const allowed_models = { ...current.allowed_models };
+                    if (ids.length) allowed_models[provider] = ids;
+                    else delete allowed_models[provider];
+                    return { allowed_models };
+                  });
                   setModels(null);
                 }}
               />
