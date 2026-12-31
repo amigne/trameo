@@ -116,6 +116,11 @@ describe("types of the columns", () => {
     setFormats({ ...FRENCH, numberStyle: "1.234,5" });
     expect(values("number", cells)).toEqual([1234, 950, 12500]);
     expect(values("number", ["1.234", "950,5"])).toEqual([1234, 950.5]);
+    expect(values("number", ["0.567", "0.125"])).toEqual([0.567, 0.125]);
+    expect(values("number", ["0.567", "12.500"])).toEqual([0.567, 12.5]);
+    setFormats(DEFAULT_FORMATS);
+    expect(values("number", ["0,567", "0,125"])).toEqual([0.567, 0.125]);
+    setFormats({ ...FRENCH, numberStyle: "1.234,5" });
     // Here a dot can only write decimals.
     expect(values("number", ["1.234", "950.5"])).toEqual([1.234, 950.5]);
   });

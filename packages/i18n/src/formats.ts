@@ -150,10 +150,10 @@ export function readNumber(text: string, settings: FormatSettings): number | nul
   const sample = formatNumber(1234567.5, settings, { useGrouping: true });
   const comma = sample.at(-2) === ",";
   const thousands = sample.includes(comma ? "." : ",") ? (comma ? "." : ",") : "";
-  if (thousands === "." && /^[-+]?\d{1,3}\.\d{3}$/.test(plain)) return null;
+  if (thousands === "." && /^[-+]?[1-9]\d{0,2}\.\d{3}$/.test(plain)) return null;
   // Spaces and apostrophes only separate thousands; a plain "." is always read as decimals.
   const written = new RegExp(
-    `^([-+]?)(\\d{1,3}([ '${thousands}])\\d{3}(?:\\3\\d{3})*|\\d*)(?:([.${comma ? "," : ""}])(\\d*))?(e[-+]?\\d+)?$`,
+    `^([-+]?)([1-9]\\d{0,2}([ '${thousands}])\\d{3}(?:\\3\\d{3})*|\\d*)(?:([.${comma ? "," : ""}])(\\d*))?(e[-+]?\\d+)?$`,
     "i",
   ).exec(plain);
   if (!written) return null;

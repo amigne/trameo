@@ -149,7 +149,10 @@ export function readCsv(text: string, separator: CsvSeparator): CsvTable {
 type Reader<T> = (text: string) => T | null;
 
 function grouped(thousands: string, decimal: string): Reader<number> {
-  const shape = new RegExp(`^[-+]?\\d{1,3}(?:[${thousands}]\\d{3})*(?:[${decimal}]\\d+)?$`);
+  // `0.567` has no group: a number does not start with `0` thousands (#1208).
+  const shape = new RegExp(
+    `^[-+]?(?:\\d{1,3}|[1-9]\\d{0,2}(?:[${thousands}]\\d{3})+)(?:[${decimal}]\\d+)?$`,
+  );
   return (text) => {
     if (!shape.test(text)) return null;
     const whole = text.replace(new RegExp(`[${thousands}]`, "g"), "").replace(decimal, ".");
