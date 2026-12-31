@@ -11,8 +11,8 @@ Reads the first encoding of updates (`encodeStateAsUpdate`), without building an
 import re
 from array import array
 from bisect import bisect_right
-from collections.abc import Collection
-from dataclasses import dataclass, replace
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 
 # Nesting of a value (an attribute, a property), and of the shared types of one update.
 MAX_VALUE_DEPTH = 100
@@ -33,6 +33,37 @@ _JSON_TOKEN = re.compile(rb'"[^"\\]*+(?:\\.[^"\\]*+)*+"?|[\[{]|[\]}]', re.S)
 type _Id = tuple[int, int]
 
 
+@dataclass(frozen=True, slots=True)
+class Shape:
+    # Nesting of the shared types of the update, those it adds to counted as the first level.
+    depth: int
+    # Whether it puts shared types inside some the document already has.
+    extends: bool
+    # Its items, what is gone included: each takes hundreds of bytes once read.
+    items: int = 0
+    # Those that do not just follow the one before: they may go past others to their place.
+    loose: int = 0
+    # The bytes of its values that follow each other, as in a list: Yjs keeps them as one item.
+    values: int = 0
+    # The ranges it deletes, by client: each may cut a text in two.
+    deleted: Mapping[int, Sequence[_Id]] = field(default_factory=dict)
+
+    @property
+    def cuts(self) -> int:
+        return sum(map(len, self.deleted.values()))
+
+    def fresh(self, document: Mapping[int, Sequence[_Id]]) -> int:
+        """The ranges it deletes that a document does not have deleted already."""
+        count = 0
+        for client, ranges in self.deleted.items():
+            gone = sorted(document.get(client, ()))
+            starts = [start for start, _ in gone]
+            for start, end in ranges:
+                at = bisect_right(starts, start) - 1
+                count += at < 0 or gone[at][1] < end
+        return count
+
+
 class UpdateMalformed(ValueError):
     """The bytes are not an update."""
 
@@ -44,15 +75,9 @@ class UpdateRefused(ValueError):
 class UpdateIncomplete(ValueError):
     """The update depends on changes the document does not have."""
 
-
-@dataclass(frozen=True, slots=True)
-class Shape:
-    # Nesting of the shared types of the update, those it adds to counted as the first level.
-    depth: int
-    # Whether it puts shared types inside some the document already has.
-    extends: bool
-    # Its items, what is gone included: each takes hundreds of bytes once read.
-    items: int = 0
+    def __init__(self, message: str, shape: Shape) -> None:
+        super().__init__(message)
+        self.shape = shape
 
 
 class _Reader:
@@ -174,6 +199,10 @@ class _Structs:
         self.needs = array("Q")
         # The ranges an update leaves out between its items: client, end.
         self.gaps: dict[int, int] = {}
+        self.loose = 0
+        self.values = 0
+        # The end of the last item read and what is on its right, to tell what follows it.
+        self.last: tuple[_Id, _Id | None] | None = None
 
     def add(self, clock: int, kind: int, client: int = 0, inside: int = 0) -> None:
         self.starts.append(clock)
@@ -230,6 +259,7 @@ class _Structs:
         self,
         reader: _Reader,
         info: int,
+        client: int,
         clock: int,
         roots: Collection[str] | None,
         known: dict[int, int],
@@ -259,7 +289,14 @@ class _Structs:
             self.add(clock, _TOP)
         if info & 31 == _TYPE:
             self.types.append(len(self.starts) - 1)
-        return self.content(reader, info & 31)
+        follows = origin is not None and self.last == (origin, right)
+        self.loose += not follows
+        begin = reader.pos
+        length = self.content(reader, info & 31)
+        if info & 31 in (_JSON, _ANY) and (follows or length > 1):
+            self.values += reader.pos - begin
+        self.last = (client, clock + length - 1), right
+        return length
 
     def content(self, reader: _Reader, ref: int) -> int:
         """Goes past what an item holds; returns its length."""
@@ -301,18 +338,23 @@ def _state(encoded: bytes) -> dict[int, int]:
     return dict(reader.id() for _ in range(reader.uint()))
 
 
-def _deleted(reader: _Reader) -> dict[int, int]:
-    """By client, the clock after the last range the update deletes."""
-    ends: dict[int, int] = {}
+def deleted_in(update: bytes) -> Mapping[int, Sequence[_Id]]:
+    """The ranges deleted by an update without items."""
+    reader = _Reader(update)
+    return _deleted(reader) if reader.uint() == 0 else {}
+
+
+def _deleted(reader: _Reader) -> dict[int, list[_Id]]:
+    """By client, the ranges the update deletes: first clock, clock after the last."""
+    found: dict[int, list[_Id]] = {}
     for _ in range(reader.uint()):
-        client, end = reader.uint(), 0
+        ranges = found.setdefault(reader.uint(), [])
         for _ in range(reader.uint()):
             clock = reader.uint()
-            end = max(end, clock + reader.uint())
-        ends[client] = max(end, ends.get(client, 0))
-        if len(ends) > MAX_CLIENTS:
+            ranges.append((clock, clock + reader.uint()))
+        if len(found) > MAX_CLIENTS:
             raise UpdateRefused("too many clients")
-    return ends
+    return found
 
 
 def shape_of(
@@ -348,13 +390,14 @@ def shape_of(
                     if kind == _LEFT_OUT:
                         found.gaps[client] = clock
                 else:
-                    clock += found.item(reader, info, clock, roots, known)
+                    clock += found.item(reader, info, client, clock, roots, known)
             found.spans[client] = (begin, len(found.starts), clock)
-        # What it deletes, read only to tell an update that is whole from one that is not.
-        deleted = {} if state is None else _deleted(reader)
+        deleted = _deleted(reader)
     except (IndexError, OverflowError, UnicodeDecodeError) as exc:
         raise UpdateMalformed("truncated or malformed update") from exc
-    shape = replace(found.shape(), items=items)
+    shape = replace(
+        found.shape(), items=items, loose=found.loose, values=found.values, deleted=deleted
+    )
     if shape.depth > MAX_TYPE_DEPTH:
         raise UpdateRefused("shared types nested too deep")
     if state is not None:
@@ -367,11 +410,19 @@ def shape_of(
             # Deleting what nobody wrote yet would wait as well, and delete it on arrival.
             or any(
                 end > max(known.get(client, 0), found.spans.get(client, (0, 0, 0))[2])
-                for client, end in deleted.items()
+                for client, ranges in deleted.items()
+                for _, end in ranges
             )
         ):
-            raise UpdateIncomplete("changes are missing before these")
+            raise UpdateIncomplete("changes are missing before these", shape)
     return shape
 
 
-__all__ = ["Shape", "UpdateIncomplete", "UpdateMalformed", "UpdateRefused", "shape_of"]
+__all__ = [
+    "Shape",
+    "UpdateIncomplete",
+    "UpdateMalformed",
+    "UpdateRefused",
+    "deleted_in",
+    "shape_of",
+]

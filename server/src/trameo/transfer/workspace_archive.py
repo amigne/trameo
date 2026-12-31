@@ -35,6 +35,7 @@ from pycrdt import Array, Doc, Map, Text, XmlElement, XmlFragment, XmlText
 
 from trameo.core.errors import unexpected
 from trameo.core.page_width import DEFAULT_PAGE_WIDTH, PAGE_WIDTHS, PageWidth
+from trameo.core.trial import FREE_STEPS, affordable, steps_of
 from trameo.core.update_shape import shape_of
 from trameo.transfer.archive import Archive, ArchiveError
 
@@ -276,7 +277,11 @@ def decode_state(state: bytes, data: Mapping[str, Any]) -> Doc[Any] | None:
     """The document as Yjs stored it, with the items its comments point at; None unless it
     holds exactly `data`, what `encode_doc` wrote of it, and nothing that waits."""
     try:
-        if shape_of(state, _NOTHING, ROOT_TYPES).items > MAX_ITEMS:
+        shape = shape_of(state, _NOTHING, ROOT_TYPES)
+        if shape.items > MAX_ITEMS:
+            return None
+        steps = steps_of(shape.loose, shape.items, shape.cuts, len(state), shape.values)
+        if steps > FREE_STEPS and not affordable([state]):
             return None
         doc: Doc[Any] = Doc()
         doc.apply_update(state)
