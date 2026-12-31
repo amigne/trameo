@@ -36,6 +36,7 @@ from pycrdt import Array, Doc, Map, Text
 from trameo.core.i18n import tr
 from trameo.core.pairs import settled
 from trameo.core.planned import PlannedCollection, PlannedRule, PlannedValue, date_value
+from trameo.core.trial import FREE_STEPS, affordable, steps_of
 from trameo.core.update_shape import shape_of
 from trameo.transfer import affine
 from trameo.transfer.archive import ArchiveError
@@ -271,13 +272,21 @@ class Backup:
             raise _unreadable()
         doc: Doc[Any] = Doc()
         try:
-            deep = 0
+            deep = loose = items = cuts = values = 0
             for part in parts:
                 # Nested without end over many parts, it could not be read (nor freed).
-                depth = shape_of(part).depth
+                shape = shape_of(part)
+                depth = shape.depth
+                loose += shape.loose
+                items += shape.items
+                cuts += shape.cuts
+                values += shape.values
                 deep += depth if depth > _DEEP_PART else 0
                 if deep > _MAX_DEEP:
                     return None
+            steps = steps_of(loose, items, cuts, sum(map(len, parts)), values)
+            if steps > FREE_STEPS and not affordable(parts):
+                return None
             for part in settled(parts)[0]:
                 doc.apply_update(part)
         except Exception:

@@ -26,7 +26,15 @@ from pycrdt import Doc, Map
 
 from trameo.core.actor import Acting
 from trameo.core.pairs import Pairs, admit, halve
-from trameo.core.update_shape import UpdateIncomplete, UpdateMalformed, UpdateRefused, shape_of
+from trameo.core.trial import FREE_STEPS, affordable, steps_of
+from trameo.core.update_shape import (
+    Shape,
+    UpdateIncomplete,
+    UpdateMalformed,
+    UpdateRefused,
+    deleted_in,
+    shape_of,
+)
 from trameo.sync.protocol import (
     AwarenessEntry,
     AwarenessFrame,
@@ -49,6 +57,10 @@ EMPTY_UPDATE = b"\x00\x00"
 SNAPSHOT_EVERY = 200
 # Size from which an update is looked at in a thread.
 _LARGE_UPDATE = 64 * 1024
+# Seconds a document takes to load from which it is deemed long to read.
+_SLOW_LOAD = 1.0
+# Ranges deleted by an update from which those the document has deleted are told apart.
+_FEW_CUTS = 16
 # Pending subscriptions per connection beyond which the client is deemed at fault.
 MAX_PENDING = 256
 # Pending subscriptions of one account, all its connections together (#463): each one is
@@ -158,6 +170,22 @@ class Room:
     pairs: Pairs | None = None
     # It holds a change that could not be stored (#861): nobody uses it any more.
     abandoned: bool = False
+    # Its size as an update and its items, or more; None: not counted yet.
+    size: int | None = None
+    items: int | None = None
+    # The bytes of its values that may be kept as one item, counted with them.
+    values: int = 0
+    # Steps its updates may have taken since one was tried (`core/trial.py`).
+    steps: int = 0
+    # It was long to load: what may be long to add is tried at once.
+    slow: bool = False
+
+    def grow(self, payload: bytes, shape: Shape) -> None:
+        if self.size is not None:
+            self.size += len(payload)
+        if self.items is not None:
+            self.items += shape.items
+            self.values += shape.values
 
 
 class _TooSoon(Exception):
@@ -318,7 +346,9 @@ class SyncHub:
 
     async def _load(self, doc_id: str) -> Room:
         try:
+            begun = time.monotonic()
             loaded = await self._store.load(doc_id)
+            slow = time.monotonic() - begun > _SLOW_LOAD
             doc, updates = loaded.doc, loaded.updates_since_snapshot
             if self._prepare is not None and (prepared := self._prepare(doc_id, doc)) is not doc:
                 doc = prepared
@@ -327,6 +357,7 @@ class SyncHub:
                     await self._store.snapshot(doc_id, loaded.last_update_id, doc.get_update())
                     updates = 0
             room = Room(doc_id, doc, loaded.last_update_id, updates, pairs=loaded.pairs)
+            room.slow = slow
             # Kept only if someone still waits for it.
             if self._wanted.get(doc_id):
                 self._rooms[doc_id] = room
@@ -646,19 +677,72 @@ class SyncHub:
                 shape = shape_of(payload, state, roots)
             else:
                 shape = await asyncio.to_thread(shape_of, payload, state, roots)
+            if not await self._affordable(room, payload, shape, peer):
+                return None
             return payload, shape.extends
         except UpdateMalformed as exc:
             raise ProtocolError("invalid Yjs update") from exc
         except UpdateRefused as exc:
             logger.warning("sync: update of %s refused: %s", room.doc_id, exc)
             return None
-        except UpdateIncomplete:
+        except UpdateIncomplete as exc:
             self._note_cost(peer, room.doc)
+            if not await self._affordable(room, payload, exc.shape, peer):
+                return None
             try:
                 known = await asyncio.to_thread(_known_part, room.doc.get_update(), payload)
             except ValueError as exc:
                 raise ProtocolError("invalid Yjs update") from exc
             return known or b"", True
+
+    async def _affordable(
+        self, room: Room, payload: bytes, shape: Shape, peer: Peer | None
+    ) -> bool:
+        """Whether an update of a device is read in a reasonable time. What the server
+        writes was made here, or read before."""
+        if peer is None:
+            room.grow(payload, shape)
+            return True
+        if not shape.loose and not shape.cuts:
+            return True
+        if room.size is None:
+            room.size = len(room.doc.get_update())
+        cuts = shape.cuts
+        if cuts > _FEW_CUTS:
+            # A device sends all it has deleted each time it connects.
+            nothing_new = room.doc.get_update(room.doc.get_state())
+            known = await asyncio.to_thread(deleted_in, nothing_new)
+            cuts = await asyncio.to_thread(shape.fresh, known)
+        free = FREE_STEPS // 20 if room.slow else FREE_STEPS
+        size = room.size + len(payload)
+
+        def steps(items: int, values: int) -> int:
+            return room.steps + steps_of(
+                shape.loose, items + shape.items, cuts, size, values + shape.values
+            )
+
+        # At least three bytes each: counted for good only when that is not enough.
+        if room.items is None:
+            taken = steps(room.size // 3, room.size)
+            if taken > free:
+                whole = await asyncio.to_thread(shape_of, room.doc.get_update())
+                room.items, room.values = whole.items, whole.values
+        if room.items is not None:
+            taken = steps(room.items, room.values)
+        if taken > free:
+            self._note_cost(peer, room.doc)
+            parts = [room.doc.get_update(), payload]
+            begun = time.monotonic()
+            fine = await asyncio.to_thread(affordable, parts)
+            self._cost_bucket(peer).owe(time.monotonic() - begun)
+            if not fine:
+                logger.warning("sync: update of %s refused: too long to read", room.doc_id)
+                return False
+            room.steps = 0
+        else:
+            room.steps = taken
+        room.grow(payload, shape)
+        return True
 
     def _note_cost(self, peer: Peer | None, doc: Doc[Any]) -> None:
         """Before the work: it counts however the update ends. While the account still owes
