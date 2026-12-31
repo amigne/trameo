@@ -6,6 +6,55 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-31
+
+Translation of pages, HTML export, CSV import and a diagram wizard. [Notes](docs/releases/v0.6.0.md)
+
+### Added
+
+- Read a page in another language with AI, without changing it (#1017).
+- Export of pages, folders, databases and workspaces as HTML (#101).
+- Import of a CSV file into a new or existing database (#100).
+- Diagram wizard for Mermaid blocks (#503).
+- Filters on the rows a relation offers (#1011), and choice of the rows of a database offered in links (#1010).
+- Default width of the new pages, by workspace, and for the journal, the scratchpad and the reading list (#1039).
+- Order of the properties of one page (#396).
+
+### Changed
+
+- Arrows replace the scrollbar of the tab bar (#1018).
+- The links written in synced blocks are counted (#446), and views filter and sort by rollups (#1106).
+- Dates reached wait for the rate of the automations instead of being refused (#906).
+- The refusal of the former backup keys is postponed to 0.7.0 (#1175).
+- `docker-compose.yml`: Gotenberg 9.17 (#1073). Download the file again when updating.
+
+### Fixed
+
+- Trameo archives carry the comments (#1237). Export again a workspace moved with an earlier version.
+- Values past the most choices are counted as lost before a change of type (#1169).
+- A text being typed is saved when its page goes away (#1154), as are the settings of the AI (#1205).
+- A version is restored while a translation is shown (#1152).
+- A comment not sent is kept when its discussion closes (#1221).
+- Times are typed in the time zone of the account (#1206).
+- The notifications and the indexing go on after the worker was killed (#1212).
+- AI quotas and prices keep their value with a dot between thousands (#1207).
+- `createPage` leaves no page behind when a property is refused (#1155).
+- Bold and code on the same text (#1001), very long tables (#1004), and addresses pasted into code (#966).
+- A shared file stays readable when its page moves inside the workspace (#1070).
+- Windows and lists after a network failure (#964, #987, #989).
+- Files opened in a new tab (#902) and phone links (#903) in the Windows and Android apps.
+- Long texts, code and cards in the browser add-on (#972, #973, #974).
+- Backups: names of missing backups and files (#907, #1005), and alerts with a malformed webhook address (#985).
+- Imports leave out what they cannot read (#922, #984), and report what is past the limits (#1220, #1239).
+- A Notion import of more than an hour keeps its files (#1238).
+- The header of imported notes is read as YAML 1.2 (#1219), and Markdown exports quote the texts that read as numbers (#1240).
+- Invalid texts, numbers and dates are refused with a clear answer (#872, #901).
+
+### Security
+
+- Four weaknesses, two of medium severity and two of low severity, described in the security advisories of this release.
+- `js-yaml`, `ws` and `glob` are raised to their fixed versions (#1072).
+
 ## [0.5.1] - 2026-12-30
 
 Fixes for changes that could be lost, touch screens and the dark theme. [Notes](docs/releases/v0.5.1.md)
@@ -223,7 +272,8 @@ The first release. [Notes](docs/releases/v0.1.0.md)
 - Block editor, nested pages, folders, tags, properties, templates, databases, search, comments, AI assistant.
 - Workspaces with members and roles, imports and exports, offline work, administration, proven backups.
 
-[Unreleased]: https://github.com/amigne/trameo/compare/v0.5.1...dev
+[Unreleased]: https://github.com/amigne/trameo/compare/v0.6.0...dev
+[0.6.0]: https://github.com/amigne/trameo/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/amigne/trameo/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/amigne/trameo/compare/v0.4.3...v0.5.0
 [0.4.3]: https://github.com/amigne/trameo/compare/v0.4.2...v0.4.3
