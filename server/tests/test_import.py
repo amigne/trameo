@@ -698,6 +698,27 @@ def test_the_values_an_import_cannot_hold_are_counted() -> None:
     ]
 
 
+def test_the_values_past_those_of_a_page_are_counted() -> None:
+    """#1239: a page keeps 50 values of a relation, people, files or a multiple choice."""
+    many = [str(uuid.uuid4()) for _ in range(53)]
+    planned = [
+        PlannedValue("Linked", "relation", [*many, many[0]]),
+        PlannedValue("People", "person", many[:50]),
+        PlannedValue("Files", "files", [{"url": f"https://e.org/{n}"} for n in range(51)]),
+        PlannedValue("Authors", "multiSelect", [f"A{n}" for n in range(52)]),
+    ]
+    losses = Losses()
+    page = uuid.uuid4()
+    doc: Doc[Any] = Doc()
+    write_database(doc, [], [(page, planned)], losses=losses)
+    assert losses.warnings() == [
+        f"{name}: {count} value(s) left out, past the 50 values of a page"
+        for name, count in (("Linked", 3), ("Files", 1), ("Authors", 2))
+    ]
+    stored = doc.get("pages", type=Map)[str(page)].to_py()
+    assert [len(v) for v in stored.values()] == [50, 50, 50, 50]
+
+
 @pytest.mark.db
 async def test_an_import_says_what_it_left_out(client: httpx.AsyncClient, alice: Account) -> None:
     """#1220: the report of the import holds the values left out."""
@@ -708,7 +729,8 @@ async def test_an_import_says_what_it_left_out(client: httpx.AsyncClient, alice:
     job = await _wait(client, alice, response.json()["id"])
     assert job["status"] == "done", job
     assert job["report"]["warnings"] == [
-        "authors: 1 value(s) left out, past the 200 choices of a property"
+        "authors: 1 value(s) left out, past the 200 choices of a property",
+        "authors: 150 value(s) left out, past the 50 values of a page",
     ]
 
 

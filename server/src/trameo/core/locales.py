@@ -146,6 +146,7 @@ FR: dict[str, str] = {
     "{count} document(s) of the AFFiNE trash not imported": "{count} document(s) de la corbeille d'AFFiNE non importé(s)",
     "{name}: {count} value(s) left out, past the {limit} choices of a property": "{name} : {count} valeur(s) laissée(s) de côté, au-delà des {limit} choix d'une propriété",
     "{name}: {count} value(s) left out, past the limit of {limit} properties": "{name} : {count} valeur(s) laissée(s) de côté, au-delà de la limite de {limit} propriétés",
+    "{name}: {count} value(s) left out, past the {limit} values of a page": "{name} : {count} valeur(s) laissée(s) de côté, au-delà des {limit} valeurs d'une page",
     "{name}: {count} text(s) cut after {limit} characters": "{name} : {count} texte(s) coupé(s) après {limit} caractères",
     "{path}: AFFiNE tags not kept (the snapshot does not give their names)": "{path} : tags AFFiNE non repris (l'instantané ne donne pas leur nom)",
     "{path}: cover image not found ({target})": "{path} : image de couverture introuvable ({target})",
