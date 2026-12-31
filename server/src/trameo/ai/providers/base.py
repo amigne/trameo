@@ -295,25 +295,31 @@ async def request_json(
 
 async def read_lines(response: httpx.Response) -> AsyncIterator[str]:
     """The lines of a streamed response, none longer than `MAX_EVENT`, `MAX_ANSWER` in all."""
-    pending = ""
-    total = 0
+    pieces: list[str] = []  # the line being received
+    size = total = 0
+    after_cr = False
     decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
     async for chunk in body_pieces(response):
         text = decoder.decode(chunk)
+        if not text:
+            continue
         total += len(text)
         if total > MAX_ANSWER:
             raise ProviderError("provider_response_too_large")
-        pending += text
-        # A "\r" at the end may be the first half of a "\r\n" split between two chunks.
-        cut = len(pending) - 1 if pending.endswith("\r") else len(pending)
-        *complete, rest = re.split(r"\r\n|\r|\n", pending[:cut])
-        pending = rest + pending[cut:]
-        for line in complete:
-            yield line
-        if len(pending) > MAX_EVENT:
+        # The "\n" of a "\r\n" split between two chunks.
+        if after_cr:
+            text = text.removeprefix("\n")
+        after_cr = text.endswith("\r")
+        first, *others = re.split(r"\r\n|\r|\n", text)
+        pieces.append(first)
+        size += len(first)
+        for piece in others:
+            yield "".join(pieces)
+            pieces, size = [piece], len(piece)
+        if size > MAX_EVENT:
             raise ProviderError("provider_response_too_large")
-    if pending:
-        yield pending
+    if size:
+        yield "".join(pieces)
 
 
 async def sse_events(response: httpx.Response) -> AsyncIterator[tuple[str | None, str]]:

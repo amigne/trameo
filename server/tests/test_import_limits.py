@@ -167,6 +167,30 @@ async def test_a_compressed_reply_is_uncompressed_piece_by_piece() -> None:
         assert [line async for line in read_lines(response)] == ["a", "b"]
 
 
+async def test_the_lines_of_a_stream_do_not_depend_on_its_pieces() -> None:
+    text = "a\r\nb\rc\n\n\u00e9d\r\n\r\ne".encode()
+    expected = ["a", "b", "c", "", "\u00e9d", "", "e"]
+    for step in range(1, len(text) + 1):
+
+        async def pieces(step: int = step) -> AsyncIterator[bytes]:
+            for start in range(0, len(text), step):
+                yield text[start : start + step]
+
+        response = httpx.Response(200, content=pieces())
+        assert [line async for line in read_lines(response)] == expected
+
+
+async def test_a_long_line_in_many_pieces_is_read_at_once() -> None:
+    async def pieces() -> AsyncIterator[bytes]:
+        for _ in range(300_000):
+            yield b"a"
+
+    started = time.perf_counter()
+    lines = [line async for line in read_lines(httpx.Response(200, content=pieces()))]
+    assert [len(line) for line in lines] == [300_000]
+    assert time.perf_counter() - started < 10
+
+
 @pytest.mark.parametrize("encoding", ["gzip, gzip", "br", "zstd", "gzip, br"])
 async def test_a_reply_compressed_otherwise_is_not_read(encoding: str) -> None:
     body = gzip.compress(gzip.compress(bytes(1024 * 1024)))
