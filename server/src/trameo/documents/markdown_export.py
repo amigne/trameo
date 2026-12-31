@@ -21,6 +21,7 @@ from pycrdt import Doc
 
 from trameo.blocks import EXPORT_DIR, Node, export_path
 from trameo.core.attributes import clean_aliases, is_day
+from trameo.core.front_yaml import add_rules
 from trameo.core.i18n import tr
 from trameo.core.planned import DEFAULT_COVER_POSITION
 from trameo.documents.cover_gallery import gallery_export_path
@@ -329,6 +330,8 @@ class _FrontDumper(yaml.SafeDumper):
 _FrontDumper.add_representer(
     type(None), lambda dumper, _: dumper.represent_scalar("tag:yaml.org,2002:null", "")
 )
+# Quotes around the texts the import would read as something else (#1240).
+add_rules(_FrontDumper)
 
 
 def _cell(value: Any) -> str:
