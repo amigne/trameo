@@ -483,6 +483,29 @@ def whole(doc: Doc[Any]) -> Doc[Any]:
     return copy
 
 
+def restored(doc: Doc[Any]) -> Doc[Any] | None:
+    """The threads and comments of a document that comes from elsewhere (an archive, #1237),
+    in a new one: what a device could have written, and nothing else. They get new ids, since
+    the comment index knows each by its id alone. None when they take more than a page may
+    hold."""
+    threads = {k: v for k, v in _entries(doc, THREADS).items() if _valid_thread(v)}
+    comments = [
+        c for c in _entries(doc, COMMENTS).values() if _valid_comment(c) and c["thread"] in threads
+    ]
+    ids = {c["thread"]: str(uuid4()) for c in comments}
+    if len(comments) > MAX_COMMENTS or len(ids) > MAX_THREADS:
+        return None
+    out: Doc[Any] = Doc()
+    with out.transaction():
+        kept = out.get(THREADS, type=Map)
+        for old, new in ids.items():
+            kept[new] = threads[old]
+        written = out.get(COMMENTS, type=Map)
+        for comment in comments:
+            written[str(uuid4())] = {**comment, "thread": ids[comment["thread"]]}
+    return None if len(out.get_update()) > MAX_DOCUMENT_BYTES else out
+
+
 def _refusal(
     copy: Doc[Any], update: bytes, actor: str, may_manage: bool, size_before: int
 ) -> str | None:
