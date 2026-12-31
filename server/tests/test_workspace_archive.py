@@ -422,6 +422,25 @@ def test_a_state_that_says_something_else_is_not_taken() -> None:
     odd.get("whiteboard", type=Map)["x"] = 1
     assert decode_state(odd.get_update(), data) is None
     assert decode_state(b"noise", data) is None
+    # An item inside something that is not a shared type: pycrdt refuses it with an error of
+    # another kind.
+    inside = bytes([1, 2, 1, 0, 4, 1, 7]) + b"content" + bytes([1]) + b"a"
+    inside += bytes([4, 0, 1, 0, 1]) + b"b" + bytes([0])
+    with pytest.raises(RuntimeError):
+        Doc().apply_update(inside)
+    assert decode_state(inside, {}) is None
+
+
+def test_a_state_of_too_many_items_is_not_taken(monkeypatch: pytest.MonkeyPatch) -> None:
+    """#1237: what is deleted does not show in the JSON, but takes memory once read."""
+    doc: Doc[Any] = Doc()
+    pages = doc.get("pages", type=Map)
+    for _ in range(50):
+        pages["a"] = 1.0
+    data = encode_doc(doc)
+    assert decode_state(doc.get_update(), data) is not None
+    monkeypatch.setattr("trameo.transfer.workspace_archive.MAX_ITEMS", 1)
+    assert decode_state(doc.get_update(), data) is None
 
 
 @pytest.mark.db

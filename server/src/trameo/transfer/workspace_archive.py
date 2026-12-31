@@ -33,6 +33,7 @@ from uuid import UUID
 
 from pycrdt import Array, Doc, Map, Text, XmlElement, XmlFragment, XmlText
 
+from trameo.core.errors import unexpected
 from trameo.core.page_width import DEFAULT_PAGE_WIDTH, PAGE_WIDTHS, PageWidth
 from trameo.core.update_shape import shape_of
 from trameo.transfer.archive import Archive, ArchiveError
@@ -267,17 +268,23 @@ def decode_doc(data: Mapping[str, Any]) -> Doc[Any]:
 
 # The state vector of an empty document.
 _NOTHING: Final = b"\x00"
+# Items of the Yjs state of a page, past which the page is made again from its JSON.
+MAX_ITEMS: Final = 500_000
 
 
 def decode_state(state: bytes, data: Mapping[str, Any]) -> Doc[Any] | None:
     """The document as Yjs stored it, with the items its comments point at; None unless it
     holds exactly `data`, what `encode_doc` wrote of it, and nothing that waits."""
     try:
-        shape_of(state, _NOTHING, ROOT_TYPES)
+        if shape_of(state, _NOTHING, ROOT_TYPES).items > MAX_ITEMS:
+            return None
         doc: Doc[Any] = Doc()
         doc.apply_update(state)
         same = json.loads(json.dumps(encode_doc(doc))) == data
-    except ValueError, TypeError, RecursionError:
+    except BaseException as exc:
+        # Whatever the check or pycrdt refuses, its own faults included.
+        if not unexpected(exc):
+            raise
         return None
     return doc if same else None
 
