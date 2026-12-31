@@ -24,6 +24,7 @@ from markdown_it.token import Token
 from mdit_py_plugins.dollarmath import dollarmath_plugin
 from mdit_py_plugins.footnote import footnote_plugin
 
+from trameo.core.front_yaml import add_rules
 from trameo.core.i18n import tr
 
 type Node = dict[str, Any]
@@ -138,29 +139,9 @@ class _NoAliasLoader(yaml.SafeLoader):
         return super().compose_node(parent, index)
 
 
-# The values without quotes that are not texts (#1219): YAML 1.2, as Obsidian and most tools
-# read them. PyYAML reads YAML 1.1, where `NO` is a box, `12:30` is 750 and `01234` is 668.
+# None of PyYAML's own rules, those of YAML 1.1.
 _NoAliasLoader.yaml_implicit_resolvers = {}
-for _tag, _pattern, _first in (
-    ("null", r"~|null|Null|NULL|", ["~", "n", "N", ""]),
-    ("bool", r"true|True|TRUE|false|False|FALSE", list("tTfF")),
-    ("int", r"[-+]?(?:0|[1-9][0-9]*)", list("-+0123456789")),
-    (
-        "float",
-        r"[-+]?(?:(?:0|[1-9][0-9]*)\.[0-9]*|\.[0-9]+)(?:[eE][-+]?[0-9]+)?"
-        r"|[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN)",
-        list("-+0123456789."),
-    ),
-    (
-        "timestamp",
-        r"\d{4}-\d\d-\d\d"
-        r"(?:(?:[Tt]|[ \t]+)\d\d?:\d\d:\d\d(?:\.\d*)?(?:[ \t]*(?:Z|[-+]\d\d?(?::\d\d)?))?)?",
-        list("0123456789"),
-    ),
-):
-    _NoAliasLoader.add_implicit_resolver(
-        f"tag:yaml.org,2002:{_tag}", re.compile(rf"(?:{_pattern})\Z"), _first
-    )
+add_rules(_NoAliasLoader)
 
 
 _FRONT = re.compile(r"\A---[ \t]*\r?\n(.*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|\Z)", re.S)
@@ -178,8 +159,9 @@ def split_front_matter(text: str) -> tuple[dict[str, Any] | None, str | None, st
         return None, raw, rest
     try:
         data = yaml.load(raw, Loader=_NoAliasLoader)  # noqa: S506 - a SafeLoader
-    except yaml.YAMLError, ValueError, OverflowError, RecursionError:
-        # Not only what YAML refuses: a date that does not exist, a number too long…
+    except yaml.YAMLError, ValueError, ArithmeticError, RecursionError, LookupError, AttributeError:
+        # Not only what YAML refuses: a date that does not exist, a number too long, a value
+        # that does not fit its tag (`!!int ''`, #1240)…
         return None, raw, rest
     return (data if isinstance(data, dict) else None), raw, rest
 

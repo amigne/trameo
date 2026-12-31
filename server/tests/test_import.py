@@ -17,6 +17,7 @@ from fastapi import FastAPI
 from pycrdt import Doc, Map, XmlFragment
 
 from tests.conftest import Account
+from trameo.api.v1.pages import front_matter
 from trameo.blocks import BlockRegistry, fragment_to_json, installed_modules
 from trameo.core.planned import PlannedValue
 from trameo.documents import NewItem, add_items, read_tags, read_tree
@@ -306,6 +307,26 @@ def test_front_matter_is_read_as_yaml_1_2(written: str, read: object) -> None:
     front, _, _ = split_front_matter(f"---\nk: {written}\nNO: 1\n---\n")
     assert front == {"k": read, "NO": 1}
     assert type(front["k"]) is type(read)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["1.5e3", "6.02e23", "-.5", "12:30", "01234", "NO", "0x1F", "1_000", "=", "<<", "~", "1."],
+)
+def test_a_text_survives_a_round_trip(text: str) -> None:
+    """#1240: the export puts quotes around what the import would read as something else."""
+    root: Doc[Any] = Doc()
+    page = uuid.uuid4()
+    values = (PlannedValue("k", "text", text), PlannedValue("n", "number", 1.5e30))
+    add_items(root, [NewItem(page, "page", "A", properties=values)], None)
+    front, _, _ = split_front_matter(front_matter(root, page) + "x")
+    assert front == {"k": text, "n": 1.5e30}
+
+
+@pytest.mark.parametrize("odd", ["!!timestamp x", "!!int ''", "!!float ''", "!!bool x"])
+def test_an_odd_yaml_tag_does_not_stop_an_import(odd: str) -> None:
+    """#1240: the header is kept as text."""
+    assert split_front_matter(f"---\nk: {odd}\n---\nx") == (None, f"k: {odd}", "x")
 
 
 def test_front_matter_aliases_are_not_expanded() -> None:
