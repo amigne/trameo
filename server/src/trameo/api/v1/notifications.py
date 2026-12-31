@@ -16,6 +16,7 @@ from trameo.access import allows
 from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, RateLimiter, ServicesDep, WholeAccountUser, limited
+from trameo.api.values import RowId
 from trameo.core.i18n import current_language, tr
 from trameo.core.notify import Severity
 from trameo.core.webpush import b64url, vapid_of
@@ -68,7 +69,7 @@ class NotificationsOut(BaseModel):
 
 
 class ReadIn(BaseModel):
-    ids: list[int] | None = Field(default=None, description="Without ids: all of them.")
+    ids: list[RowId] | None = Field(default=None, description="Without ids: all of them.")
 
 
 class NotificationEventTypeOut(BaseModel):

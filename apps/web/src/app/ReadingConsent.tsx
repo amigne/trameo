@@ -7,7 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Button, Field, FormError, Input } from "@trameo/ui";
 import { type FormEvent, useState } from "react";
 import { AuthCard } from "./AuthScreens.tsx";
-import { api } from "./api.ts";
+import { answered as answerOf, api } from "./api.ts";
 import { t } from "./i18n.ts";
 import { errorMessage, useSession } from "./session.tsx";
 
@@ -21,9 +21,9 @@ export function ReadingConsent() {
   const asked = useQuery({
     queryKey: ["reading-list", "connection", code],
     queryFn: async () => {
-      const { data, error } = await api.GET("/api/v1/reading-list/connections/{code}", {
-        params: { path: { code } },
-      });
+      const { data, error } = await answerOf(
+        api.GET("/api/v1/reading-list/connections/{code}", { params: { path: { code } } }),
+      );
       if (error || !data) throw new Error(errorMessage(error));
       return data;
     },
@@ -82,10 +82,12 @@ export function ReadingConsent() {
   const answer = async (allow: boolean) => {
     setBusy(true);
     setError(null);
-    const { error: refused } = await api.POST("/api/v1/reading-list/connections/{code}", {
-      params: { path: { code } },
-      body: { allow },
-    });
+    const { error: refused } = await answerOf(
+      api.POST("/api/v1/reading-list/connections/{code}", {
+        params: { path: { code } },
+        body: { allow },
+      }),
+    );
     setBusy(false);
     if (refused) setError(errorMessage(refused));
     else setAnswered(allow ? "allowed" : "refused");

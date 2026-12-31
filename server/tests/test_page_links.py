@@ -253,6 +253,7 @@ async def test_linked_pages_of_a_page(
         "icon": None,
         "kind": "content",
         "excerpt": "Voir Accueil",
+        "synced": False,
     }
     assert links["incoming"][3]["excerpt"] is None
     assert _ids(links["outgoing"]) == [("alpha", "content"), ("Beta", "content")]
@@ -266,6 +267,7 @@ async def test_linked_pages_of_a_page(
             "icon": "🏠",
             "kind": "content",
             "excerpt": "Voir Accueil",
+            "synced": False,
         },
         {
             "page_id": str(hub),
@@ -273,6 +275,7 @@ async def test_linked_pages_of_a_page(
             "icon": "🏠",
             "kind": "relation",
             "excerpt": None,
+            "synced": False,
         },
     ]
 
@@ -491,3 +494,105 @@ async def test_links_of_a_page_deleted_for_good_go_with_it(
     await _settle(app, bob.workspace_id)
     # The link from the page that stays is kept (it shows nothing while the page is gone).
     assert await rows() == (0, 1, 0)
+
+
+def _synced(sync_id: UUID) -> dict[str, Any]:
+    return {"type": "syncedBlock", "attrs": {"syncId": str(sync_id)}}
+
+
+async def test_links_in_synced_blocks_count_for_the_pages_showing_them(
+    app: FastAPI, client: httpx.AsyncClient, make_account: MakeAccount
+) -> None:
+    """#446: a link in a synced block counts for each page that shows the block."""
+    services = app.state.services
+    bob = await make_account()
+    target, own, shows, nested, away, sync, outer = (uuid4() for _ in range(7))
+    missing = uuid4()
+    root: Doc[Any] = Doc()
+    names = {target: "Target", own: "Own", shows: "Shows", nested: "Nested", away: "Away"}
+    add_items(root, [NewItem(page, "page", name) for page, name in names.items()], None)
+    contents = root.get("synced", type=Map)
+    for content in (sync, outer):
+        contents[str(content)] = Map({"createdAt": 1.0})
+    await _write(app, bob.root_doc_id, root)
+    await services.projector.flush()
+    link = _page_link(target, "Target")
+    await _write(
+        app,
+        str(sync),
+        _page_doc(_paragraph(_text("See "), link), _paragraph(_page_link(missing, "Gone"))),
+    )
+    await _write(app, str(outer), _page_doc(_synced(sync)))
+    await _write(app, str(own), _page_doc(_synced(sync), _paragraph(_text("Mine: "), link)))
+    await _write(app, str(shows), _page_doc(_synced(sync)))
+    await _write(app, str(nested), _page_doc(_synced(outer)))
+    # Shown by the page it links to: a link to itself.
+    await _write(app, str(target), _page_doc(_synced(sync)))
+
+    async def settle() -> None:
+        await services.indexer.flush()
+        await _settle(app, bob.workspace_id)
+
+    await settle()
+    links = await _links(client, bob, target)
+    assert [(p["title"], p["excerpt"], p["synced"]) for p in links["incoming"]] == [
+        ("Nested", "See Target", True),
+        # The link written in the page itself comes first.
+        ("Own", "Mine: Target", False),
+        ("Shows", "See Target", True),
+    ]
+    assert links["outgoing"] == []
+    outgoing = (await _links(client, bob, shows))["outgoing"]
+    assert [(p["title"], p["synced"]) for p in outgoing] == [("Target", True)]
+
+    workspace = UUID(bob.workspace_id)
+    graph = await services.links.graph(workspace)
+    assert {(e.source_id, e.target_id) for e in graph.edges} == {
+        (page, target) for page in (own, shows, nested)
+    }
+    cleanup = await services.links.cleanup(workspace)
+    assert {(d.source_id, d.target_id) for d in cleanup.dead_links} == {
+        (page, missing) for page in (own, shows, nested, target)
+    }
+    assert [p.page_id for p in cleanup.orphans if p.page_id in (target, away)] == [away]
+
+    # The block leaves a page, and comes to another.
+    for page, block in ((shows, _paragraph(_text("Nothing"))), (away, _synced(sync))):
+        doc: Doc[Any] = Doc()
+        doc.apply_update((await services.load_doc(str(page))).get_update())
+        before = doc.get_state()
+        fragment = doc.get(CONTENT, type=XmlFragment)
+        with doc.transaction():
+            while len(fragment.children):
+                del fragment.children[0]
+        write_fragment(fragment, _doc(block))
+        await services.hub.apply_server_update(str(page), doc.get_update(before))
+    await settle()
+    incoming = (await _links(client, bob, target))["incoming"]
+    assert [p["title"] for p in incoming] == ["Away", "Nested", "Own"]
+
+
+async def test_catch_up_reads_the_synced_contents(
+    app: FastAPI, client: httpx.AsyncClient, make_account: MakeAccount
+) -> None:
+    """Those written before the links of synced blocks counted (#446)."""
+    services = app.state.services
+    bob = await make_account()
+    target, shows, sync = uuid4(), uuid4(), uuid4()
+    root: Doc[Any] = Doc()
+    add_items(root, [NewItem(target, "page", "Target"), NewItem(shows, "page", "Shows")], None)
+    root.get("synced", type=Map)[str(sync)] = Map({"createdAt": 1.0})
+    await _write(app, bob.root_doc_id, root)
+    await _write(app, str(sync), _page_doc(_paragraph(_page_link(target, "Target"))))
+    await _write(app, str(shows), _page_doc(_synced(sync)))
+    await services.indexer.flush()
+    await _settle(app, bob.workspace_id)
+    async with services.engine.begin() as conn:
+        for table, column in (("page_links", "origin_id"), ("page_link_origins", "origin_id")):
+            await conn.execute(
+                text(f"DELETE FROM {table} WHERE {column} = :id"),  # noqa: S608
+                {"id": sync},
+            )
+    assert (await _links(client, bob, target))["incoming"] == []
+    await services.link_projector.catch_up(UUID(bob.workspace_id))
+    assert _ids((await _links(client, bob, target))["incoming"]) == [("Shows", "content")]

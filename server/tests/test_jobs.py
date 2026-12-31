@@ -90,3 +90,64 @@ async def test_finished_jobs_are_purged_after_a_week(app: FastAPI) -> None:
                 text("DELETE FROM procrastinate_periodic_defers WHERE task_name = :task"),
                 {"task": task},
             )
+
+
+async def test_the_jobs_of_a_killed_worker_let_the_next_ones_run(app: FastAPI) -> None:
+    """Killed while it held a lock, a worker left its job running for ever (#1212)."""
+    from trameo.jobs.app import jobs_unblock
+
+    engine = app.state.services.engine
+    queue = procrastinate.App(
+        connector=procrastinate.PsycopgConnector(conninfo=get_settings().database_url_sync)
+    )
+    ran: list[str] = []
+
+    @queue.task(name="test.locked", queue="test-locked", lock="test-locked")
+    async def locked(name: str) -> None:
+        ran.append(name)
+
+    workers = "INSERT INTO procrastinate_workers (last_heartbeat) VALUES (now() - make_interval("
+    try:
+        async with queue.open_async():
+            jobs = [
+                await locked.configure(lock=lock).defer_async(name=lock)
+                for lock in ("test-locked", "test-forgotten")
+            ]
+            async with engine.begin() as conn:
+                gone = await conn.scalar(text(workers + "mins => 5)) RETURNING id"))
+                alive = await conn.scalar(text(workers + "secs => 1)) RETURNING id"))
+                other = await conn.scalar(
+                    text(
+                        "INSERT INTO procrastinate_jobs (queue_name, task_name)"
+                        " VALUES ('test-other', 'test.locked') RETURNING id"
+                    )
+                )
+                # A worker without a heartbeat is removed: its job then names none.
+                for job, worker in ((jobs[0], gone), (jobs[1], None), (other, alive)):
+                    await conn.execute(
+                        text(
+                            "UPDATE procrastinate_jobs SET status = 'doing', worker_id = :worker"
+                            " WHERE id = :job"
+                        ),
+                        {"job": job, "worker": worker},
+                    )
+            await locked.defer_async(name="next")
+            await queue.run_worker_async(queues=["test-locked"], wait=False)
+            assert ran == []
+
+            context = cast(procrastinate.JobContext, SimpleNamespace(app=queue))
+            await cast(Any, jobs_unblock).func(context, 0)
+            await queue.run_worker_async(queues=["test-locked"], wait=False)
+            assert ran == ["next"]
+        async with engine.connect() as conn:
+            rows = await conn.execute(
+                text("SELECT id, status FROM procrastinate_jobs WHERE task_name = 'test.locked'")
+            )
+            status = {row.id: row.status for row in rows}
+        assert [status[jobs[0]], status[jobs[1]], status[other]] == ["failed", "failed", "doing"]
+    finally:
+        async with engine.begin() as conn:
+            await conn.execute(
+                text("DELETE FROM procrastinate_jobs WHERE task_name = 'test.locked'")
+            )
+            await conn.execute(text("DELETE FROM procrastinate_workers"))

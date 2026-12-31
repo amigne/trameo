@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field, field_validator
 from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, RateLimiter, ServicesDep
+from trameo.api.values import Moment
 from trameo.automations import NotFound, Refused, without_secrets
 from trameo.automations.service import AutomationInfo, RunInfo
 from trameo.blocks.content import fragment_to_json
@@ -75,7 +76,7 @@ class DeviceRunIn(BaseModel):
 
     id: UUID = Field(description="Chosen by the device: sent again, it is not recorded twice.")
     device: str = Field(max_length=200)
-    started_at: datetime
+    started_at: Moment
 
     @field_validator("device")
     @classmethod
@@ -85,7 +86,7 @@ class DeviceRunIn(BaseModel):
         collapsed = " ".join(value.split())
         return "".join(ch for ch in collapsed if ch.isprintable())[:200]
 
-    definition_at: datetime = Field(description="`updated_at` of the definition it ran.")
+    definition_at: Moment = Field(description="`updated_at` of the definition it ran.")
     finished: bool = Field(description="Done on the device; otherwise the server continues.")
     failed: bool = False
     error: str | None = Field(default=None, max_length=2000)

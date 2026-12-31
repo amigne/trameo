@@ -3,7 +3,7 @@
  * rules as `trameo.core.modules.version` on the server.
  */
 
-export const MODULE_API_VERSION = "1.0.0";
+export const MODULE_API_VERSION = "1.1.0";
 
 type Triple = [number, number, number];
 

@@ -107,6 +107,8 @@ A `priority:information` issue is left to the maintainer, who decides what to do
 
 A vulnerability of Trameo **never** goes in a public issue, pull request, branch name or commit message. It gets a private GitHub security advisory, which replaces the issue and holds its severity. The fix is prepared in the temporary private fork of the advisory. The CI does not run there: run every test locally, then check the CI after the merge. The commits and the pull request neither describe the vulnerability nor carry a number. The advisory is published only after the release that fixes it.
 
+**Exception**: a vulnerability that touches **no published version** (the code that holds it is only in a development branch) may be handled in a public issue, with its branch and its pull request, like any other change. Check it first against the published versions, hotfixes included; in doubt, use an advisory. The issue carries `security` and the `target` of the version in development, and it **must be fixed before the next publication**, whatever its severity: no version, pre-release included, is published while it is open.
+
 ### Dependency updates
 
 Each batch proposed by Dependabot gets an issue for the version in development, handled like any other in a branch from `dev-X.Y.Z`. The pull request of Dependabot, which targets `dev`, is not merged: it is closed once the update is done.
@@ -151,7 +153,7 @@ The server writes `1.2.0-dev` as `1.2.0.dev0` (PEP 440).
 Only on the maintainer's decision, once every issue of `X.Y.Z` is done. Each step needs a green CI.
 
 1. When `X.Y.Z` adds several database migrations, [merge them into one](#merging-the-migrations), in an issue handled like any other.
-2. Audit the quality and security of the whole project. Each finding becomes an issue, or a private advisory for a vulnerability. Critical, high and medium ones are for `X.Y.Z`; low ones for the next patch version; `priority:information` ones are left to the maintainer.
+2. Audit the quality and security of the whole project. Each finding becomes an issue, or a private advisory for a vulnerability ([unless no published version holds it](#vulnerabilities)). Critical, high and medium ones are for `X.Y.Z`, as is every vulnerability that no published version holds; low ones for the next patch version; `priority:information` ones are left to the maintainer.
 3. Handle the findings for `X.Y.Z`, then start again at step 1, until an audit finds nothing of medium severity or higher.
 4. Open a pull request from `dev-X.Y.Z` to `dev`, and merge it.
 5. Create an issue for the release. In its branch, created from `dev`, set the final version, complete `CHANGELOG.md` and write `docs/releases/vX.Y.Z.md`. Merge it into `dev`.

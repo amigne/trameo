@@ -34,6 +34,7 @@ from trameo import __version__
 from trameo.api.bootstrap import Services
 from trameo.api.oauth import challenge_header, client_allowed, public_base
 from trameo.api.security import bearer_token, services_of
+from trameo.core.received_json import received_json
 from trameo.core.token_scope import reading_for_model
 
 router = APIRouter()
@@ -947,7 +948,7 @@ async def mcp(request: Request) -> Response:
     if len(raw) > MAX_BODY:
         return JSONResponse(_error(None, -32600, "Message too large"), status_code=413)
     try:
-        message = json.loads(raw)
+        message = received_json(raw)
     except ValueError:
         return JSONResponse(_error(None, -32700, "Parse error"), status_code=400)
     if not isinstance(message, dict):

@@ -92,8 +92,13 @@ async def external_cover(
     url: Annotated[str, Query(max_length=MAX_COVER_URL)], request: Request, user: CurrentUser
 ) -> Response:
     """The image of a cover given by address, fetched by the server for the reader."""
+    invalid = ApiError(422, "invalid_cover_url", "Invalid cover address")
     if not is_cover_url(url):
-        raise ApiError(422, "invalid_cover_url", "Invalid cover address")
+        raise invalid
+    try:
+        httpx.URL(url)
+    except httpx.InvalidURL as exc:
+        raise invalid from exc
     limits = ((account_limiter, f"user:{user.user.id}"), (ip_limiter, f"ip:{client_ip(request)}"))
     if attempt(*limits) is None:
         wait = max(limiter.retry_after(key) for limiter, key in limits)
@@ -150,7 +155,7 @@ async def _fetch(url: str) -> Response:
                             "Content-Security-Policy": SANDBOX,
                         },
                     )
-        except (httpx.HTTPError, BlockedAddress) as exc:
+        except (httpx.HTTPError, httpx.InvalidURL, ValueError, BlockedAddress) as exc:
             raise _unavailable() from exc
     raise _unavailable()
 

@@ -303,6 +303,45 @@ async def test_citing_a_foreign_file_id_does_not_grant_access(
 
 
 @pytest.mark.db
+async def test_a_shared_file_is_moved_inside_its_workspace(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    migrated: str,
+    alice: Account,
+    make_account: MakeAccount,
+) -> None:
+    """Shared by Alice in the workspace of Bob, a file stays readable where he moves it, even
+    after it left every page (#1070)."""
+    services = _services(app)
+    image, other = [
+        (await _upload(client, alice, content=PNG + n)).json()["id"] for n in (b"a", b"b")
+    ]
+    bob, carol = await make_account(), await make_account()
+    source = await attach_page(migrated, bob.workspace_id)
+    target = await attach_page(migrated, bob.workspace_id)
+    elsewhere = await attach_page(migrated, carol.workspace_id)
+    empty = _page_doc({"type": "paragraph"})
+    doc = _page_doc({"type": "image", "attrs": {"fileId": image, "name": "image.png"}})
+    both = _page_doc(
+        {"type": "image", "attrs": {"fileId": image, "name": "image.png"}},
+        {"type": "image", "attrs": {"fileId": other, "name": "other.png"}},
+    )
+    await _project_refs(services, source, doc, uuid.UUID(alice.user_id))
+    await _project_refs(services, source, empty, uuid.UUID(bob.user_id))
+    assert (await client.get(f"/api/v1/files/{image}", headers=bob.headers)).status_code == 404
+
+    # The other file was never shared here: knowing its id is still not enough.
+    await _project_refs(services, target, both, uuid.UUID(bob.user_id))
+    assert await services.files.granted_refs(uuid.UUID(target)) == {uuid.UUID(image)}
+    assert (await client.get(f"/api/v1/files/{image}", headers=bob.headers)).status_code == 200
+    assert (await client.get(f"/api/v1/files/{other}", headers=bob.headers)).status_code == 404
+
+    # Nor does the sharing hold in another workspace.
+    await _project_refs(services, elsewhere, doc, uuid.UUID(carol.user_id))
+    assert await services.files.granted_refs(uuid.UUID(elsewhere)) == set()
+
+
+@pytest.mark.db
 @pytest.mark.parametrize("citing", ["alice", "bob", "nobody"])
 async def test_a_citation_belongs_to_the_account_that_wrote_it(
     app: FastAPI,
@@ -391,6 +430,54 @@ async def test_a_file_cited_before_its_upload_is_decided_after_it(
 
 
 @pytest.mark.db
+@pytest.mark.parametrize("uploaded", ["before", "after"])
+@pytest.mark.parametrize("citing", ["alice", "bob"])
+async def test_who_cited_a_file_is_kept_after_an_error(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    migrated: str,
+    alice: Account,
+    make_account: MakeAccount,
+    monkeypatch: pytest.MonkeyPatch,
+    citing: str,
+    uploaded: str,
+) -> None:
+    """The database fails while the citation is recorded (#1069)."""
+    services = _services(app)
+    bob = await make_account()
+    page = uuid.UUID(await attach_page(migrated, bob.workspace_id))
+    image = uuid.uuid4()
+    doc = _page_doc({"type": "image", "attrs": {"fileId": str(image), "name": "image.png"}})
+    author, other = (alice, bob) if citing == "alice" else (bob, alice)
+    typing = _page_doc({"type": "paragraph"}).get_update()
+
+    async def failing(*_args: Any) -> None:
+        raise OSError("the database is away")
+
+    services.references.delay = 0
+    try:
+        if uploaded == "before":
+            assert (await _upload(client, alice, file_id=str(image))).status_code == 201
+            update = doc.get_update()
+        else:
+            services.references.notify(page, doc, uuid.UUID(author.user_id), doc.get_update())
+            await services.references.flush()
+            assert (await _upload(client, alice, file_id=str(image))).status_code == 201
+            update = typing
+        with monkeypatch.context() as patch:
+            patch.setattr(services.files, "replace_refs", failing)
+            services.references.notify(page, doc, uuid.UUID(author.user_id), update)
+            await services.references.flush()
+        assert await services.files.granted_refs(page) == set()
+        services.references.notify(page, doc, uuid.UUID(other.user_id), typing)
+        await services.references.flush()
+    finally:
+        services.references.delay = 2.0
+    granted = await services.files.granted_refs(page)
+    assert granted == ({image} if citing == "alice" else set())
+
+
+@pytest.mark.db
 async def test_a_batch_with_one_unauthorized_writer_grants_nothing(
     app: FastAPI,
     client: httpx.AsyncClient,
@@ -411,6 +498,42 @@ async def test_a_batch_with_one_unauthorized_writer_grants_nothing(
     finally:
         services.references.delay = 2.0
     assert await services.files.granted_refs(page) == set()
+
+
+@pytest.mark.db
+@pytest.mark.parametrize("listed", [True, False], ids=["listed", "not listed"])
+async def test_a_list_of_files_speaks_for_these_files_only(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    migrated: str,
+    alice: Account,
+    make_account: MakeAccount,
+    listed: bool,
+) -> None:
+    services = _services(app)
+    first, second = [
+        uuid.UUID((await _upload(client, alice, content=PNG + n)).json()["id"])
+        for n in (b"a", b"b")
+    ]
+    bob = await make_account()
+    page = uuid.UUID(await attach_page(migrated, bob.workspace_id))
+    doc = _page_doc(
+        {"type": "image", "attrs": {"fileId": str(first), "name": "a.png"}},
+        {"type": "image", "attrs": {"fileId": str(second), "name": "b.png"}},
+    )
+    # The id is not written in one piece in what Bob sends.
+    update = doc.get_update().replace(str(second).encode(), str(second).upper().encode())
+    services.references.delay = 0.05
+    try:
+        cited = frozenset({first, second} if listed else {first})
+        services.references.notify(page, cited, uuid.UUID(alice.user_id))
+        services.references.notify(page, doc, uuid.UUID(bob.user_id), update)
+        await services.references.flush()
+    finally:
+        services.references.delay = 2.0
+    assert await page_refs(services, page) == {first, second}
+    granted = await services.files.granted_refs(page)
+    assert (second in granted) == listed
 
 
 @pytest.mark.db

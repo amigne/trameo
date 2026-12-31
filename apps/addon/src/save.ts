@@ -1,5 +1,5 @@
 /** Saves an article: its images first, then the page, whose text names them. */
-import { type Article, label, MAX_IMAGES } from "./page.ts";
+import { type Article, label, MAX_IMAGES, shortened } from "./page.ts";
 import { type Connection, ServerError, savePage, sendImage } from "./server.ts";
 
 export interface Saved {
@@ -36,15 +36,18 @@ export async function saveArticle(
     }
   };
   await Promise.all(Array.from({ length: AT_ONCE }, worker));
+  // Longer than the article read: an image left out becomes a link, with its whole address.
+  const whole = withImages(article, ids);
+  const markdown = shortened(whole);
   const created = await savePage(to, {
     url: article.url,
     title: article.title.slice(0, 2000),
-    markdown: withImages(article, ids),
+    markdown,
   });
   return {
     created,
     found: article.found,
-    cut: article.cut,
+    cut: article.cut || markdown !== whole,
     missing: article.images.length - ids.size,
   };
 }

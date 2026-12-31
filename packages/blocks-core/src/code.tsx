@@ -6,9 +6,10 @@
  * time a block uses it, then the blocks are highlighted again.
  *
  * A block in the `mermaid` language also shows its diagram (#502, `mermaid.tsx`): the
- * `view` attribute chooses the code, the diagram, or both.
+ * `view` attribute chooses the code, the diagram, or both. A wizard writes its source
+ * (#503, `diagram-wizard/`).
  */
-import { textblockTypeInputRule } from "@tiptap/core";
+import { type Editor, textblockTypeInputRule } from "@tiptap/core";
 import CodeBlock, { backtickInputRegex, tildeInputRegex } from "@tiptap/extension-code-block";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
@@ -18,8 +19,8 @@ import type { BlockDefinition } from "@trameo/editor";
 import { nodeView, useEditable } from "@trameo/editor";
 import type { LanguageFn } from "highlight.js";
 import { createLowlight } from "lowlight";
-import { Check, ChevronDown, Code2, Copy, ListOrdered, Workflow } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, ChevronDown, Code2, Copy, ListOrdered, WandSparkles, Workflow } from "lucide-react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { copyText } from "./clipboard.ts";
 import { fenceOf } from "./fence.ts";
 import { msg, t } from "./i18n.ts";
@@ -31,6 +32,12 @@ import {
   SAMPLE_DIAGRAM,
   viewOf,
 } from "./mermaid.tsx";
+
+/** Loaded the first time it opens (#503). */
+const DiagramWizard = lazy(() => import("./diagram-wizard/DiagramWizard.tsx"));
+
+/** The editor in which a Mermaid block was just inserted: the wizard opens on it. */
+let inserted: Editor | null = null;
 
 type Loader = () => Promise<{ default: LanguageFn }>;
 
@@ -418,7 +425,7 @@ function LanguagePicker({
         className="trameo-code-tool trameo-code-language"
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={`Langage : ${label}`}
+        aria-label={t("Language: {{language}}", { language: label })}
         onClick={() => {
           setOpen((o) => !o);
           setActive(0);
@@ -482,7 +489,30 @@ function LanguagePicker({
   );
 }
 
-function CodeBlockView({ node, updateAttributes, editor }: NodeViewProps) {
+/** Replaces the text of a code block, only where it differs. */
+function replaceText(editor: Editor, pos: number | undefined, text: string): void {
+  const node = pos === undefined ? null : editor.state.doc.nodeAt(pos);
+  if (pos === undefined || node?.type.name !== "codeBlock") return;
+  const old = node.textContent;
+  let start = 0;
+  while (start < old.length && start < text.length && old[start] === text[start]) start++;
+  let end = 0;
+  while (
+    end < old.length - start &&
+    end < text.length - start &&
+    old[old.length - 1 - end] === text[text.length - 1 - end]
+  ) {
+    end++;
+  }
+  const from = pos + 1 + start;
+  const to = pos + 1 + old.length - end;
+  const added = text.slice(start, text.length - end);
+  editor.view.dispatch(
+    added === "" ? editor.state.tr.delete(from, to) : editor.state.tr.insertText(added, from, to),
+  );
+}
+
+function CodeBlockView({ node, updateAttributes, editor, getPos }: NodeViewProps) {
   const [copied, setCopied] = useState(false);
   // The language menu keeps the tabs shown while it is open (the mouse may leave the block).
   const [menuOpen, setMenuOpen] = useState(false);
@@ -493,6 +523,32 @@ function CodeBlockView({ node, updateAttributes, editor }: NodeViewProps) {
   const lines = node.textContent.split("\n").length;
   const language = languageOf(node.attrs.language);
   const view = viewOf(language?.id, node.attrs.view);
+  const source = node.textContent;
+  const canDraw = editable && view !== null;
+  const [wizard, setWizard] = useState(false);
+  // Just inserted from the "/" menu: the wizard offers how to start (#503).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the block appears.
+  useEffect(() => {
+    if (!canDraw || source !== "" || inserted !== editor) return;
+    inserted = null;
+    setWizard(true);
+  }, []);
+  /** Closes the wizard; the keyboard goes back to the block, unless a button takes it. */
+  const leave = (always = false) => {
+    setWizard(false);
+    // Once the window has given the focus back.
+    window.setTimeout(() => {
+      const pos = getPos();
+      if (editor.isDestroyed || pos === undefined) return;
+      const lost = !document.activeElement || document.activeElement === document.body;
+      const block = editor.state.doc.nodeAt(pos);
+      if (always || lost) editor.commands.focus(pos + 1 + (block?.content.size ?? 0));
+    });
+  };
+  const write = (text: string) => {
+    replaceText(editor, getPos(), text);
+    leave();
+  };
 
   useEffect(() => {
     if (!copied) return;
@@ -556,6 +612,18 @@ function CodeBlockView({ node, updateAttributes, editor }: NodeViewProps) {
             ))}
           </fieldset>
         )}
+        {canDraw && (
+          <button
+            type="button"
+            className="trameo-code-tool"
+            aria-haspopup="dialog"
+            aria-label={t("Diagram wizard")}
+            title={t("Diagram wizard")}
+            onClick={() => setWizard(true)}
+          >
+            <WandSparkles size={14} strokeWidth={2} />
+          </button>
+        )}
         {editable && view !== "diagram" && (
           <button
             type="button"
@@ -579,7 +647,36 @@ function CodeBlockView({ node, updateAttributes, editor }: NodeViewProps) {
           <span aria-live="polite">{copied ? t("Copied") : ""}</span>
         </button>
       </div>
-      {(view === "diagram" || view === "both") && <MermaidPreview source={node.textContent} />}
+      {(view === "diagram" || view === "both") &&
+        (canDraw && source.trim() === "" ? (
+          <div className="trameo-mermaid" contentEditable={false}>
+            <button
+              type="button"
+              className="trameo-mermaid-start"
+              aria-haspopup="dialog"
+              onClick={() => setWizard(true)}
+            >
+              <WandSparkles size={14} strokeWidth={2} aria-hidden />
+              {t("Make the diagram with the wizard")}
+            </button>
+          </div>
+        ) : (
+          <MermaidPreview source={source} />
+        ))}
+      {canDraw && wizard && (
+        <Suspense fallback={null}>
+          <DiagramWizard
+            source={source}
+            onSave={write}
+            onExample={() => write(SAMPLE_DIAGRAM)}
+            onWrite={() => {
+              if (view === "diagram") updateAttributes({ view: "both" });
+              leave(true);
+            }}
+            onClose={() => leave()}
+          />
+        </Suspense>
+      )}
       <div className="trameo-code-body" hidden={view === "diagram"}>
         {lineNumbers && (
           <div className="trameo-code-gutter" aria-hidden contentEditable={false}>
@@ -708,17 +805,15 @@ export const codeBlock: BlockDefinition = {
       keywords: ["mermaid", msg("diagram"), msg("flowchart"), msg("chart"), "gantt", "uml"],
       icon: Workflow,
       group: msg("Other blocks"),
-      run: (editor, range) =>
-        editor
+      run: (editor, range) => {
+        inserted = editor;
+        return editor
           .chain()
           .focus()
           .deleteRange(range)
-          .insertContent({
-            type: "codeBlock",
-            attrs: { ...NEW_BLOCK, language: MERMAID, view: "both" },
-            content: [{ type: "text", text: SAMPLE_DIAGRAM }],
-          })
-          .run(),
+          .setCodeBlock({ ...NEW_BLOCK, language: MERMAID, view: "both" } as { language: string })
+          .run();
+      },
     },
   ],
 };

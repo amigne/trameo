@@ -13,7 +13,7 @@ import { closeHistory } from "@tiptap/pm/history";
 import { Fragment, type Node as PMNode, type Schema, Slice } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { yUndoPluginKey } from "@tiptap/y-tiptap";
-import { hasLinkScheme } from "@trameo/editor";
+import { hasLinkScheme, insertable } from "@trameo/editor";
 import MarkdownIt, { type Token } from "markdown-it";
 
 type Json = {
@@ -336,7 +336,7 @@ function joined(nodes: readonly PMNode[]): Slice {
 
 /** The slice to paste, or null when the schema cannot hold the converted blocks. */
 function markdownSlice(schema: Schema, text: string): Slice | null {
-  const content = markdownToBlocks(text);
+  const content = insertable(markdownToBlocks(text));
   if (content.length === 0) return null;
   try {
     const nodes = content.map((json) => schema.nodeFromJSON(json));

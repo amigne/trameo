@@ -137,8 +137,8 @@ async def test_page_triggers_dispatch(
     await _change(services, root_id, setup)
     await services.projector.flush()
     dispatcher = PageTriggers(services)
-    while await dispatcher.dispatch_due():
-        pass
+    # Past what the earlier tests left, gaps in the ids included.
+    await services.automations.set_cursor(CURSOR, await services.store.last_id())
 
     admin_id = UUID(admin.user_id)
     in_inbox = await services.automations.create(
@@ -231,3 +231,28 @@ async def test_page_triggers_dispatch(
         pass
     assert len(await services.automations.runs(in_inbox.id)) == 1
     assert len(await services.automations.runs(on_done.id)) == 1
+
+
+async def test_a_batch_waits_once_for_the_tree(
+    app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every update of a batch was stored before it is read: one wait covers them all, even
+    while someone keeps editing the tree (#999)."""
+    services = app.state.services
+    workspace = await services.workspaces.create("Batch")
+    root_id = root_doc_id(workspace.id)
+    dispatcher = PageTriggers(services)
+    # Past what the earlier tests left, gaps in the ids included.
+    await services.automations.set_cursor(CURSOR, await services.store.last_id())
+    empty = Doc[Any]().get_update()
+    for _ in range(3):
+        await services.store.append(root_id, empty, changes={"created": {}})
+    settled: list[Any] = []
+
+    async def settle(workspace_id: Any) -> None:
+        settled.append(workspace_id)
+
+    monkeypatch.setattr(services.projector, "settle", settle)
+    while await dispatcher.dispatch_due():
+        pass
+    assert settled == [workspace.id]

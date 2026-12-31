@@ -585,6 +585,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/page-width": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Page Width
+         * @description Chooses the width of the pages created from now on in a workspace (#1039, owners).
+         *     Those that exist keep theirs.
+         */
+        put: operations["setWorkspacePageWidth"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/members/{user_id}": {
         parameters: {
             query?: never;
@@ -2002,11 +2023,37 @@ export interface paths {
         put?: never;
         /**
          * Start Export
-         * @description Asks the worker for an export of the whole workspace: Markdown files, or a Trameo
-         *     archive. An export of the same workspace in the same format still waiting or running
+         * @description Asks the worker for an export of the whole workspace: Markdown files, HTML files, or
+         *     a Trameo archive. An export of the same workspace in the same format still waiting or running
          *     is given back instead of starting another.
          */
         post: operations["startExport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pages/{page_id}/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Page Exports
+         * @description The latest exports of a page asked by the current person, newest first.
+         */
+        get: operations["listPageExports"];
+        put?: never;
+        /**
+         * Start Page Export
+         * @description Asks the worker for an HTML export of a page, a folder or a database, with what is
+         *     under it (`subpages`) or alone. It takes the place of the person's earlier exports of
+         *     pages; the same one still waiting or running is given back instead.
+         */
+        post: operations["startPageExport"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2738,6 +2785,33 @@ export interface paths {
          */
         put: operations["saveAiWorkspaceMcp"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/translation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Translation Status
+         * @description Whether a page can be translated here, with which keys. With a language, also what is
+         *     already translated. Never asks a model.
+         */
+        get: operations["aiTranslationStatus"];
+        put?: never;
+        /**
+         * Translate
+         * @description Translates a page, or gives the translation already made. Server-sent events: `meta`
+         *     (key, model), `progress` (texts done, out of how many), then `done` (the translation) or
+         *     `error` (reason). Nothing is written to the page.
+         */
+        post: operations["aiTranslate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4363,7 +4437,11 @@ export interface components {
              * Format
              * @enum {string}
              */
-            format: "markdown" | "trameo";
+            format: "markdown" | "trameo" | "html";
+            /** Page Id */
+            page_id: string | null;
+            /** Subpages */
+            subpages: boolean;
             /** Done */
             done: number;
             /** Total */
@@ -4891,7 +4969,8 @@ export interface components {
         /**
          * LinkedPageOut
          * @description A page linking to the page, or linked from it (#98): by its content (`excerpt`: the
-         *     text around the link) or by a relation property (`excerpt` null).
+         *     text around the link) or by a relation property (`excerpt` null). `synced`: the link is
+         *     written in a synced block the page shows (#446).
          */
         LinkedPageOut: {
             /**
@@ -4910,6 +4989,8 @@ export interface components {
             kind: "content" | "relation";
             /** Excerpt */
             excerpt: string | null;
+            /** Synced */
+            synced: boolean;
         };
         /** LoginIn */
         LoginIn: {
@@ -5735,6 +5816,14 @@ export interface components {
              */
             via_workspace: boolean;
         };
+        /** PageWidthIn */
+        PageWidthIn: {
+            /**
+             * Width
+             * @enum {string}
+             */
+            width: "narrow" | "wide" | "full";
+        };
         /** PageWrittenOut */
         PageWrittenOut: {
             /**
@@ -5822,6 +5911,12 @@ export interface components {
             sidebar_width?: number | null;
             /** Scratchpad Days */
             scratchpad_days?: number | null;
+            /** Journal Width */
+            journal_width?: ("narrow" | "wide" | "full") | null;
+            /** Scratchpad Width */
+            scratchpad_width?: ("narrow" | "wide" | "full") | null;
+            /** Reading List Width */
+            reading_list_width?: ("narrow" | "wide" | "full") | null;
         };
         /**
          * PreferencesOut
@@ -5862,6 +5957,12 @@ export interface components {
              * @default 7
              */
             scratchpad_days: number;
+            /** Journal Width */
+            journal_width?: ("narrow" | "wide" | "full") | null;
+            /** Scratchpad Width */
+            scratchpad_width?: ("narrow" | "wide" | "full") | null;
+            /** Reading List Width */
+            reading_list_width?: ("narrow" | "wide" | "full") | null;
         };
         /** PriceIn */
         PriceIn: {
@@ -6642,6 +6743,73 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /** TranslateIn */
+        TranslateIn: {
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /**
+             * Page Id
+             * Format: uuid
+             */
+            page_id: string;
+            /** Language */
+            language: string;
+            /** Key Id */
+            key_id?: string | null;
+            /** Model */
+            model?: string | null;
+        };
+        /**
+         * TranslationOut
+         * @description A page translated, as shown in place of the page.
+         */
+        TranslationOut: {
+            /** Language */
+            language: string;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "ltr" | "rtl";
+            /** Title */
+            title: string;
+            /** Description */
+            description: string;
+            /**
+             * Content
+             * @description State of the Yjs document of the content, in base64.
+             */
+            content: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** TranslationStatusOut */
+        TranslationStatusOut: {
+            /**
+             * Available
+             * @description A new translation can be made.
+             */
+            available: boolean;
+            /** Reason */
+            reason: ("no_master_key" | "instance_disabled" | "workspace_disabled" | "page_disabled" | "no_key" | "no_local_key") | null;
+            /** Keys */
+            keys: components["schemas"]["ChatKeyOut"][];
+            /** Languages */
+            languages: string[];
+            /**
+             * Ready
+             * @description Languages already translated, shown at once.
+             */
+            ready: string[];
+            /** @description The translation in the language asked for, unless the page changed since. */
+            translation: components["schemas"]["TranslationOut"] | null;
+        };
         /**
          * TurnIn
          * @description A proposal already made, and the person's remark on it.
@@ -6908,6 +7076,13 @@ export interface components {
              * @description The page Home opens (#99); None: the first page.
              */
             home_page_id?: string | null;
+            /**
+             * Default Page Width
+             * @description Width given to the new pages (#1039).
+             * @default narrow
+             * @enum {string}
+             */
+            default_page_width: "narrow" | "wide" | "full";
         };
         /** WorkspaceRef */
         WorkspaceRef: {
@@ -8142,6 +8317,48 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    setWorkspacePageWidth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PageWidthIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceOut"];
+                };
+            };
+            /** @description only the workspace's owners choose it */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };
@@ -11153,7 +11370,7 @@ export interface operations {
     listExports: {
         parameters: {
             query?: {
-                format?: ("markdown" | "trameo") | null;
+                format?: ("markdown" | "trameo" | "html") | null;
             };
             header?: never;
             path: {
@@ -11193,7 +11410,7 @@ export interface operations {
     startExport: {
         parameters: {
             query?: {
-                format?: "markdown" | "trameo";
+                format?: "markdown" | "trameo" | "html";
             };
             header?: never;
             path: {
@@ -11234,6 +11451,91 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    listPageExports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportOut"][];
+                };
+            };
+            /** @description unknown page */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    startPageExport: {
+        parameters: {
+            query?: {
+                subpages?: boolean;
+            };
+            header?: never;
+            path: {
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportOut"];
+                };
+            };
+            /** @description unknown page */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description too many exports already waiting */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -12694,6 +12996,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkspaceMcpOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    aiTranslationStatus: {
+        parameters: {
+            query: {
+                workspace_id: string;
+                page_id: string;
+                language?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranslationStatusOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    aiTranslate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TranslateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                    "text/event-stream": unknown;
                 };
             };
             /** @description Validation Error */

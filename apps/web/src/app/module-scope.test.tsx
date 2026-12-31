@@ -9,7 +9,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const { saved } = vi.hoisted(() => ({ saved: [] as string[][] }));
 
-vi.mock("./api.ts", () => ({
+vi.mock("./api.ts", async (original) => ({
+  ...(await original<typeof import("./api.ts")>()),
   api: {
     GET: async () => ({
       data: [

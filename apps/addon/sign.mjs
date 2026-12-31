@@ -5,7 +5,8 @@
  *   AMO_JWT_ISSUER=… AMO_JWT_SECRET=… node sign.mjs <add-on.zip> <sources.zip> <signed.xpi>
  *
  * The keys come from https://addons.mozilla.org/developers/addon/api/key/. A version is
- * signed only once: run again for the same version, it waits for the first signature.
+ * signed only once: run again for the same version, it sends the sources if Mozilla does not
+ * have them, then waits for the first signature.
  * API: https://mozilla.github.io/addons-server/topics/api/addons.html
  */
 import { createHmac, randomUUID } from "node:crypto";
@@ -69,7 +70,10 @@ export async function sign({
   };
 
   const address = `${API}/addon/${encodeURIComponent(guid)}`;
-  if ((await read(`${address}/versions/${version}/`)) === null) {
+  const sendSources = (id) =>
+    call("PATCH", `${address}/versions/${id}/`, form({ source: sources }));
+  const known = await read(`${address}/versions/${version}/`);
+  if (known === null) {
     const sent = await call("POST", `${API}/upload/`, form({ channel: "unlisted", upload: addon }));
     const { uuid } = await sent.json();
     const checked = await until("Validation", async () => {
@@ -82,7 +86,13 @@ export async function sign({
     // Creates the add-on the first time, then a version of it.
     const made = await (await call("PUT", `${address}/`, { version: { upload: uuid } })).json();
     // Its files are assembled from several: Mozilla asks for the sources, to compare.
-    await call("PATCH", `${address}/versions/${made.version.id}/`, form({ source: sources }));
+    await sendSources(made.version.id);
+  } else if (!known.source) {
+    // An earlier run stopped before its sources were received (#980). Mozilla may no longer
+    // take them once it has checked the version: that must not hold back the signed file.
+    await sendSources(known.id).catch((error) =>
+      console.warn(`::warning::Sources not sent to Mozilla: ${error.message.split("\n")[0]}`),
+    );
   }
   const file = await until("Signature", async () => {
     const found = (await read(`${address}/versions/${version}/`))?.file;

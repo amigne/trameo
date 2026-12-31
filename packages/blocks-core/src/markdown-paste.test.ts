@@ -150,6 +150,13 @@ describe("pasting Markdown in the editor", () => {
     expect(types(editor).slice(0, 3)).toEqual(["heading", "heading", "paragraph"]);
   });
 
+  it("pastes code in bold as code (#1001)", () => {
+    const editor = mount();
+    expect(paste(editor, { "text/plain": "# Title\n\n**`x`**" })).toBe(true);
+    expect(types(editor)[0]).toBe("heading");
+    expect(editor.getHTML()).toContain("<code>x</code>");
+  });
+
   it("joins a single line of Markdown to the current paragraph", () => {
     const editor = mount();
     editor.commands.setContent({

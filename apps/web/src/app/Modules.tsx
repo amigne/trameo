@@ -10,7 +10,7 @@ import { currentFormats, dateTimeFormat } from "@trameo/i18n";
 import { Button, Field, FormError, Input } from "@trameo/ui";
 import { AlertTriangle, Package, RefreshCw, ShieldAlert, Trash2, Upload } from "lucide-react";
 import { type FormEvent, useRef, useState } from "react";
-import { api } from "./api.ts";
+import { answered, api } from "./api.ts";
 import { t } from "./i18n.ts";
 import { clientModulesKey } from "./modules-changed.tsx";
 import { errorMessage } from "./session.tsx";
@@ -138,9 +138,11 @@ function Review({
   const [error, setError] = useState<string | null>(null);
   const install = useMutation({
     mutationFn: async () => {
-      const { error } = await api.POST("/api/v1/admin/modules/install", {
-        body: { sha256: inspection.sha256, confirm: typed.trim() },
-      });
+      const { error } = await answered(
+        api.POST("/api/v1/admin/modules/install", {
+          body: { sha256: inspection.sha256, confirm: typed.trim() },
+        }),
+      );
       if (error) throw new ShownError(errorMessage(error));
     },
     onSuccess: async () => {
@@ -296,9 +298,11 @@ function Install({ onInstalled }: { onInstalled: () => void }) {
     event.preventDefault();
     setBusy(true);
     setError(null);
-    const { data, error } = await api.POST("/api/v1/admin/modules/inspect-url", {
-      body: { url: url.trim() },
-    });
+    const { data, error } = await answered(
+      api.POST("/api/v1/admin/modules/inspect-url", {
+        body: { url: url.trim() },
+      }),
+    );
     setBusy(false);
     if (error) setError(errorMessage(error));
     else if (data) setInspection(data);
@@ -368,10 +372,12 @@ export function Scope({ module }: { module: Module }) {
   const [error, setError] = useState<string | null>(null);
   const save = useMutation({
     mutationFn: async (ids: string[]) => {
-      const { error } = await api.PATCH("/api/v1/admin/modules/{module_id}", {
-        params: { path: { module_id: module.id } },
-        body: { workspace_ids: ids },
-      });
+      const { error } = await answered(
+        api.PATCH("/api/v1/admin/modules/{module_id}", {
+          params: { path: { module_id: module.id } },
+          body: { workspace_ids: ids },
+        }),
+      );
       if (error) throw new ShownError(errorMessage(error));
     },
     onSuccess: () =>
@@ -448,10 +454,12 @@ function Remove({ module }: { module: Module }) {
   const [error, setError] = useState<string | null>(null);
   const remove = useMutation({
     mutationFn: async () => {
-      const { error } = await api.DELETE("/api/v1/admin/modules/{module_id}", {
-        params: { path: { module_id: module.id } },
-        body: { confirm: typed.trim() },
-      });
+      const { error } = await answered(
+        api.DELETE("/api/v1/admin/modules/{module_id}", {
+          params: { path: { module_id: module.id } },
+          body: { confirm: typed.trim() },
+        }),
+      );
       if (error) throw new ShownError(errorMessage(error));
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: modulesKey }),
@@ -514,10 +522,12 @@ function ModuleItem({ module }: { module: Module }) {
   const [error, setError] = useState<string | null>(null);
   const toggle = useMutation({
     mutationFn: async (enabled: boolean) => {
-      const { error } = await api.PATCH("/api/v1/admin/modules/{module_id}", {
-        params: { path: { module_id: module.id } },
-        body: { enabled },
-      });
+      const { error } = await answered(
+        api.PATCH("/api/v1/admin/modules/{module_id}", {
+          params: { path: { module_id: module.id } },
+          body: { enabled },
+        }),
+      );
       if (error) throw new ShownError(errorMessage(error));
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: modulesKey }),

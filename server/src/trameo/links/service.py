@@ -40,6 +40,8 @@ class LinkedPage:
     icon: str | None
     kind: LinkKind
     excerpt: str | None
+    # Written in a synced block the page shows, not in the page itself (#446).
+    synced: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,29 +108,64 @@ _MARK = text(
 )
 _LOCK = text("SELECT pg_advisory_xact_lock(hashtextextended(CAST(:origin AS text), 98))")
 
+# The links of the pages of a workspace, as `links`: those written in each page, then those
+# written in the synced blocks it shows, directly or inside one another (#446). What each
+# page shows is known from the search index (ADR 0028).
+_LINKS = """
+    WITH RECURSIVE shown (page_id, content_id) AS (
+      SELECT p.id, unnest(s.synced_ids)
+      FROM pages p JOIN page_search s ON s.page_id = p.id
+      WHERE p.workspace_id = :workspace_id AND p.kind <> 'synced' AND s.synced_ids <> '{}'
+      UNION
+      SELECT shown.page_id, unnest(s.synced_ids)
+      FROM shown
+      JOIN pages c ON c.id = shown.content_id
+      JOIN page_search s ON s.page_id = c.id
+      WHERE c.workspace_id = :workspace_id AND c.kind = 'synced'
+    ),
+    links AS (
+      SELECT l.source_page_id, l.target_page_id, l.kind, l.excerpt, l.position,
+             false AS synced
+      FROM page_links l
+      JOIN pages p ON p.id = l.source_page_id
+      WHERE l.workspace_id = :workspace_id
+        AND p.workspace_id = :workspace_id
+        AND p.kind <> 'synced'
+      UNION ALL
+      SELECT shown.page_id, l.target_page_id, l.kind, l.excerpt, l.position, true
+      FROM shown
+      JOIN pages c ON c.id = shown.content_id
+      JOIN page_links l ON l.source_page_id = c.id
+      WHERE c.workspace_id = :workspace_id
+        AND c.kind = 'synced'
+        AND l.workspace_id = :workspace_id
+        AND l.kind = 'content'
+        AND l.target_page_id <> shown.page_id
+    )
+"""
+
 # One row per linked page and kind (several relation properties, a row's values in its
 # database and in the root document); the content link keeps its first excerpt.
 _LINKED = """
-    SELECT page_id, title, icon, kind, excerpt FROM (
+    SELECT page_id, title, icon, kind, excerpt, synced FROM (
       SELECT DISTINCT ON (p.id, l.kind)
-             p.id AS page_id, p.title, p.icon, l.kind, l.excerpt
-      FROM page_links l
+             p.id AS page_id, p.title, p.icon, l.kind, l.excerpt, l.synced
+      FROM links l
       JOIN pages p ON p.id = l.{other}
       JOIN pages self ON self.id = l.{own}
       WHERE l.{own} = :page_id
-        AND l.workspace_id = :workspace_id
         AND p.id <> :page_id
         AND p.workspace_id = :workspace_id
         AND self.workspace_id = :workspace_id
         -- Under a trashed page, a page is in the trash too (#458, #549).
         AND NOT p.in_trash
         AND p.kind <> 'synced'
-      ORDER BY p.id, l.kind, l.position
+      ORDER BY p.id, l.kind, l.synced, l.position
     ) linked
     ORDER BY lower(title), page_id, kind
 """
-_INCOMING = text(_LINKED.format(own="target_page_id", other="source_page_id"))
-_OUTGOING = text(_LINKED.format(own="source_page_id", other="target_page_id"))
+_INCOMING = text(_LINKS + _LINKED.format(own="target_page_id", other="source_page_id"))
+_OUTGOING = text(_LINKS + _LINKED.format(own="source_page_id", other="target_page_id"))
 
 # The items of a workspace's tree for its graph (#105): pages and folders outside the trash
 # (a page under a trashed one is in the trash too, #549), without the contents of synced
@@ -161,24 +198,22 @@ _GRAPH_NODES = text(
 # The links between two items of the workspace, once per kind; the ends are checked
 # against the nodes afterwards (trash, templates).
 _GRAPH_EDGES = text(
-    """
+    f"""
+    {_LINKS}
     SELECT DISTINCT l.source_page_id, l.target_page_id, l.kind
-    FROM page_links l
-    JOIN pages s ON s.id = l.source_page_id
+    FROM links l
     JOIN pages t ON t.id = l.target_page_id
-    WHERE l.workspace_id = :workspace_id
-      AND s.workspace_id = :workspace_id
-      AND t.workspace_id = :workspace_id
+    WHERE t.workspace_id = :workspace_id
       AND l.source_page_id <> l.target_page_id
       AND l.kind IN ('content', 'relation')
     ORDER BY l.source_page_id, l.target_page_id, l.kind
-    """
+    """  # noqa: S608 - only the constant _LINKS goes in
 )
 
 _UNPROJECTED_PAGES = """
     SELECT p.workspace_id, p.id FROM pages p
     WHERE NOT EXISTS (SELECT 1 FROM page_link_origins o WHERE o.origin_id = p.id)
-      AND p.kind <> 'synced' {where}
+      {where}
 """
 _UNPROJECTED_ROOTS = """
     SELECT DISTINCT p.workspace_id FROM pages p
@@ -256,8 +291,9 @@ class LinkService:
         return WorkspaceGraph(nodes, edges, truncated=True)
 
     async def unprojected(self, workspace_id: UUID | None = None) -> list[Unprojected]:
-        """Pages and root documents whose links were never read (of one workspace, or
-        all): new pages, existing ones when the projection was added, a restored backup."""
+        """Pages, synced contents and root documents whose links were never read (of one
+        workspace, or all): new pages, existing ones when the projection was added, a
+        restored backup."""
         where = "AND p.workspace_id = :workspace_id" if workspace_id is not None else ""
         params = {"workspace_id": workspace_id} if workspace_id is not None else {}
         async with self._engine.connect() as conn:
@@ -397,41 +433,39 @@ _DUPLICATES = text(
 # Links of a page's content to a page that no longer exists or is in the trash, once per
 # pair; the linking page outside the trash.
 _DEAD_LINKS = text(
-    """
+    f"""
+    {_LINKS}
     SELECT DISTINCT ON (s.id, l.target_page_id)
            s.id, s.title, s.icon, l.target_page_id,
            CASE WHEN t.id IS NULL THEN NULL ELSE t.title END,
            l.excerpt
-    FROM page_links l
+    FROM links l
     JOIN pages s ON s.id = l.source_page_id
     LEFT JOIN pages t ON t.id = l.target_page_id
-    WHERE l.workspace_id = :workspace_id
-      AND l.kind = 'content'
-      AND s.workspace_id = :workspace_id
+    WHERE l.kind = 'content'
       AND NOT s.in_trash
-      AND s.kind <> 'synced'
       AND (t.id IS NULL OR (t.workspace_id = :workspace_id AND t.in_trash))
-    ORDER BY s.id, l.target_page_id, l.position
-    """
+    ORDER BY s.id, l.target_page_id, l.synced, l.position
+    """  # noqa: S608 - only the constant _LINKS goes in
 )
 # Pages at the root, without subpages, that no page outside the trash links to.
 _ORPHANS = text(
     f"""
+    {_LINKS}
     SELECT p.id, p.title, p.icon, p.parent_id
     FROM pages p
     WHERE {_WRITTEN}
       AND p.parent_id IS NULL
       AND NOT EXISTS (SELECT 1 FROM pages c WHERE c.parent_id = p.id AND NOT c.in_trash)
       AND NOT EXISTS (
-        SELECT 1 FROM page_links l
+        SELECT 1 FROM links l
         JOIN pages s ON s.id = l.source_page_id
         WHERE l.target_page_id = p.id
           AND l.source_page_id <> p.id
-          AND s.workspace_id = :workspace_id
           AND NOT s.in_trash
       )
     ORDER BY lower(p.title), p.id
-    """  # noqa: S608 - only the constant _WRITTEN goes in
+    """  # noqa: S608 - only the constants _LINKS and _WRITTEN go in
 )
 _DISMISSED = text("SELECT key FROM cleanup_dismissals WHERE workspace_id = :workspace_id")
 _DISMISS = text(

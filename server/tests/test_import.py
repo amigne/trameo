@@ -7,18 +7,21 @@ import tarfile
 import time
 import uuid
 import zipfile
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
 from fastapi import FastAPI
-from pycrdt import Map, XmlFragment
+from pycrdt import Doc, Map, XmlFragment
 
 from tests.conftest import Account
+from trameo.api.v1.pages import front_matter
 from trameo.blocks import BlockRegistry, fragment_to_json, installed_modules
-from trameo.documents import read_tags, read_tree
-from trameo.documents.properties import page_values, read_properties
+from trameo.core.planned import PlannedValue
+from trameo.documents import NewItem, add_items, read_tags, read_tree
+from trameo.documents.properties import Losses, page_values, read_properties, write_database
 from trameo.transfer import Archive, ArchiveError, build_plan
 from trameo.transfer.archive import MAX_TAR_HEADER
 from trameo.transfer.markdown_in import (
@@ -276,6 +279,54 @@ def test_what_is_not_recognized_is_kept() -> None:
 
 
 # --- Archives --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("written", "read"),
+    [
+        *((text, text) for text in ("12:30", "1:30:00", "01234", "-007", "1_000", "0x1F")),
+        *((text, text) for text in ("NO", "no", "yes", "On", "off", "y", "01.02", "1e5", "=")),
+        ("true", True),
+        ("False", False),
+        ("0", 0),
+        ("-12", -12),
+        ("3.50", 3.5),
+        (".5", 0.5),
+        ("1.5e3", 1500.0),
+        ("~", None),
+        ("", None),
+        ("'12'", "12"),
+        ("2026-01-02", date(2026, 1, 2)),
+        ("2026-01-02 10:30:00", datetime(2026, 1, 2, 10, 30)),
+        ("2026-01-02T10:30:00Z", datetime(2026, 1, 2, 10, 30, tzinfo=UTC)),
+        ("2026-1-2", "2026-1-2"),
+    ],
+)
+def test_front_matter_is_read_as_yaml_1_2(written: str, read: object) -> None:
+    """#1219: times, codes with a leading zero and `NO` stay texts."""
+    front, _, _ = split_front_matter(f"---\nk: {written}\nNO: 1\n---\n")
+    assert front == {"k": read, "NO": 1}
+    assert type(front["k"]) is type(read)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["1.5e3", "6.02e23", "-.5", "12:30", "01234", "NO", "0x1F", "1_000", "=", "<<", "~", "1."],
+)
+def test_a_text_survives_a_round_trip(text: str) -> None:
+    """#1240: the export puts quotes around what the import would read as something else."""
+    root: Doc[Any] = Doc()
+    page = uuid.uuid4()
+    values = (PlannedValue("k", "text", text), PlannedValue("n", "number", 1.5e30))
+    add_items(root, [NewItem(page, "page", "A", properties=values)], None)
+    front, _, _ = split_front_matter(front_matter(root, page) + "x")
+    assert front == {"k": text, "n": 1.5e30}
+
+
+@pytest.mark.parametrize("odd", ["!!timestamp x", "!!int ''", "!!float ''", "!!bool x"])
+def test_an_odd_yaml_tag_does_not_stop_an_import(odd: str) -> None:
+    """#1240: the header is kept as text."""
+    assert split_front_matter(f"---\nk: {odd}\n---\nx") == (None, f"k: {odd}", "x")
 
 
 def test_front_matter_aliases_are_not_expanded() -> None:
@@ -640,6 +691,70 @@ async def _wait(client: httpx.AsyncClient, account: Account, job: str) -> dict[s
     raise AssertionError("import trop long")
 
 
+def test_the_values_an_import_cannot_hold_are_counted() -> None:
+    """#1220: choices past the most of a property, long texts, properties past the most."""
+    rows = [
+        (
+            uuid.uuid4(),
+            [
+                PlannedValue("Author", "multiSelect", ["Common", f"Author {n}"]),
+                PlannedValue("Notes", "text", "x" * (2001 if n < 2 else 2000)),
+            ],
+        )
+        for n in range(202)
+    ]
+    losses = Losses()
+    write_database(Doc(), [], rows, losses=losses)
+    assert losses.warnings() == [
+        "Author: 3 value(s) left out, past the 200 choices of a property",
+        "Notes: 2 text(s) cut after 2000 characters",
+    ]
+
+    values = tuple(PlannedValue(f"P{n}", "number", n) for n in range(202))
+    losses = Losses()
+    page = NewItem(uuid.uuid4(), "page", "A", properties=values)
+    add_items(Doc(), [page], None, losses=losses)
+    assert losses.warnings() == [
+        f"P{n}: 1 value(s) left out, past the limit of 200 properties" for n in (200, 201)
+    ]
+
+
+def test_the_values_past_those_of_a_page_are_counted() -> None:
+    """#1239: a page keeps 50 values of a relation, people, files or a multiple choice."""
+    many = [str(uuid.uuid4()) for _ in range(53)]
+    planned = [
+        PlannedValue("Linked", "relation", [*many, many[0]]),
+        PlannedValue("People", "person", many[:50]),
+        PlannedValue("Files", "files", [{"url": f"https://e.org/{n}"} for n in range(51)]),
+        PlannedValue("Authors", "multiSelect", [f"A{n}" for n in range(52)]),
+    ]
+    losses = Losses()
+    page = uuid.uuid4()
+    doc: Doc[Any] = Doc()
+    write_database(doc, [], [(page, planned)], losses=losses)
+    assert losses.warnings() == [
+        f"{name}: {count} value(s) left out, past the 50 values of a page"
+        for name, count in (("Linked", 3), ("Files", 1), ("Authors", 2))
+    ]
+    stored = doc.get("pages", type=Map)[str(page)].to_py()
+    assert [len(v) for v in stored.values()] == [50, 50, 50, 50]
+
+
+@pytest.mark.db
+async def test_an_import_says_what_it_left_out(client: httpx.AsyncClient, alice: Account) -> None:
+    """#1220: the report of the import holds the values left out."""
+    names = ", ".join(f"Author {n}" for n in range(201))
+    data = zip_bytes({"A.md": f"---\nauthors: [{names}]\n---\nText"})
+    url = f"/api/v1/workspaces/{alice.workspace_id}/imports?source=markdown"
+    response = await client.post(url, headers=alice.headers, content=data)
+    job = await _wait(client, alice, response.json()["id"])
+    assert job["status"] == "done", job
+    assert job["report"]["warnings"] == [
+        "authors: 1 value(s) left out, past the 200 choices of a property",
+        "authors: 150 value(s) left out, past the 50 values of a page",
+    ]
+
+
 @pytest.mark.db
 async def test_import_of_an_obsidian_vault(
     client: httpx.AsyncClient, alice: Account, make_account: Any
@@ -973,6 +1088,33 @@ def test_plan_affine_snapshot_database(tmp_path: Path) -> None:
     assert (row.title, row.parent_id) == ("Ligne", base.id)
     assert [(v.name, v.value) for v in row.properties] == [("Fait", True)]
     assert (page.content or {})["content"][0]["type"] == "databaseView"
+
+
+def test_odd_values_do_not_stop_an_import(tmp_path: Path) -> None:
+    """One value that cannot be read is left out, and the rest is imported (#984)."""
+    text = _block("affine:paragraph", type="text", text=_text("kept"))
+    page = _block("affine:page", [_block("affine:note", [text]), {**text, "children": 3}])
+    untitled = {**page, "props": ["x"]}
+    surface = {**_block("affine:surface"), "children": ["x", text]}
+    snapshots = {
+        "a.snapshot.json": {"meta": {"createDate": 10**400}, "blocks": untitled},
+        "b.snapshot.json": {"meta": {"title": "B"}, "blocks": {**page, "children": 3}},
+        "c.snapshot.json": {"meta": {"title": "C"}, "blocks": {**page, "children": [surface]}},
+    }
+    archive = archive_of(tmp_path, zip_bytes({k: json.dumps(v) for k, v in snapshots.items()}))
+    with archive:
+        plan, _ = build_plan("affine", archive, None)
+    found = {i.title: i for i in plan.items}
+    assert len(found) == 3
+    assert "kept" in json.dumps(found["C"].content)
+    first = next(i for i in plan.items if i.title not in ("B", "C"))
+    assert first.created_ms is None
+    assert "kept" in json.dumps(first.content)
+
+    notes = {"n.md": f"---\ncreated: {10**400}\n---\nText", "o.md": "Other"}
+    with archive_of(tmp_path, zip_bytes(notes), "n.zip") as archive:
+        plan, _ = build_plan("markdown", archive, None)
+    assert [i.created_ms for i in plan.items if i.kind == "page"] == [None, None]
 
 
 def test_front_matter_icons_keep_only_known_native_names() -> None:

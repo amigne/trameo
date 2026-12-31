@@ -211,6 +211,7 @@ async def _workspace_import(
             workspace = await create_workspace(services, manifest.name, user.user, personal=False)
         except InvalidWorkspaceName:
             workspace = await create_workspace(services, "Trameo", user.user, personal=False)
+        await services.workspaces.set_page_width(workspace.id, manifest.default_page_width)
         return await services.imports.create(
             workspace.id, user.user.id, "trameo", _name(name), None
         )

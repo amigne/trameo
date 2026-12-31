@@ -6,14 +6,15 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Schemas } from "@trameo/api-client";
-import { currentFormats, formatNumber, parseNumber, useFormats } from "@trameo/i18n";
+import { currentFormats, formatNumber, useFormats } from "@trameo/i18n";
 import { Button, Field, FormError, Input, Select } from "@trameo/ui";
 import { ArrowDown, ArrowUp, BarChart3, RefreshCw, Trash2 } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import { formatMoney } from "./ai.tsx";
 import { api } from "./api.ts";
 import { t, useAppT } from "./i18n.ts";
 import { McpAdminSection, McpWorkspaceSection } from "./mcp-settings.tsx";
+import { editedNumber, parseTyped } from "./number-text.ts";
 import { errorMessage, useSession, useUser } from "./session.tsx";
 import { type Role, roleLabel } from "./workspace.tsx";
 
@@ -140,6 +141,12 @@ function RoleChecks({
 
 type Period = Schemas["QuotaIn"]["period"];
 
+/** A typed number of tokens: whole, so that every separator is one of thousands. */
+function tokenCount(text: string): number | null {
+  const grouped = /^\d{1,3}(?:[.,' ’\u00a0\u202f]\d{3})+$/.test(text.trim());
+  return grouped ? Number(text.replace(/\D/g, "")) : parseTyped(text);
+}
+
 /** What each person may use with a key per day, week or month, in tokens and/or money
  * (#76): the first reached blocks; both empty: no limit. */
 function QuotaField({
@@ -153,15 +160,14 @@ function QuotaField({
   const [tokenDraft, setTokenDraft] = useState<string | null>(null);
   const [amountDraft, setAmountDraft] = useState<string | null>(null);
   const period: Period = item.quota?.period ?? "month";
-  const tokenText = tokenDraft ?? (item.quota?.tokens ? tokens(item.quota.tokens) : "");
+  const tokenText = tokenDraft ?? (item.quota?.tokens ? editedNumber(item.quota.tokens) : "");
   const amountText =
-    amountDraft ??
-    (item.quota?.amount != null ? formatNumber(item.quota.amount, currentFormats()) : "");
-  const save = (tokenValue: string, amountValue: string, next: Period) => {
-    const count = tokenValue.trim() ? parseNumber(tokenValue, currentFormats()) : null;
-    const amount = amountValue.trim() ? parseNumber(amountValue, currentFormats()) : null;
-    if ((tokenValue.trim() && (count === null || count < 1)) || (amount !== null && amount <= 0))
-      return;
+    amountDraft ?? (item.quota?.amount != null ? editedNumber(item.quota.amount) : "");
+  // A field that was not edited keeps its value: it is not read from its text (#1207).
+  const save = (next: Period) => {
+    const count = tokenDraft === null ? (item.quota?.tokens ?? null) : tokenCount(tokenDraft);
+    const amount = amountDraft === null ? (item.quota?.amount ?? null) : parseTyped(amountDraft);
+    if ((count !== null && !(count >= 1)) || (amount !== null && !(amount > 0))) return;
     if (count === null && amount === null) onChange(null);
     else
       onChange({
@@ -184,7 +190,7 @@ function QuotaField({
             onChange={(event) => setTokenDraft(event.target.value)}
             onBlur={() => {
               if (tokenDraft === null) return;
-              save(tokenDraft, amountText, period);
+              save(period);
               setTokenDraft(null);
             }}
           />
@@ -199,7 +205,7 @@ function QuotaField({
             onChange={(event) => setAmountDraft(event.target.value)}
             onBlur={() => {
               if (amountDraft === null) return;
-              save(tokenText, amountDraft, period);
+              save(period);
               setAmountDraft(null);
             }}
           />
@@ -210,7 +216,7 @@ function QuotaField({
             className="h-7 text-[12px]"
             value={period}
             disabled={!item.quota && !tokenDraft?.trim() && !amountDraft?.trim()}
-            onChange={(event) => save(tokenText, amountText, event.target.value as Period)}
+            onChange={(event) => save(event.target.value as Period)}
           >
             <option value="day">{t("per day")}</option>
             <option value="week">{t("per week")}</option>
@@ -557,7 +563,7 @@ function AddKey({
 }
 
 /** The keys of one level, and the form to add one. */
-function AiKeys({ level, workspaceId }: { level: Level; workspaceId?: string }) {
+export function AiKeys({ level, workspaceId }: { level: Level; workspaceId?: string }) {
   useAppT();
   const meta = useAiMeta();
   const queryClient = useQueryClient();
@@ -790,6 +796,9 @@ const LEVEL_LABEL: Record<Level, () => string> = {
   global: () => t("Instance keys"),
 };
 
+/** A change of the settings, or what it is from the last ones saved. */
+type Change = Partial<Settings> | ((current: Settings) => Partial<Settings>);
+
 /** Administration: the instance settings and the instance keys. */
 export function AiAdminSection({ open }: { open: boolean }) {
   const queryClient = useQueryClient();
@@ -801,11 +810,13 @@ export function AiAdminSection({ open }: { open: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const [networks, setNetworks] = useState<string | null>(null);
   const [models, setModels] = useState<Record<string, string> | null>(null);
+  const saving = useRef<Promise<void>>(Promise.resolve());
   const data = settings.data;
   if (!data) return <p className="text-fg-faint">{t("Loading…")}</p>;
 
-  const save = async (change: Partial<Settings>) => {
-    const next = { ...data, ...change };
+  const write = async (change: Change) => {
+    const current = queryClient.getQueryData<Settings>(["admin", "ai"]) ?? data;
+    const next = { ...current, ...(typeof change === "function" ? change(current) : change) };
     const {
       available: _,
       index: __,
@@ -819,12 +830,19 @@ export function AiAdminSection({ open }: { open: boolean }) {
     if (saved) queryClient.setQueryData(["admin", "ai"], saved);
     void queryClient.invalidateQueries({ queryKey: ["ai"] });
   };
-  const move = (index: number, by: number) => {
-    const order = [...data.order];
-    const [level] = order.splice(index, 1);
-    if (level) order.splice(index + by, 0, level);
-    void save({ order });
+  // Every setting is sent each time: a change waits for the one before, and starts from its
+  // result (#1205).
+  const save = (change: Change) => {
+    const done = saving.current.then(() => write(change));
+    saving.current = done.catch(() => {});
+    return done;
   };
+  const move = (level: Level, by: number) =>
+    void save((current) => {
+      const order = current.order.filter((l) => l !== level);
+      order.splice(current.order.indexOf(level) + by, 0, level);
+      return { order };
+    });
   const allowedText = (provider: Provider) =>
     models?.[provider] ?? (data.allowed_models[provider] ?? []).join(", ");
 
@@ -863,7 +881,7 @@ export function AiAdminSection({ open }: { open: boolean }) {
                 size="icon"
                 aria-label={t("Move up")}
                 disabled={index === 0}
-                onClick={() => move(index, -1)}
+                onClick={() => move(level, -1)}
               >
                 <ArrowUp className="size-4" />
               </Button>
@@ -872,7 +890,7 @@ export function AiAdminSection({ open }: { open: boolean }) {
                 size="icon"
                 aria-label={t("Move down")}
                 disabled={index === data.order.length - 1}
-                onClick={() => move(index, 1)}
+                onClick={() => move(level, 1)}
               >
                 <ArrowDown className="size-4" />
               </Button>
@@ -958,10 +976,13 @@ export function AiAdminSection({ open }: { open: boolean }) {
                 key={data.default_models[feature] ?? ""}
                 onBlur={(event) => {
                   const value = event.target.value.trim();
-                  const default_models = { ...data.default_models };
-                  if (value) default_models[feature] = value;
-                  else delete default_models[feature];
-                  void save({ default_models });
+                  if (value === (data.default_models[feature] ?? "")) return;
+                  void save((current) => {
+                    const default_models = { ...current.default_models };
+                    if (value) default_models[feature] = value;
+                    else delete default_models[feature];
+                    return { default_models };
+                  });
                 }}
               />
             )}
@@ -983,14 +1004,16 @@ export function AiAdminSection({ open }: { open: boolean }) {
                 onChange={(event) => setModels({ ...models, [provider]: event.target.value })}
                 onBlur={() => {
                   if (models?.[provider] === undefined) return;
-                  const allowed_models = { ...data.allowed_models };
                   const ids = (models[provider] ?? "")
                     .split(",")
                     .map((id) => id.trim())
                     .filter(Boolean);
-                  if (ids.length) allowed_models[provider] = ids;
-                  else delete allowed_models[provider];
-                  void save({ allowed_models });
+                  void save((current) => {
+                    const allowed_models = { ...current.allowed_models };
+                    if (ids.length) allowed_models[provider] = ids;
+                    else delete allowed_models[provider];
+                    return { allowed_models };
+                  });
                   setModels(null);
                 }}
               />
@@ -1039,15 +1062,12 @@ type PriceRow = Schemas["PriceOut"];
 
 /** A price as typed: empty is no price; null when unreadable. */
 function priceValue(text: string): number | null | undefined {
-  if (!text.trim()) return null;
-  const value = parseNumber(text, currentFormats());
-  return value === null || value < 0 ? undefined : value;
+  const value = parseTyped(text);
+  return value === null || value >= 0 ? value : undefined;
 }
 
 function priceText(value: number | null | undefined): string {
-  return value === null || value === undefined
-    ? ""
-    : formatNumber(value, currentFormats(), { maximumFractionDigits: 6 });
+  return value === null || value === undefined ? "" : editedNumber(value);
 }
 
 /** The prices of the models and the currency (#76): the list shipped with Trameo until the

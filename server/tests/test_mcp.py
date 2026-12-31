@@ -754,3 +754,30 @@ async def test_a_link_read_by_a_model_keeps_the_stored_title(
     assert not failed, read
     assert "Renamed base" not in read
     assert "Base" in read
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        b'{"jsonrpc":"2.0","id":"\\ud800","method":"ping"}',
+        b'{"jsonrpc":"2.0","id":1,"method":"\\ud800"}',
+        b'{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"\\ud800"}}',
+        b'{"jsonrpc":"2.0","id":NaN,"method":"ping"}',
+        b"[" * 100_000,
+    ],
+)
+async def test_invalid_json_is_refused(
+    client: httpx.AsyncClient, alice: Account, raw: bytes
+) -> None:
+    headers = await _token(client, alice, "read")
+    response = await client.post("/api/mcp", headers=headers, content=raw)
+    assert response.status_code == 400, response.text
+    assert response.json()["error"]["code"] == -32700
+
+
+@pytest.mark.parametrize("params", [[{}], "text", 1])
+async def test_params_that_are_not_an_object(
+    client: httpx.AsyncClient, alice: Account, params: Any
+) -> None:
+    mcp = Mcp(client, await _token(client, alice, "read"))
+    assert (await mcp.send("tools/list", params))["error"]["code"] == -32602

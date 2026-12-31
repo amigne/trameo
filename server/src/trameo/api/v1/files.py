@@ -18,6 +18,7 @@ from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, ServicesDep
 from trameo.api.storage import ensure_free_space, ensure_quota, quota_exceeded, storage_full
 from trameo.api.v1.workspaces import require
+from trameo.api.values import RowId
 from trameo.core.disk import DiskFull
 from trameo.files import AttachmentConflict, AttachmentInfo, QuotaExceeded, TooLarge, is_inline
 
@@ -185,7 +186,7 @@ async def list_images(
     services: ServicesDep,
     user: CurrentUser,
     q: Annotated[str, Query(max_length=200)] = "",
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: RowId = 0,
     limit: Annotated[int, Query(ge=1, le=100)] = 40,
 ) -> list[WorkspaceImageOut]:
     """The images the pages of a workspace use (#29), most recent first, their name

@@ -81,7 +81,7 @@ describe("Mermaid block", () => {
     return editor;
   }
 
-  it("is inserted from the slash menu with a sample, showing both", () => {
+  it("is inserted empty from the slash menu, showing both", () => {
     const editor = mount([{ type: "paragraph", content: [{ type: "text", text: "/mermaid" }] }]);
     const item = codeBlock.slash?.find((entry) => entry.id === "mermaid");
     item?.run(editor, { from: 1, to: 9 });
@@ -89,7 +89,7 @@ describe("Mermaid block", () => {
     expect(block?.type.name).toBe("codeBlock");
     expect(block?.attrs.language).toBe("mermaid");
     expect(block?.attrs.view).toBe("both");
-    expect(block?.textContent).toBe(SAMPLE_DIAGRAM);
+    expect(block?.textContent).toBe("");
   });
 
   it("keeps its view in the HTML", () => {

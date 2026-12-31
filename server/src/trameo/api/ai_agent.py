@@ -86,9 +86,10 @@ class AiAgent:
         author = await self._delegate(context)
         return author is None or await rights.can(author, page, "read")
 
-    async def _key(self, context: Context) -> tuple[Any, KeyInfo, Any]:
+    async def _key(self, context: Context, prefer_local: bool) -> tuple[Any, KeyInfo, Any]:
         """The settings, key and model the acting account (or the author, see `_delegate`)
-        may use here."""
+        may use here: the first one, or the first of a local AI if there is one with
+        `prefer_local`."""
         from trameo.api.v1.ai import _workspace_owners
 
         payer = await self._payer(context)
@@ -112,13 +113,29 @@ class AiAgent:
         if not keys:
             raise StepError("No AI key can be used for this automation.")
         states = await ai.quota_states(payer, keys)
+        first: tuple[Any, KeyInfo, Any] | None = None
         for key in keys:
             state = states.get(key.id)
             if state is None or not state.exhausted:
                 model = key.pick_model(settings, None, "write")
-                if model is not None:
+                if model is None:
+                    continue
+                if not prefer_local or await ai_context.key_is_local(key):
                     return settings, key, model
-        raise StepError("The AI quota is used up.")
+                first = first or (settings, key, model)
+        if first is None:
+            raise StepError("The AI quota is used up.")
+        return first
+
+    async def _local_needed(self, context: Context, page_ids: list[object]) -> bool:
+        """Whether something the agent reads is for local models only (#971)."""
+        if carries(context.variables, "local_only"):
+            return True
+        for raw in page_ids:
+            page = await self.services.documents.get_page(_uuid(raw, "page")) if raw else None
+            if page is not None and not ai_context.allowed(page, False):
+                return True
+        return False
 
     async def _sources(
         self, context: Context, raw: object, context_tokens: int, local: bool
@@ -263,13 +280,18 @@ class AiAgent:
                 folder = _uuid(config["folder"], "folder")
                 await context.require_page(folder, "write")
                 found = await self.services.documents.get_page(folder)
-        settings, key, model = await self._key(context)
+        trigger_page = (context.variables.get("trigger") or {}).get("page_id")
+        settings, key, model = await self._key(
+            context,
+            await self._local_needed(
+                context, [found.id if found else None, trigger_page, config.get("sources")]
+            ),
+        )
         local = await ai_context.key_is_local(key)
         if found is not None and not ai_context.allowed(found, local):
             raise StepError(_restricted(found.ai_access))
         # The trigger's page values reach the prompt through its variables (#714): if that
         # page is restricted for AI, the agent does not run, as for a source or the target.
-        trigger_page = (context.variables.get("trigger") or {}).get("page_id")
         if trigger_page:
             triggered = await self.services.documents.get_page(_uuid(trigger_page, "trigger page"))
             if triggered is None and not local:

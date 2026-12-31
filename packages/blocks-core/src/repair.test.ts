@@ -72,6 +72,45 @@ it.each([
   expect(b.editor.state.doc.textContent).toBe("xbeforeafter");
 });
 
+it.each([
+  ["listItem", "<ul><li><p>1</p></li><li><p>2</p></li></ul>"],
+  ["tableCell", "<table><tr><td><p>1</p></td></tr><tr><td><p>2</p></td></tr></table>"],
+])("adds one empty %s, however many editors are open", (item, html) => {
+  const { doc } = mountEditor({ html: `<p>before</p>${html}` });
+  const removed = item === "listItem" ? item : "tableRow";
+  const open = () => mountEditor({ doc: copy(doc), options });
+  const [a, b, c, d] = [open(), open(), open(), open()];
+  remove(a.editor, removed, 0);
+  remove(b.editor, removed, 1);
+  const [first, second] = [a, b].map((e) => Y.encodeStateAsUpdate(e.doc)) as [
+    Uint8Array,
+    Uint8Array,
+  ];
+  // Each one repairs the page before it hears of the others, in its own order of arrival.
+  Y.applyUpdate(a.doc, second);
+  Y.applyUpdate(b.doc, first);
+  for (const update of [first, second]) Y.applyUpdate(c.doc, update);
+  for (const update of [second, first]) Y.applyUpdate(d.doc, update);
+  // One goes on writing in it meanwhile.
+  let at = 0;
+  c.editor.state.doc.descendants((node, pos) => {
+    if (node.type.name === item) at = pos + 2;
+  });
+  c.editor.commands.insertContentAt(at, "typed");
+
+  const all = [a, b, c, d];
+  for (const one of all) for (const other of all) if (one !== other) sync(one.doc, other.doc);
+  for (const { editor } of all) {
+    let count = 0;
+    editor.state.doc.descendants((node) => {
+      if (node.type.name === item) count += 1;
+    });
+    expect(count).toBe(1);
+    expect(editor.state.doc.textContent).toBe("beforetyped");
+    expect(editor.getJSON()).toEqual(a.editor.getJSON());
+  }
+});
+
 it("keeps the page when a quote loses its last two paragraphs at once", () => {
   const { a } = merged(
     "<blockquote><p>1</p><p>2</p></blockquote>",
@@ -205,6 +244,17 @@ it("leaves a row covered by the merged cells above as it is", () => {
   expect((again.getXmlFragment("content").get(1) as Y.XmlElement).toString()).not.toMatch(
     /<\/tablecell><\/tablerow><tablerow><tablecell/i,
   );
+});
+
+it("reads a long table once when the page opens (#1004)", () => {
+  const { doc } = mountEditor({
+    html: `<p>a</p><table>${"<tr><td><p>1</p></td></tr>".repeat(50)}</table>`,
+  });
+  const opened = copy(doc);
+  const table = opened.getXmlFragment("content").get(1) as Y.XmlElement;
+  const read = vi.spyOn(table, "toArray");
+  mountEditor({ doc: opened, options });
+  expect(read.mock.calls.length).toBeLessThan(10);
 });
 
 it("deletes the only column left", () => {

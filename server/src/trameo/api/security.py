@@ -341,7 +341,8 @@ class PlainHttpWarningMiddleware:
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if not self.warned and scope["type"] == "http" and scope.get("scheme") == "http":
             path = scope.get("path", "")
-            if path.startswith(("/api/", "/sync")):
+            # The calls the MCP server makes to the API stay inside the process (#977).
+            if path.startswith(("/api/", "/sync")) and not for_model():
                 self.warned = True
                 cookie = (
                     "The session cookie stays Secure: browsers reject it on a site served"

@@ -38,6 +38,7 @@ import { useDocumentTitle } from "./document-title.ts";
 import { CenteredMessage, Header } from "./Header.tsx";
 import { ItemList } from "./ItemList.tsx";
 import { t } from "./i18n.ts";
+import { useMoment } from "./moment.ts";
 import { navigate, navigateToPage } from "./navigation.ts";
 import { useMembers } from "./people.ts";
 import { pageLabel, useProperties, useWorkspace } from "./workspace.tsx";
@@ -158,6 +159,8 @@ export function CollectionView({
     if (collection) setName(collection.name);
   }, [collection]);
   useDocumentTitle(collection?.name ?? t("Collection"));
+  // Rules and sorts may read `today()`.
+  useMoment();
 
   if (!collection || !doc) {
     return (

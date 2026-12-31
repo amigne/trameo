@@ -88,6 +88,31 @@ describe("type change", () => {
     }
   });
 
+  it("counts the values past the most choices as lost, and goes to its end (#1169)", () => {
+    for (const to of ["select", "multiSelect"] as const) {
+      const doc = new Y.Doc();
+      const p = createProperty(doc, "City", "text");
+      const pages = Array.from({ length: 205 }, (_, n) => {
+        const page = createPage(doc);
+        setPropertyValue(doc, page, p, `City ${n}`);
+        return page;
+      });
+      // A name already there needs no choice of its own; of two names, one is left out.
+      const [again, both] = [createPage(doc), createPage(doc)];
+      setPropertyValue(doc, again, p, "city 0");
+      setPropertyValue(doc, both, p, "City 1, City 204");
+      const plan = { converted: 202, empty: 0, lost: 5, partial: 1 };
+      expect(planRetype(doc, p, to)).toEqual(plan);
+      expect(retype(doc, p, to)).toEqual(plan);
+      expect(readProperties(doc).get(p)?.options).toHaveLength(200);
+      expect(raw(doc, pages[204] ?? "")[p]).toBeNull();
+      retype(doc, p, "text");
+      expect(raw(doc, pages[199] ?? "")[p]).toBe("City 199");
+      expect(raw(doc, again)[p]).toBe("City 0");
+      expect(raw(doc, both)[p]).toBe("City 1");
+    }
+  });
+
   it("turns choices into text and back, and several choices into one", () => {
     const doc = new Y.Doc();
     const a = createPage(doc);

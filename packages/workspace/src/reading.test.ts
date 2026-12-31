@@ -33,6 +33,20 @@ describe("reading list", () => {
     });
   });
 
+  it("reads impossible dates and too long addresses as the server does (#968)", () => {
+    const doc = new Y.Doc();
+    const far = save(doc, "far", 1e300);
+    const before = save(doc, "before", -5);
+    const long = save(doc, "x".repeat(4000), 1);
+    (pagesOf(doc).get(far) as Y.Map<unknown>).set(READ_AT, Number.POSITIVE_INFINITY);
+    const tree = readTree(doc);
+    const end = Date.UTC(9999, 11, 31, 23, 59, 59);
+    expect(tree.get(far)?.saved).toMatchObject({ at: end, readAt: end });
+    expect(tree.get(before)?.saved?.at).toBe(0);
+    expect(tree.get(long)?.saved).toBeNull();
+    expect(tree.reading.map((p) => p.id)).toEqual([far, before]);
+  });
+
   it("marks an item as read, then to read", () => {
     const doc = new Y.Doc();
     const id = save(doc, "a", 1);

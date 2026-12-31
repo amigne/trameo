@@ -3,7 +3,7 @@ creates a page from Markdown, writes it and sets its properties; the public docu
 
 import json
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -13,6 +13,7 @@ from tests.conftest import Account
 from tests.test_automation_actions import _apply
 from trameo.api.app import create_app
 from trameo.api.public import PUBLIC_OPERATIONS, public_openapi
+from trameo.documents import NewItem, add_items
 from trameo.documents.properties import PROPERTIES, root_entry
 from trameo.workspaces.service import root_doc_id
 
@@ -146,3 +147,49 @@ async def test_read_only_token_never_writes(client: httpx.AsyncClient, alice: Ac
     )
     assert refused.status_code == 403
     assert refused.json()["code"] == "token_read_only"
+
+
+async def test_a_refused_property_leaves_no_page(client: httpx.AsyncClient, alice: Account) -> None:
+    """#1155: under a page or a database, a new page is written whole or not at all."""
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    created = await client.post("/api/v1/workspaces", headers=alice.headers, json={"name": "Whole"})
+    pages = f"/api/v1/workspaces/{created.json()['id']}/pages"
+    base = uuid4()
+    tree = add_items(Doc(), [NewItem(base, "database", "Base")], None)
+    await services.hub.apply_server_update(root_doc_id(UUID(created.json()["id"])), tree, None)
+    await services.projector.flush()
+
+    def status_column(doc: Doc[Any]) -> None:
+        doc.get(PROPERTIES, type=Map)[PROP] = Map({"name": "Status", "type": "text", "order": "a0"})
+
+    await _apply(services, str(base), status_column)
+    for parent in (None, str(base)):
+        refused = await client.post(
+            pages,
+            headers=alice.headers,
+            json={
+                "title": "Dup",
+                "markdown": "text",
+                "parent_id": parent,
+                "properties": {"Nope": "x"},
+            },
+        )
+        assert refused.status_code == 422, refused.text
+    listed = await client.get(pages, headers=alice.headers)
+    assert [page["title"] for page in listed.json()] == ["Base"]
+    row = await client.post(
+        pages,
+        headers=alice.headers,
+        json={
+            "title": "Row",
+            "markdown": "text",
+            "parent_id": str(base),
+            "properties": {"Status": "done"},
+        },
+    )
+    assert row.status_code == 201, row.text
+    entry = root_entry(await services.load_doc(str(base)), UUID(row.json()["id"]))
+    assert entry is not None
+    assert "done" in str(entry.to_py())
+    shown = await client.get(f"/api/v1/pages/{row.json()['id']}/markdown", headers=alice.headers)
+    assert "text" in shown.text

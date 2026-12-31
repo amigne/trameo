@@ -133,7 +133,7 @@ function CellColorPanel({ editor, close }: ToolbarPanelProps) {
                 className="trameo-color-swatch"
                 data-kind="background"
                 data-color={color ?? "default"}
-                aria-label={`Fond : ${name}`}
+                aria-label={t("Background: {{color}}", { color: name })}
                 aria-pressed={current === color}
                 title={name}
                 onMouseDown={(event) => event.preventDefault()}

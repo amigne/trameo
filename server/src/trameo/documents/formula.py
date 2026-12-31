@@ -438,9 +438,14 @@ _ARITY: dict[str, tuple[int, int]] = {
 
 _DAY_MS = 86_400_000
 _UNIT_MS = {"minutes": 60_000, "hours": 3_600_000, "days": _DAY_MS, "weeks": 7 * _DAY_MS}
-_DATE = re.compile(r"(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})Z)?")
+_DATE = re.compile(r"(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})Z)?", re.ASCII)
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
-_TO_NUMBER = re.compile(r"[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?")
+_TO_NUMBER = re.compile(r"[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?", re.ASCII)
+# What JavaScript's `trim` removes: Python's `strip` differs on a few characters.
+_SPACES = (
+    "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
+    "\u2028\u2029\u202f\u205f\u3000\ufeff"
+)
 
 
 def _is_number(value: Value) -> bool:
@@ -559,9 +564,10 @@ def _months_between(a: FormulaDate, b: FormulaDate) -> int:
 
 def number_text(value: float) -> str:
     """A number as JavaScript's `String(n)` writes it."""
-    if value == int(value) and abs(value) < 1e21:
+    if value == int(value) and abs(value) < 2**53:
         return str(int(value))
-    text = repr(float(value))
+    # The shortest digits that give the number back, then zeros: not its exact value.
+    text = repr(float(value)).removesuffix(".0")
     if "e" not in text:
         return text
     if 1e-6 <= abs(value) < 1e21:
@@ -752,7 +758,7 @@ def _to_number(args: list[Value], ctx: Context) -> Value:
         return a
     if isinstance(a, bool):
         return 1 if a else 0
-    raw = _text(a).strip().replace(",", ".", 1)
+    raw = _text(a).strip(_SPACES).replace(",", ".", 1)
     if not _TO_NUMBER.fullmatch(raw):
         return None
     number = float(raw)
@@ -783,7 +789,7 @@ def _to_date(args: list[Value], ctx: Context) -> Value:
     a = args[0]
     if a is None or isinstance(a, FormulaDate):
         return a
-    value = FormulaDate(_text(a).strip())
+    value = FormulaDate(_text(a).strip(_SPACES))
     _moment(value)
     return value
 
@@ -835,7 +841,7 @@ _FUNCTIONS: dict[str, _Function] = {
     "length": lambda args, ctx: len(_text(args[0])),
     "upper": lambda args, ctx: _text(args[0]).upper(),
     "lower": lambda args, ctx: _text(args[0]).lower(),
-    "trim": lambda args, ctx: _text(args[0]).strip(),
+    "trim": lambda args, ctx: _text(args[0]).strip(_SPACES),
     "contains": lambda args, ctx: _text(args[1]) in _text(args[0]),
     "replace": _replace,
     "concat": lambda args, ctx: _bounded("".join(formula_text(a) for a in args)),

@@ -15,14 +15,14 @@ import { DATABASE_KIND, readTree, type TreeSnapshot } from "@trameo/workspace";
 import { useState, useSyncExternalStore } from "react";
 import * as Y from "yjs";
 import { registry } from "../modules.ts";
+import { keysToStartOver, USER_KEY } from "./account-keys.ts";
 import { api } from "./api.ts";
 import { pendingFileNames, startFiles, stopFiles } from "./files.ts";
 import { t } from "./i18n.ts";
 import { native, syncTicket } from "./native.ts";
 import { connectSync, stopSync, syncUrl } from "./sync.ts";
+import { hasEnded } from "./unsent.ts";
 import { pageLabel } from "./workspace.tsx";
-
-const KEEP = new Set(["trameo.theme", "trameo.user"]);
 
 function key(account: string): string {
   return `trameo.generation.${account}`;
@@ -59,16 +59,39 @@ export function hasGeneration(account: string): boolean {
   return stored(account) !== null;
 }
 
+/** The account whose copies this device holds, as other tabs left it. */
+function deviceAccount(): string | null {
+  try {
+    const user = JSON.parse(localStorage.getItem(USER_KEY) ?? "null") as { id?: unknown } | null;
+    return typeof user?.id === "string" ? user.id : null;
+  } catch {
+    return null;
+  }
+}
+
 let checking: string | null = null;
-/** Counts the checks of local copies: one that waits ends when another starts. */
+/**
+ * Counts the checks of local copies. Each step of a check first looks whether it is still
+ * the last one: it ends when another starts, or when its account leaves (#1058).
+ */
 let checks = 0;
 
 /** Sync stopped (sign-out, other account): the next start checks again. */
 export function forgetGenerationCheck(): void {
   checking = null;
   checks += 1;
-  if (shown === "checking") show(null);
+  if (shown) show(null);
 }
+
+// The account signed out, or changed, in another tab during a check: this tab, whose sync is
+// stopped, would not learn it by itself (#1058).
+window.addEventListener("storage", (event) => {
+  if (!shown || !checking) return;
+  if (event.key !== null && event.key !== USER_KEY && !hasEnded()) return;
+  if (!hasEnded() && deviceAccount() === checking) return;
+  forgetGenerationCheck();
+  location.reload();
+});
 
 /**
  * Starts sync and the file queue for an account once the generation of its local copies is
@@ -76,8 +99,11 @@ export function forgetGenerationCheck(): void {
  */
 export async function startWithGeneration(account: string): Promise<void> {
   if (checking === account) return;
+  forgetGenerationCheck();
   checking = account;
+  const mine = checks;
   const current = await currentGeneration();
+  if (mine !== checks) return;
   const known = stored(account);
   if (current === null || current === known) {
     connectSync(current ?? known, (next) => void startOver(account, next));
@@ -88,6 +114,7 @@ export async function startWithGeneration(account: string): Promise<void> {
     // First start with the mechanism, or a new device: nothing local, nothing to check.
     const local = await localDocumentIds(account);
     const files = await pendingFileNames(account);
+    if (mine !== checks) return;
     // Another tab of the account may have checked it meanwhile: it stores the generation
     // before opening any local copy, so copies listed here are its own (#171).
     const now = stored(account);
@@ -114,24 +141,28 @@ const MAX_PROBE_WAIT_MS = 60_000;
  * answer: a server that gave no ticket made the page reload in a loop (#1000). Null when the
  * account left meanwhile.
  */
-async function probe(account: string, generation: string): Promise<LocalDocument[] | null> {
-  checks += 1;
-  const mine = checks;
+async function probe(
+  account: string,
+  generation: string,
+  left: () => boolean,
+): Promise<LocalDocument[] | null> {
   for (let wait = 2000; ; wait = Math.min(wait * 2, MAX_PROBE_WAIT_MS)) {
     try {
-      return await probeLocalDocuments({
+      const docs = await probeLocalDocuments({
         url: syncUrl(),
         generation,
         account,
         // As the sync does: without it, a native client was refused and reloaded forever (#960).
         ...(native ? { ticket: syncTicket } : {}),
       });
+      return left() ? null : docs;
     } catch (error) {
+      if (left()) return null;
       if (error instanceof ProbeRefused) throw error;
       console.warn("local copies not compared with the server", error);
     }
     await new Promise((resolve) => setTimeout(resolve, wait));
-    if (mine !== checks) return null;
+    if (left()) return null;
   }
 }
 
@@ -151,12 +182,15 @@ function alone(account: string, erase: () => Promise<void>): Promise<void> {
 async function startOver(account: string, generation: string): Promise<void> {
   stopSync();
   stopFiles();
+  checks += 1;
+  const mine = checks;
+  const left = () => mine !== checks;
   const done = () => stored(account) === generation;
   let docs: LocalDocument[] | null;
   // What is typed from now on would be stored nowhere (#1049).
   show("checking");
   try {
-    docs = await probe(account, generation);
+    docs = await probe(account, generation, left);
   } catch {
     // Session gone or another restore meanwhile: the next start checks again.
     location.reload();
@@ -169,22 +203,29 @@ async function startOver(account: string, generation: string): Promise<void> {
   }
   const lost = docs.filter((d) => d.missing);
   const files = await pendingFileNames(account);
+  if (left()) return;
   if (lost.length > 0 || files.length > 0) {
     await ask({ lost, files, trees: trees(docs) });
   }
-  await alone(account, async () => {
-    if (done()) return;
-    await clearLocalDocuments(account);
-    try {
-      for (const k of Object.keys(localStorage)) {
-        if (k.startsWith("trameo.") && !KEEP.has(k)) localStorage.removeItem(k);
+  try {
+    await alone(account, async () => {
+      if (left() || done()) return;
+      await clearLocalDocuments(account);
+      try {
+        const keys = Object.keys(localStorage);
+        for (const k of keysToStartOver(keys, account, deviceAccount())) {
+          localStorage.removeItem(k);
+        }
+      } catch {
+        // idem
       }
-    } catch {
-      // idem
-    }
-    store(account, generation);
-  });
-  location.reload();
+      store(account, generation);
+    });
+  } catch (error) {
+    // The copies are still there: the generation is not stored, the next start checks again.
+    console.warn("local copies not erased", error);
+  }
+  if (!left()) location.reload();
 }
 
 /**
@@ -299,7 +340,7 @@ function download(text: string): void {
   const url = URL.createObjectURL(new Blob([text], { type: "text/markdown;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;
-  link.download = `trameo-modifications-${new Date().toISOString().slice(0, 10)}.md`;
+  link.download = `trameo-changes-${new Date().toISOString().slice(0, 10)}.md`;
   document.body.append(link);
   link.click();
   link.remove();
@@ -320,33 +361,28 @@ export function GenerationDialog() {
   );
   const [saved, setSaved] = useState(false);
   if (!q) return null;
-  if (q === "checking") {
-    return (
-      <Dialog
-        open
-        onOpenChange={() => {}}
-        title={t("The instance was restored")}
-        description={t(
-          "Trameo is checking the pages kept on this device. This may take a moment, or last until the server answers.",
-        )}
-      >
-        <p role="status" className="text-fg-muted">
-          {t("Checking…")}
-        </p>
-      </Dialog>
-    );
-  }
-  const names = q.lost.map((doc) => describe(doc, q.trees).title);
+  const result = q === "checking" ? null : q;
+  const names = result?.lost.map((doc) => describe(doc, result.trees).title) ?? [];
+  const files = result?.files ?? [];
   return (
     <Dialog
       open
       onOpenChange={() => {}}
+      closable={false}
       title={t("The instance was restored")}
-      description={t(
-        "This device holds changes missing from the restored backup. They will not be sent again: download them if you want to keep them.",
-      )}
+      description={
+        result
+          ? t(
+              "This device holds changes missing from the restored backup. They will not be sent again: download them if you want to keep them.",
+            )
+          : t(
+              "Trameo is checking the pages kept on this device. This may take a moment, or last until the server answers.",
+            )
+      }
     >
-      <div className="flex flex-col gap-3">
+      {/* One region from the check to its result: screen readers announce the list. */}
+      <div role="status" className="flex flex-col gap-3">
+        {!result && <p className="text-fg-muted">{t("Checking…")}</p>}
         {names.length > 0 && (
           <section aria-label={t("Changed pages")}>
             <h3 className="mb-1 font-medium text-fg">
@@ -362,35 +398,37 @@ export function GenerationDialog() {
             </ul>
           </section>
         )}
-        {q.files.length > 0 && (
+        {files.length > 0 && (
           <section aria-label={t("Files not sent")}>
             <h3 className="mb-1 font-medium text-fg">
-              {q.files.length === 1
+              {files.length === 1
                 ? t("1 file not sent yet")
-                : t("{{count}} files not sent yet", { count: q.files.length })}
+                : t("{{count}} files not sent yet", { count: files.length })}
             </h3>
             <ul className="max-h-32 list-disc overflow-y-auto pl-5 text-fg-muted">
-              {q.files.map((name, index) => (
+              {files.map((name, index) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: names may repeat.
                 <li key={index}>{name}</li>
               ))}
             </ul>
           </section>
         )}
-        <div className="flex flex-wrap justify-end gap-2">
+      </div>
+      {result && (
+        <div className="mt-3 flex flex-wrap justify-end gap-2">
           <Button
             onClick={() => {
-              download(lostChangesMarkdown(q.lost, q.files, q.trees));
+              download(lostChangesMarkdown(result.lost, result.files, result.trees));
               setSaved(true);
             }}
           >
             {t("Download (Markdown)")}
           </Button>
-          <Button variant="primary" onClick={q.done}>
+          <Button variant="primary" onClick={result.done}>
             {saved ? t("Continue") : t("Continue without downloading")}
           </Button>
         </div>
-      </div>
+      )}
     </Dialog>
   );
 }

@@ -73,6 +73,28 @@ export {
   setCoverPosition,
 } from "./covers.ts";
 export {
+  CSV_ENCODINGS,
+  CSV_SEPARATORS,
+  CSV_TYPES,
+  type CsvEncoding,
+  type CsvSeparator,
+  type CsvTable,
+  type CsvType,
+  cellReader,
+  detectEncoding,
+  detectSeparator,
+  MAX_CSV_BYTES,
+  MAX_CSV_ROWS,
+  readCsv,
+} from "./csv.ts";
+export {
+  type CsvTarget,
+  columnsFit,
+  importCsv,
+  isFillable,
+  proposeTargets,
+} from "./csv-import.ts";
+export {
   createColumn,
   createDatabase,
   createRow,
@@ -144,6 +166,12 @@ export {
   setListView,
 } from "./listview.ts";
 export {
+  knownFilters,
+  type RowsOffered,
+  rowsLeftOut,
+  setRowsOffered,
+} from "./offered-rows.ts";
+export {
   type CreatePageOptions,
   createFolder,
   createPage,
@@ -161,8 +189,10 @@ export {
   setIcon,
   setLocked,
   setPageWidth,
+  setWorkspacePageWidth,
   titleText,
   trashPage,
+  workspacePageWidth,
 } from "./ops.ts";
 export {
   clampListLimit,
@@ -236,12 +266,14 @@ export {
   setOptionColor,
   setPropertyDisplay,
   setPropertyValue,
+  setRelationFilters,
   setRelationTarget,
   setRequired,
   setSingle,
   timeValue,
   valueType,
 } from "./properties.ts";
+export { inPageOrder, placed, setPropertyOrder } from "./property-order.ts";
 export {
   READ_AT,
   readSaved,

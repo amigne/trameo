@@ -117,6 +117,23 @@ Si le passage change avant que vous acceptiez, ici ou sur un autre appareil, la 
 
 Modifier du texte demande le droit de modifier les pages de l'espace, et une clé que vous pouvez y utiliser.
 
+## Lire une page dans une autre langue
+
+Vous pouvez lire toute page à laquelle vous avez accès dans une autre langue. La page ne change pas, et personne d'autre ne voit votre choix.
+
+1. Dans le menu **Actions sur la page**, choisissez **Traduire la page…**.
+2. Choisissez la **Langue**, puis cliquez sur **Traduire**.
+
+![Une page affichée dans une autre langue, sous le bandeau de la traduction](images/ai-translation.png)
+
+La traduction prend la place de la page. Les liens, images, fichiers, tableaux, bases de données et mises en forme restent à leur place ; le code, les formules, les adresses et les noms des pages liées ne sont pas traduits. **Afficher l'original** revient à la page, où vous pouvez écrire.
+
+- Les traductions sont conservées : rouvrir la même, pour vous ou pour une autre personne, n'envoie rien à un modèle. Les langues déjà traduites sont signalées dans la liste, et les personnes sans clé peuvent les ouvrir.
+- Dès que le titre ou le contenu de la page change, ses traductions ne servent plus. Si l'une d'elles est à l'écran, Trameo indique que la page a changé et propose **Traduire à nouveau**.
+- Une traduction ne s'affiche que complète : si le modèle échoue ou si vous l'arrêtez, rien n'est conservé.
+
+Traduire demande le réseau et une clé que vous pouvez utiliser ici, et respecte les choix faits pour [tenir des dossiers et des pages à l'écart de l'IA](#tenir-des-dossiers-et-des-pages-à-lécart-de-lia).
+
 ## Affiner une proposition
 
 Une page ou un texte proposé par l'assistant peut être corrigé avant que vous l'acceptiez, par exemple « la structure est bonne, mais ajoute une journée à la plage ».
@@ -259,7 +276,7 @@ Les réglages de l'instance sont dans **Administration** › **Assistant IA** :
 - **Adresses privées autorisées** : les adresses de votre réseau que ces URL personnalisées peuvent utiliser, une par ligne ; les autres adresses privées sont refusées.
 - **Modèle préféré de l'assistant** : le modèle utilisé quand une clé y donne accès.
 - **Modèle préféré pour écrire des pages** : de même pour l'écriture de pages ; vide, le modèle préféré de l'assistant est utilisé.
-- **Modèle préféré pour modifier du texte** : de même pour la modification de texte ; vide, le modèle préféré de l'assistant est utilisé.
+- **Modèle préféré pour modifier du texte** : de même pour la modification de texte et la traduction des pages ; vide, le modèle préféré de l'assistant est utilisé.
 - **Modèle préféré pour les images** : le modèle utilisé pour les images quand une clé y donne accès ; vide, le premier modèle d'images de la clé.
 - Les modèles autorisés de chaque fournisseur, séparés par des virgules : laissez vide pour les autoriser tous.
 - **Recherche sémantique** : choisissez un **Modèle d'embedding** parmi ceux des clés de l'instance pour trouver les pages par le sens dans la recherche et permettre à l'assistant de répondre à partir de tout l'espace. Le texte de chaque page des espaces où l'IA est active est alors envoyé au fournisseur de cette clé pour être indexé, puis tenu à jour ; la ligne en dessous indique combien de pages sont indexées et combien attendent. Changer de modèle réindexe toutes les pages ; **Aucun : pas de recherche sémantique** supprime l'index. **La recherche sémantique est active** la met en pause sans supprimer l'index. Pour une clé ajoutée avant, utilisez **Lister à nouveau les modèles** pour que ses modèles d'embedding apparaissent.
@@ -282,6 +299,8 @@ Les réglages de l'instance sont dans **Administration** › **Assistant IA** :
 - La toute fin d'une très longue page n'est pas utilisée par la recherche sémantique.
 - Avec un compte de fournisseur aux limites basses (un compte gratuit, par exemple), la première indexation peut prendre du temps.
 - L'assistant modifie seulement du texte, des listes et des tableaux : un passage qui contient des fichiers, des images, des bases de données, des blocs synchronisés ou des mentions est refusé.
+- Le contenu des bases de données affichées dans une page n'est pas traduit. Une page qui affiche un contenu que l'IA ne peut pas lire (un bloc synchronisé, un modèle de ligne) ne peut pas être traduite.
+- Une traduction faite avec une clé personnelle à une adresse personnalisée ne s'affiche que pour la personne à qui est la clé, pas pour les autres.
 - Les couleurs et surlignages du texte d'un passage modifié ne sont pas conservés.
 - Les modèles d'images sont reconnus à leur nom : un modèle auto-hébergé dont le nom ne dit pas qu'il dessine n'est pas proposé pour les images.
 - Anthropic, Mistral et DeepSeek ne génèrent pas d'images.

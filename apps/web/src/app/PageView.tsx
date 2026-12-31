@@ -21,11 +21,13 @@ import {
   Copy,
   CopyPlus,
   FileArchive,
+  FileCode,
   FileDown,
   FilePlus,
   FolderInput,
   FolderPlus,
   History,
+  Languages,
   LayoutTemplate,
   Link,
   Link2,
@@ -66,6 +68,7 @@ import { useDateHost } from "./dates.ts";
 import { deleteItems } from "./delete-items.ts";
 import { useDocumentTitle } from "./document-title.ts";
 import { duplicateAndOpen } from "./duplicate.ts";
+import { ExportDialog } from "./ExportDialog.tsx";
 import { FolderView, UnsupportedView } from "./FolderView.tsx";
 import { useFileHost } from "./files.ts";
 import { CenteredMessage, Header } from "./Header.tsx";
@@ -93,7 +96,13 @@ import {
 import { AddCoverButton, CoverBanner } from "./PageCover.tsx";
 import { IconHeader } from "./PageIcon.tsx";
 import { createAndOpen, createFolderAndOpen } from "./PageTree.tsx";
-import { PageWidthChoice, widthClass } from "./page-width.tsx";
+import {
+  TranslateDialog,
+  TranslatedPage,
+  type Translation,
+  useTranslationOffered,
+} from "./page-translation.tsx";
+import { PageWidthChoice, shownWidth, widthClass } from "./page-width.tsx";
 import { useAnchorScroll, usePageHost } from "./pagelinks.ts";
 import { usePeopleHost } from "./people.ts";
 import { PresenceAvatars, usePresence } from "./presence.tsx";
@@ -253,6 +262,14 @@ function PageContent({
   const [historyOpen, setHistoryOpen] = useState(() => historyTarget !== null);
   // Linked pages (#98): their panel takes the side of the page like the others.
   const [linksOpen, setLinksOpen] = useState(false);
+  // A translation (#1017) takes the place of the page too, read-only.
+  const [translation, setTranslation] = useState<Translation | null>(null);
+  const [translating, setTranslating] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const offersTranslation = useTranslationOffered(
+    record?.kind === "page" ? (workspace.info?.id ?? null) : null,
+    pageId,
+  );
   const queryClient = useQueryClient();
   const showAssistant = useCallback((open: boolean) => {
     setAssistantOpen(open);
@@ -460,6 +477,8 @@ function PageContent({
       const doc = entry.kind === "root" ? root : entry.doc_id === rowOf ? row.document?.doc : null;
       if (doc) restoreEntry(doc, pageId, entry.values);
     }
+    // The content is written by the editor, which a translation replaces (#1152).
+    setTranslation(null);
     setHistoryTarget(null);
     // The restore is a version of its own: the list shows it once the server has it.
     window.setTimeout(
@@ -589,7 +608,7 @@ function PageContent({
                 {canWrite && !inTrash && (
                   <>
                     <MenuSeparator />
-                    <PageWidthChoice doc={root} id={pageId} width={record.width} />
+                    <PageWidthChoice doc={root} record={record} />
                     <MenuSeparator />
                   </>
                 )}
@@ -624,6 +643,14 @@ function PageContent({
                         {t("Edit the page with the assistant…")}
                       </MenuItem>
                     )}
+                    <MenuSeparator />
+                  </>
+                )}
+                {!inTrash && record.kind === "page" && offersTranslation && (
+                  <>
+                    <MenuItem icon={Languages} onSelect={() => setTranslating(true)}>
+                      {t("Translate the page…")}
+                    </MenuItem>
                     <MenuSeparator />
                   </>
                 )}
@@ -663,6 +690,11 @@ function PageContent({
                 >
                   {t("Export with the files (.zip)")}
                 </MenuItem>
+                {!inTrash && workspace.info && (
+                  <MenuItem icon={FileCode} onSelect={() => setExporting(true)}>
+                    {t("Export as HTML…")}
+                  </MenuItem>
+                )}
                 {instance.data?.pdf_export === "server" ? (
                   <MenuItem icon={Printer} onSelect={() => void downloadPdf(pageId, label)}>
                     {t("Export as PDF")}
@@ -670,7 +702,11 @@ function PageContent({
                 ) : (
                   <MenuItem
                     icon={Printer}
-                    onSelect={() => window.setTimeout(() => window.print(), 0)}
+                    onSelect={() => {
+                      // An export is of the page itself.
+                      setTranslation(null);
+                      window.setTimeout(() => window.print(), 0);
+                    }}
                   >
                     {t("Export as PDF (print)")}
                   </MenuItem>
@@ -729,6 +765,30 @@ function PageContent({
         onOpenChange={setMoving}
         filing={aside}
       />
+      {workspace.info && (
+        <ExportDialog
+          workspaceId={workspace.info.id}
+          workspaceName={workspace.info.name}
+          format="html"
+          page={{ id: pageId, title: label, choice: tree.children(pageId).length > 0 }}
+          open={exporting}
+          onOpenChange={setExporting}
+        />
+      )}
+      {workspace.info && (
+        <TranslateDialog
+          workspaceId={workspace.info.id}
+          pageId={pageId}
+          open={translating}
+          language={translation?.language ?? null}
+          onOpenChange={setTranslating}
+          onTranslated={(made) => {
+            setTranslating(false);
+            setHistoryTarget(null);
+            setTranslation(made);
+          }}
+        />
+      )}
       <ApplyTemplateDialog root={root} pageId={pageId} open={applying} onOpenChange={setApplying} />
       {isTemplate && !inTrash && (
         <div
@@ -783,10 +843,32 @@ function PageContent({
               target={historyTarget}
               hosts={{ files, pages, people, dates, databases, synced }}
               properties={properties}
-              widthClass={widthClass[record.width]}
+              widthClass={widthClass[shownWidth(root, record)]}
               canRestore={editable && page.denied === null}
               onRestore={restoreVersion}
               onClose={() => setHistoryTarget(null)}
+            />
+          ) : translation && workspace.info ? (
+            <TranslatedPage
+              workspaceId={workspace.info.id}
+              pageId={pageId}
+              translation={translation}
+              title={`${record.title}\n${record.description}`}
+              icon={
+                record.icon && (
+                  <IconHeader
+                    icon={record.icon}
+                    editable={false}
+                    onChange={() => {}}
+                    label={label}
+                    overlap={false}
+                  />
+                )
+              }
+              hosts={{ files, pages, people, dates, databases }}
+              widthClass={widthClass[record.width]}
+              onAgain={() => setTranslating(true)}
+              onClose={() => setTranslation(null)}
             />
           ) : (
             <>
@@ -800,11 +882,11 @@ function PageContent({
                 />
               )}
               <div
-                data-page-width={record.width}
+                data-page-width={shownWidth(root, record)}
                 className={cn(
                   "mx-auto px-6 pb-32 sm:px-12 print:max-w-none print:p-0",
                   record.cover ? (record.icon ? "pt-0" : "pt-8") : "pt-16",
-                  widthClass[record.width],
+                  widthClass[shownWidth(root, record)],
                 )}
               >
                 <IconHeader

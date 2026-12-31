@@ -449,18 +449,7 @@ class OAuthService:
         ):
             await self._forget_code(digest)
             raise InvalidGrant("Invalid, expired or used authorization code")
-        async with self._engine.begin() as conn:
-            replaced = (
-                await conn.execute(
-                    delete(ApiToken)
-                    .where(
-                        ApiToken.user_id == row.user_id,
-                        ApiToken.oauth_client_id == client.id,
-                    )
-                    .returning(ApiToken.token_hash)
-                )
-            ).scalars()
-            digests = [bytes(d) for d in replaced]
+        digests: list[bytes] = []
         refresh = REFRESH_PREFIX + secrets.token_urlsafe(32)
         try:
             secret, token = await self._tokens.create(
@@ -471,6 +460,7 @@ class OAuthService:
                 expires_at=now + ACCESS_LIFETIME,
                 oauth=(client.id, token_hash(refresh), now + REFRESH_LIFETIME),
                 code=digest,
+                replaced=digests,
             )
         except IdentityError as exc:
             await self._forget_code(digest)

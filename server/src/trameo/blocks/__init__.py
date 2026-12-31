@@ -13,6 +13,7 @@ from trameo.blocks.files import (
     file_id,
     file_names,
 )
+from trameo.blocks.html import HtmlContext
 from trameo.blocks.markdown import escape_line_start, escape_markdown, stable_json
 from trameo.blocks.registry import (
     ENTRY_POINT_GROUP,
@@ -45,6 +46,7 @@ __all__ = [
     "BlockModule",
     "BlockRegistry",
     "DuplicateBlockError",
+    "HtmlContext",
     "LoadSynced",
     "MarkConverter",
     "MarkdownContext",

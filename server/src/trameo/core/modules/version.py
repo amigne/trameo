@@ -7,7 +7,7 @@ comparators separated by commas or spaces: `^1.0`, `~1.2`, `>=1.0,<2`, `1.0.0`, 
 
 import re
 
-API_VERSION = "1.0.0"
+API_VERSION = "1.1.0"
 
 _VERSION = re.compile(r"^(\d+)(?:\.(\d+))?(?:\.(\d+))?$")
 _COMPARATOR = re.compile(r"^(\^|~|>=|<=|>|<|=)?\s*(\S+)$")

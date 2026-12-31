@@ -9,6 +9,8 @@ import { t } from "./i18n.ts";
 type Params = Record<string, unknown>;
 
 const MESSAGES: Record<string, (params: Params) => string> = {
+  // Not from the server: it gave no answer (`answered`, `api.ts`)
+  unreachable: () => t("Cannot reach the server. Try again when the network is back."),
   // Codes reachable from the interface that had no translation (#557)
   ambiguous_credentials: () => t("Send either a token or a session cookie, not both."),
   conflict: () => t("This module uses a name already taken by an installed module."),
@@ -42,6 +44,7 @@ const MESSAGES: Record<string, (params: Params) => string> = {
   password_too_short: (p) => t("At least {{min}} characters", p),
   password_too_long: (p) => t("At most {{max}} characters", p),
   too_many_attempts: () => t("Too many attempts"),
+  too_many_requests: () => t("Too many requests, try again in a moment"),
   too_many_attempts_wait: () => t("Too many attempts, try again in a few minutes"),
   server_busy: () => t("The server is busy, try again in a moment"),
   session_not_found: () => t("Session not found"),
@@ -115,6 +118,7 @@ const MESSAGES: Record<string, (params: Params) => string> = {
   // Exports
   export_not_found: () => t("Unknown export"),
   export_not_ready: () => t("The export is not available: prepare it again."),
+  export_busy: () => t("Other exports are still being prepared: try again in a moment."),
   export_failed: () => t("Unexpected error during the export (see the worker's log)."),
   export_interrupted: () => t("The export was interrupted: start it again."),
   // Imports
@@ -166,6 +170,8 @@ const MESSAGES: Record<string, (params: Params) => string> = {
   ai_workspace_disabled: () => t("AI is turned off in this workspace."),
   ai_page_disabled: () => t("AI is turned off for this page."),
   ai_no_local_key: () => t("Only local models may read this page, and none can be used here."),
+  ai_conversation_local_only: () =>
+    t("This conversation can only be continued with a local model."),
   ai_no_key: () => t("No AI key can be used here."),
   ai_key_not_found: () => t("AI key not found"),
   ai_provider_refused: (p) => reasonText(String(p.reason ?? "")),
@@ -229,6 +235,18 @@ export function reasonText(reason: string): string {
       return t("This provider does not generate images.");
     case "stopped":
       return t("Stopped.");
+    case "page_restricted":
+      return t("This page shows content that AI may not read here: it cannot be translated.");
+    case "page_too_long":
+      return t("This page is too long to be translated.");
+    case "page_empty":
+      return t("There is no text to translate in this page.");
+    case "translation_incomplete":
+      return t(
+        "The model could not translate the whole page: nothing was kept. Try again, or choose another model.",
+      );
+    case "quota_exceeded":
+      return t("The quota of this key ran out before the end: nothing was kept.");
     case "bad_database":
       return t("The assistant proposed a database that cannot be read. Ask again.");
     default:

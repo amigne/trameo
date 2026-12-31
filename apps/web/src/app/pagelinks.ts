@@ -14,6 +14,7 @@ import { useEffect, useMemo, useRef } from "react";
 import * as Y from "yjs";
 import { t } from "./i18n.ts";
 import { navigateToPage, useHash } from "./navigation.ts";
+import { useRowsNotOffered } from "./offered-rows.ts";
 import { openPageLinkMenu } from "./page-link-menu.tsx";
 import { PageList } from "./page-list.tsx";
 import { linkMatches, pathOf } from "./search-results.ts";
@@ -64,6 +65,9 @@ export function usePageHost(from: string | null = null): PageHost | null {
   const origin = useRef(from);
   origin.current = from;
   const listeners = useRef(new Set<() => void>());
+  const notOffered = useRowsNotOffered();
+  const leftOut = useRef(notOffered);
+  leftOut.current = notOffered;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: links are notified on every new tree.
   useEffect(() => {
@@ -75,10 +79,12 @@ export function usePageHost(from: string | null = null): PageHost | null {
     return {
       search(query, limit = 12) {
         const tree = current.current;
-        return linkMatches(tree, query, limit, origin.current).flatMap(({ record, alias }) => {
-          const page = this.get(record.id);
-          return page ? [{ ...page, alias, path: pathOf(tree, record.id) }] : [];
-        });
+        return linkMatches(tree, query, limit, origin.current, leftOut.current()).flatMap(
+          ({ record, alias }) => {
+            const page = this.get(record.id);
+            return page ? [{ ...page, alias, path: pathOf(tree, record.id) }] : [];
+          },
+        );
       },
       get(id) {
         const record = current.current.get(id);

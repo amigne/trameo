@@ -19,6 +19,7 @@ import {
   readProperties,
   setPropertyDisplay,
 } from "./properties.ts";
+import { copyPropertyOrder } from "./property-order.ts";
 import { pagesOf, TEMPLATE } from "./schema.ts";
 import { copyTemplateAttributes, templateChain } from "./templates.ts";
 import { readTree, type TreeSnapshot } from "./tree.ts";
@@ -65,7 +66,7 @@ export function createRow(
  * the columns; its values are kept in the database document like a row's.
  */
 export function createRowTemplate(root: Y.Doc, db: Y.Doc, databaseId: string, title = ""): string {
-  const id = createRow(root, db, databaseId, { title });
+  const id = createRow(root, db, databaseId, { title, width: "narrow" });
   root.transact(() => (pagesOf(root).get(id) as Y.Map<unknown>).set(TEMPLATE, true));
   return id;
 }
@@ -95,6 +96,11 @@ export function createRowFromTemplate(
     copyTemplateAttributes(root, ancestor, id, false, false);
     if (!(to instanceof Y.Map)) continue;
     if (own) {
+      // Of the same columns: their order in its page too (#396).
+      const [source, target] = [pagesOf(root).get(ancestor), pagesOf(root).get(id)];
+      if (source instanceof Y.Map && target instanceof Y.Map) {
+        root.transact(() => copyPropertyOrder(source, target));
+      }
       const from = rows.get(ancestor);
       if (!(from instanceof Y.Map)) continue;
       db.transact(() => {

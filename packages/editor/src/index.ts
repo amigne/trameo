@@ -142,6 +142,7 @@ export {
   moveListItem,
 } from "./list-drop.ts";
 export { escapeLineStart, escapeMarkdown, indentLines, stableJson } from "./markdown.ts";
+export { insertable } from "./marks.ts";
 export {
   migrateFragment,
   migrateTree,

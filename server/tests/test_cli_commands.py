@@ -57,6 +57,10 @@ class FakeService:
     def health(self) -> Any:
         return type("Health", (), {"status": "ok", "message": "last backup proven"})()
 
+    def require(self, name: str) -> None:
+        if name not in self.layout.infos:
+            raise BackupError(f"no backup named {name!r}")
+
     def backups(self) -> list[BackupInfo]:
         return list(self.layout.infos.values())
 
@@ -114,7 +118,7 @@ def test_backup_run_list_and_verify(
     cli.main(["backup", "run"])
     out = capsys.readouterr().out
     assert "b3" in out
-    assert "2.5 Mo" in out
+    assert "2.5 MB" in out
     assert "✓ dump" in out
     service.outcome = "failed"
     with pytest.raises(SystemExit) as failed:
@@ -135,6 +139,13 @@ def test_backup_run_list_and_verify(
     with pytest.raises(SystemExit) as refused:
         cli.main(["backup", "verify", "b2"])
     assert refused.value.code == 1
+
+
+@pytest.mark.parametrize("action", ["verify", "restore"])
+def test_an_unknown_backup_is_named(service: FakeService, action: str) -> None:
+    with pytest.raises(SystemExit, match="refused: no backup named 'b9'"):
+        cli.main(["backup", action, "b9"])
+    assert service.restored == []
 
 
 def test_backup_restore_asks_for_yes(

@@ -285,15 +285,25 @@ jobs:
           VERSION: ${{ needs.check.outputs.version }}
         run: |
           owner="${GITHUB_REPOSITORY_OWNER,,}"
+          # Only the files that were made: some need keys the repository may not have (#980).
+          files() { # files <title> <name> <file> [<name> <file>]…
+            local title=$1 list=() name
+            shift
+            while [ $# -gt 0 ]; do
+              name="Trameo-${VERSION}-$2"
+              if [ -f "installers/$name" ]; then list+=("- $1: \`$name\`"); fi
+              shift 2
+            done
+            if [ ${#list[@]} -eq 0 ]; then return; fi
+            printf '%s\n' "## $title" "" "${list[@]}" "" "Below; see the user guide." ""
+          }
           images=$(printf '%s\n' \
             "## Docker images" "" \
             "- \`ghcr.io/${owner}/trameo-server:${VERSION}\`" \
             "- \`ghcr.io/${owner}/trameo-web:${VERSION}\`" "" \
             "Update: \`TRAMEO_VERSION=${VERSION}\` in \`.env\`, then \`docker compose pull && docker compose up -d\`." "" \
-            "## Applications" "" \
-            "Windows (\`Trameo-${VERSION}-windows-x64-setup.exe\`) and Android (\`Trameo-${VERSION}-android-arm64.apk\`), below: see the user guide." "" \
-            "## Browser add-on" "" \
-            "Firefox (\`Trameo-${VERSION}-firefox.xpi\`), and Chrome, Edge and Brave (\`Trameo-${VERSION}-chromium.zip\`), below: see the user guide." "" \
+            "$(files "Applications" "Windows" "windows-x64-setup.exe" "Android" "android-arm64.apk")" "" \
+            "$(files "Browser add-on" "Firefox" "firefox.xpi" "Chrome, Edge and Brave" "chromium.zip")" "" \
             "## API" "" \
             "The reference of the public API: \`trameo-openapi.json\`, below.")
           flags=()

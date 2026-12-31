@@ -5,7 +5,7 @@ workspace. In V1, only workspaces carry entries and only users receive them: res
 comes down to the user's direct entry on the workspace.
 """
 
-from collections.abc import Collection
+from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass
 from typing import cast
 from uuid import UUID
@@ -42,9 +42,20 @@ class Membership:
     role: Role
 
 
+async def _all(_conn: AsyncConnection, user_ids: Collection[UUID]) -> set[UUID]:
+    return set(user_ids)
+
+
 class AccessService:
-    def __init__(self, engine: AsyncEngine) -> None:
+    """`active`: the accounts, among those given, that are not disabled."""
+
+    def __init__(
+        self,
+        engine: AsyncEngine,
+        active: Callable[[AsyncConnection, Collection[UUID]], Awaitable[set[UUID]]] = _all,
+    ) -> None:
         self._engine = engine
+        self._active = active
 
     async def workspace_role(self, user_id: UUID, workspace_id: UUID) -> Role | None:
         """The role `user_id` may use in this request: the stored one, capped by the
@@ -242,8 +253,11 @@ class AccessService:
                 )
             )
 
-    @staticmethod
-    async def _ensure_other_owner(conn: AsyncConnection, workspace_id: UUID, user_id: UUID) -> None:
+    async def _ensure_other_owner(
+        self, conn: AsyncConnection, workspace_id: UUID, user_id: UUID
+    ) -> None:
+        """Refuses when nobody else could manage the workspace: a disabled account does not
+        count (#900)."""
         rows = await conn.execute(
             select(AclEntry.principal_id).where(
                 AclEntry.resource_type == WORKSPACE,
@@ -252,5 +266,5 @@ class AccessService:
             )
         )
         owners = set(rows.scalars())
-        if owners == {user_id}:
+        if user_id in owners and not await self._active(conn, owners - {user_id}):
             raise LastOwner("The workspace must keep at least one owner")

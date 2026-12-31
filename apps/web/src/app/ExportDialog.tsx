@@ -1,7 +1,8 @@
 /**
- * Export of the whole workspace, prepared by the worker and downloadable for a day: a zip
- * of `.md` files and attached files (#12, ADR 0029), or a Trameo archive that moves the
- * workspace to another Trameo server (#11, ADR 0034).
+ * Exports prepared by the worker and downloadable for a day: the whole workspace as a zip of
+ * `.md` files and attached files (#12, ADR 0029), as a Trameo archive that moves it to another
+ * Trameo server (#11, ADR 0034), or as a zip of HTML files (#101, ADR 0064), which a page or a
+ * folder has too.
  */
 import type { Schemas } from "@trameo/api-client";
 import { formatSize } from "@trameo/editor";
@@ -9,7 +10,7 @@ import { currentFormats, dateTimeFormat } from "@trameo/i18n";
 import { Button, cn, Dialog } from "@trameo/ui";
 import { CheckCircle2, Download, FileArchive, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
-import { api } from "./api.ts";
+import { answered, api } from "./api.ts";
 import { serverMessage } from "./errors.ts";
 import { t } from "./i18n.ts";
 import { errorMessage } from "./session.tsx";
@@ -27,45 +28,88 @@ function waiting(job: ExportJob): boolean {
   return job.status === "pending" || job.status === "running";
 }
 
+export interface ExportedPage {
+  id: string;
+  title: string;
+  /** Whether it can be exported alone, or with what is under it. */
+  choice: boolean;
+}
+
+const TITLES: Record<ExportFormat, () => string> = {
+  markdown: () => t("Export as Markdown"),
+  trameo: () => t("Export as a Trameo archive"),
+  html: () => t("Export as HTML"),
+};
+
+function about(format: ExportFormat): string {
+  if (format === "trameo")
+    return t(
+      "A .trameo file with everything in the workspace: pages, folders, databases, tags, properties, collections, templates, comments, the trash and the attached files. Another Trameo server imports it as a new workspace, without losing anything.",
+    );
+  if (format === "html")
+    return t(
+      "A .zip of pages that any browser opens, without Trameo and without a network: attached files beside them, links between pages kept. Anyone who gets the file can read them.",
+    );
+  return t(
+    "A .zip of the whole workspace: folders and pages as Markdown files (a page with subpages also gets a folder), attached files beside them, links between pages kept. Title, tags, icon, dates and properties are in each file's YAML header. Obsidian opens it as a vault, and Trameo can import it again.",
+  );
+}
+
 export function ExportDialog({
   workspaceId,
   workspaceName,
   format = "markdown",
+  page = null,
   open,
   onOpenChange,
 }: {
   workspaceId: string;
   workspaceName: string;
   format?: ExportFormat;
+  /** The page, folder or database exported as HTML, instead of the whole workspace. */
+  page?: ExportedPage | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const [stage, setStage] = useState<Stage>({ kind: "loading" });
   const jobId = stage.kind === "job" ? stage.job.id : null;
   const running = stage.kind === "job" && waiting(stage.job);
+  const [subpages, setSubpages] = useState(true);
+  const pageId = page?.id ?? null;
 
   // On opening: the latest export still waiting or downloadable, if any.
   useEffect(() => {
     if (!open) return;
     let active = true;
     setStage({ kind: "loading" });
-    void api
-      .GET("/api/v1/workspaces/{workspace_id}/exports", {
-        params: { path: { workspace_id: workspaceId }, query: { format } },
-      })
-      .then(({ data }) => {
-        if (!active) return;
-        const latest = data?.[0];
-        setStage(
-          latest && (waiting(latest) || latest.status === "done")
-            ? { kind: "job", job: latest }
-            : { kind: "idle" },
+    const recent = pageId
+      ? answered(
+          api.GET("/api/v1/pages/{page_id}/exports", { params: { path: { page_id: pageId } } }),
+        )
+      : answered(
+          api.GET("/api/v1/workspaces/{workspace_id}/exports", {
+            params: { path: { workspace_id: workspaceId }, query: { format } },
+          }),
         );
-      });
+    void recent.then(({ data, error }) => {
+      if (!active) return;
+      if (error) {
+        setStage({ kind: "error", message: errorMessage(error) });
+        return;
+      }
+      // An export of a page takes a moment, and the page may have changed: only one being
+      // made is shown again.
+      const latest = data?.find((job) => !pageId || waiting(job));
+      setStage(
+        latest && (waiting(latest) || latest.status === "done")
+          ? { kind: "job", job: latest }
+          : { kind: "idle" },
+      );
+    });
     return () => {
       active = false;
     };
-  }, [open, workspaceId, format]);
+  }, [open, workspaceId, format, pageId]);
 
   // Progress: the status is read again every second until the archive is ready.
   useEffect(() => {
@@ -84,9 +128,17 @@ export function ExportDialog({
   }, [jobId, running]);
 
   async function start() {
-    const { data, error } = await api.POST("/api/v1/workspaces/{workspace_id}/exports", {
-      params: { path: { workspace_id: workspaceId }, query: { format } },
-    });
+    const { data, error } = pageId
+      ? await answered(
+          api.POST("/api/v1/pages/{page_id}/exports", {
+            params: { path: { page_id: pageId }, query: { subpages: subpages || !page?.choice } },
+          }),
+        )
+      : await answered(
+          api.POST("/api/v1/workspaces/{workspace_id}/exports", {
+            params: { path: { workspace_id: workspaceId }, query: { format } },
+          }),
+        );
     if (data) setStage({ kind: "job", job: data });
     else setStage({ kind: "error", message: errorMessage(error, t("The export failed.")) });
   }
@@ -95,23 +147,25 @@ export function ExportDialog({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title={format === "trameo" ? t("Export as a Trameo archive") : t("Export as Markdown")}
-      description={workspaceName}
+      title={TITLES[format]()}
+      description={page?.title ?? workspaceName}
     >
       <div className="flex flex-col gap-4 text-sm">
-        <p className="text-fg-muted">
-          {format === "trameo"
-            ? t(
-                "A .trameo file with everything in the workspace: pages, folders, databases, tags, properties, collections, templates, comments, the trash and the attached files. Another Trameo server imports it as a new workspace, without losing anything.",
-              )
-            : t(
-                "A .zip of the whole workspace: folders and pages as Markdown files (a page with subpages also gets a folder), attached files beside them, links between pages kept. Title, tags, icon, dates and properties are in each file's YAML header. Obsidian opens it as a vault, and Trameo can import it again.",
-              )}
-        </p>
+        <p className="text-fg-muted">{about(format)}</p>
         {stage.kind === "loading" ? null : stage.kind === "job" ? (
           <JobView job={stage.job} onAgain={start} />
         ) : (
           <>
+            {page?.choice && (
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={subpages}
+                  onChange={(event) => setSubpages(event.target.checked)}
+                />
+                {t("With its subpages")}
+              </label>
+            )}
             {stage.kind === "error" && (
               <p role="alert" className="text-danger">
                 {stage.message}

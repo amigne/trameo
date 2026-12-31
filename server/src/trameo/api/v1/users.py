@@ -102,6 +102,7 @@ async def deletion_preview(services: Services, user: UserInfo) -> DeletionPrevie
     memberships = await services.access.memberships_of(user.id)
     found = await services.workspaces.get_many([m.workspace_id for m in memberships])
     owners_of = await services.access.owners_of(list(found))
+    accounts = await services.identity.users_by_ids(list(set().union(*owners_of.values())))
     personal: WorkspaceName | None = None
     handed_over: list[WorkspaceName] = []
     left: list[WorkspaceName] = []
@@ -114,7 +115,9 @@ async def deletion_preview(services: Services, user: UserInfo) -> DeletionPrevie
             personal = item
             continue
         owners = owners_of.get(workspace.id, set())
-        (handed_over if owners == {user.id} else left).append(item)
+        # A disabled owner cannot take it over (#900).
+        others = [i for i in owners - {user.id} if i in accounts and not accounts[i].disabled]
+        (handed_over if user.id in owners and not others else left).append(item)
     return DeletionPreview(personal_workspace=personal, handed_over=handed_over, left=left)
 
 

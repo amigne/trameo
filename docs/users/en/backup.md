@@ -115,21 +115,24 @@ The PostgreSQL account must be able to create a database. It can with the `postg
 
 A backup on the same disk protects neither from a failure of that disk, nor from theft, nor from fire. _Copy the `backups` volume elsewhere_, every day, after the time of the backup.
 
-Its content suits an incremental copy: dated folders and files that never change. A few ways:
+Copy two other things with it, which no backup holds (section 1): the `modules` volume, when modules are installed, and the `.env` file. This file holds keys: keep its copy in a safe place, apart from the backups.
+
+The content of the `backups` volume suits an incremental copy: dated folders and files that never change. A few ways:
 
 - restic or borg to another server or an object storage (S3, B2…), with encryption;
 - rsync to a NAS:
 
   ```bash
   rsync -a --delete /var/lib/docker/volumes/trameo_backups/_data/ nas:/backups/trameo/
+  rsync -a --delete /var/lib/docker/volumes/trameo_modules/_data/ nas:/backups/trameo-modules/
   ```
 
 - mount a network share as the `backups` volume in `docker-compose.yml`.
 
-The path of the volume depends on the Docker installation:
+The paths of the volumes depend on the Docker installation:
 
 ```bash
-docker volume inspect trameo_backups --format '{{ .Mountpoint }}'
+docker volume inspect trameo_backups trameo_modules --format '{{ .Mountpoint }}'
 ```
 
 ## 5. Encrypting the backups
@@ -193,7 +196,7 @@ An attached file `blobs/sha256/ab/cd/<digest>.<key id>` opens the same way; its 
 Before 0.4.0, backups were encrypted with `TRAMEO_BACKUP_KEY` (secret key), or `TRAMEO_BACKUP_PUBLIC_KEY` and `TRAMEO_BACKUP_PRIVATE_KEY`. These keys are deprecated:
 
 - set `TRAMEO_BACKUP_RECIPIENTS`, and keep the former keys: new backups are encrypted with age, and the former keys only read back the older backups, until the retention removes them. Then remove them from `.env`;
-- alone, the former keys still encrypt new backups, with a warning in the worker's log, until 0.6.0. Backups in the former format can be read back until 1.0.0.
+- alone, the former keys still encrypt new backups, with a warning in the worker's log, until 0.7.0. Backups in the former format can be read back until 1.0.0.
 
 ## 6. Restoring
 

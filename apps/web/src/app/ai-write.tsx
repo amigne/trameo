@@ -6,7 +6,7 @@
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Schemas } from "@trameo/api-client";
-import type { Editor } from "@trameo/editor";
+import { type Editor, insertable } from "@trameo/editor";
 import { Button, cn, Dialog } from "@trameo/ui";
 import {
   Check,
@@ -282,7 +282,7 @@ export function useWriter() {
 export function insertBlocks(editor: Editor, blocks: unknown[], at: number | null = null): boolean {
   let content: ReturnType<Editor["schema"]["nodeFromJSON"]>["content"];
   try {
-    const doc = editor.schema.nodeFromJSON({ type: "doc", content: blocks });
+    const doc = editor.schema.nodeFromJSON({ type: "doc", content: insertable(blocks) });
     doc.check();
     content = doc.content;
   } catch {

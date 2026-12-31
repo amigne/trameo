@@ -83,16 +83,20 @@ describe("arborescence", () => {
 });
 
 describe("page width", () => {
-  it('is "narrow" by default and writes nothing for it', () => {
+  it('is "narrow" by default, and written once chosen', () => {
     const doc = new Y.Doc();
     const id = createPage(doc, { title: "A" });
     const get = () => readTree(doc).get(id)?.width;
+    const stored = () => doc.getMap<Y.Map<unknown>>("pages").get(id)?.get("width");
     expect(get()).toBe("narrow");
+    expect(stored()).toBeUndefined();
     setPageWidth(doc, id, "full");
     expect(get()).toBe("full");
     setPageWidth(doc, id, "narrow");
     expect(get()).toBe("narrow");
-    expect(doc.getMap<Y.Map<unknown>>("pages").get(id)?.has("width")).toBe(false);
+    expect(stored()).toBe("narrow");
+    setPageWidth(doc, id, null);
+    expect(stored()).toBeUndefined();
   });
 
   it('is "wide" by default for a database, which can still be narrow (#198)', () => {
@@ -106,7 +110,7 @@ describe("page width", () => {
     expect(stored()).toBe("narrow");
     setPageWidth(doc, id, "wide");
     expect(get()).toBe("wide");
-    expect(stored()).toBeUndefined();
+    expect(stored()).toBe("wide");
   });
 
   it('an unknown value (newer version) reads as "narrow"', () => {

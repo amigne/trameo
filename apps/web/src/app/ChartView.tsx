@@ -184,8 +184,11 @@ function BarChart({ drawn, horizontal }: { drawn: Drawn; horizontal: boolean }) 
   };
   const tip = (s: number, g: number, v: number) =>
     several
-      ? `${groupNames[g]} · ${label(data.series[s] as ChartKey, seriesColumn)} : ${format(v)}`
-      : `${groupNames[g]} : ${format(v)}`;
+      ? t("{{name}}: {{value}}", {
+          name: `${groupNames[g]} · ${label(data.series[s] as ChartKey, seriesColumn)}`,
+          value: format(v),
+        })
+      : t("{{name}}: {{value}}", { name: groupNames[g], value: format(v) });
 
   if (horizontal) {
     const left = Math.min(160, Math.max(60, width * 0.28));
@@ -376,8 +379,11 @@ function LineChart({ drawn, area }: { drawn: Drawn; area: boolean }) {
                 <circle key={g} cx={x(g)} cy={y(v)} r={3} fill={stroke}>
                   <title>
                     {data.series.length > 1
-                      ? `${groupNames[g]} · ${label(data.series[s] as ChartKey, seriesColumn)} : ${format(v)}`
-                      : `${groupNames[g]} : ${format(v)}`}
+                      ? t("{{name}}: {{value}}", {
+                          name: `${groupNames[g]} · ${label(data.series[s] as ChartKey, seriesColumn)}`,
+                          value: format(v),
+                        })
+                      : t("{{name}}: {{value}}", { name: groupNames[g], value: format(v) })}
                   </title>
                 </circle>
               ),
@@ -417,7 +423,13 @@ function PieChart({ drawn, donut }: { drawn: Drawn; donut: boolean }) {
               <g key={slice.group.key || "none"}>
                 <circle cx={r} cy={r} r={r} fill={fill} />
                 {donut && <circle cx={r} cy={r} r={inner} className="fill-bg" />}
-                <title>{`${name} : ${format(slice.value)} (${share})`}</title>
+                <title>
+                  {t("{{name}}: {{value}} ({{share}})", {
+                    name,
+                    value: format(slice.value),
+                    share,
+                  })}
+                </title>
               </g>
             );
           }
@@ -436,7 +448,9 @@ function PieChart({ drawn, donut }: { drawn: Drawn; donut: boolean }) {
               className="stroke-bg"
               strokeWidth={1.5}
             >
-              <title>{`${name} : ${format(slice.value)} (${share})`}</title>
+              <title>
+                {t("{{name}}: {{value}} ({{share}})", { name, value: format(slice.value), share })}
+              </title>
             </path>
           );
         })}

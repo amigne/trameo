@@ -94,6 +94,8 @@ function closeness(tree: TreeSnapshot, from: string | null): (id: string) => [nu
   };
 }
 
+const NONE: ReadonlySet<string> = new Set();
+
 /**
  * Pages and databases (#135) for the `[[` search, best first. A page found by an alias comes under that alias
  * and, unless its title matches as well, again under its title right after: the link can
@@ -106,6 +108,8 @@ export function linkMatches(
   query: string,
   limit = 12,
   from: string | null = null,
+  /** Rows their database does not offer (#1010). */
+  leftOut: ReadonlySet<string> = NONE,
 ): LinkMatch[] {
   const q = fold(query);
   const rankOf = (name: string) =>
@@ -121,6 +125,7 @@ export function linkMatches(
     if (
       (record.kind !== "page" && record.kind !== "database") ||
       record.isTemplate ||
+      leftOut.has(record.id) ||
       tree.isInTrash(record.id)
     )
       continue;

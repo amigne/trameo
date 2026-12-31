@@ -14,7 +14,7 @@ import {
   useMemo,
   useRef,
 } from "react";
-import { keysOfPreviousAccount } from "./account-keys.ts";
+import { keysOfPreviousAccount, USER_KEY } from "./account-keys.ts";
 import { api } from "./api.ts";
 import { serverMessage } from "./errors.ts";
 import { startFiles, stopFiles } from "./files.ts";
@@ -29,8 +29,6 @@ import { startSync, stopSync } from "./sync.ts";
 import { hasEnded, hasUnsent, keysOfEndedSession, markEnded } from "./unsent.ts";
 
 export type User = Schemas["UserOut"];
-
-const USER_KEY = "trameo.user";
 
 function cachedUser(): User | null {
   try {

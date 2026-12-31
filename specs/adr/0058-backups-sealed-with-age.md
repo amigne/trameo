@@ -28,7 +28,7 @@ ADR 0047 seals backups with a format of its own: chunks under AES-256-GCM, the k
 ### Former format
 
 - With recipients set, the former keys (`TRAMEO_BACKUP_KEY`, or `TRAMEO_BACKUP_PUBLIC_KEY` and `TRAMEO_BACKUP_PRIVATE_KEY`) only read back the backups they sealed, until the retention removes them. They no longer conflict with the new settings.
-- Without recipients, the former keys still seal new backups, with a deprecation warning at the worker's start, until 0.6.0, which refuses them for sealing.
+- Without recipients, the former keys still seal new backups, with a deprecation warning at the worker's start, until 0.7.0, which refuses them for sealing (0.6.0 was planned first; postponed so that no server loses its backups by updating, #1175).
 - Reading backups in the former format stays until 1.0.0, so that a backup kept off-site can be restored.
 - `trameo backup keys` no longer makes keys in the former format.
 

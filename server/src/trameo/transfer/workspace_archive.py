@@ -7,12 +7,18 @@ The archive is a zip:
                            of documents, files and people
     documents/root.json    the root document of the workspace (tree, tags, properties…)
     documents/<id>.json    every other document: pages, databases, synced contents
+    comments/<id>.json     the comments of a page
+    states/<id>            a page with comments on passages, as Yjs stores it
     files/<id>             the attached files the documents cite
 
 Each document is written as the shared types it holds, with their type (`encode_doc`):
 nothing the Yjs schema stores is left out, blocks and fields unknown to this version
 included. On import, the documents and files get new ids, and every mention of the old
 ones is rewritten (`remap`); people are matched to accounts by e-mail.
+
+A comment on a passage gives its place by the items of the Yjs document of the page, which a
+document written again does not have: the page comes in both forms, and the import takes the
+second one when it holds exactly the same thing (`decode_state`, #1237).
 
 Pure functions, no database: the export job and the import runner feed them documents.
 """
@@ -27,6 +33,10 @@ from uuid import UUID
 
 from pycrdt import Array, Doc, Map, Text, XmlElement, XmlFragment, XmlText
 
+from trameo.core.errors import unexpected
+from trameo.core.page_width import DEFAULT_PAGE_WIDTH, PAGE_WIDTHS, PageWidth
+from trameo.core.trial import FREE_STEPS, affordable, steps_of
+from trameo.core.update_shape import shape_of
 from trameo.transfer.archive import Archive, ArchiveError
 
 FORMAT = "trameo-workspace"
@@ -70,6 +80,14 @@ _UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}
 
 def document_path(doc_id: str) -> str:
     return f"documents/{doc_id}.json"
+
+
+def comments_path(page_id: str) -> str:
+    return f"comments/{page_id}.json"
+
+
+def state_path(page_id: str) -> str:
+    return f"states/{page_id}"
 
 
 def file_path(file_id: str) -> str:
@@ -247,6 +265,33 @@ def decode_doc(data: Mapping[str, Any]) -> Doc[Any]:
         with doc.transaction():
             _fill(doc.get(name, type=kind), value)
     return doc
+
+
+# The state vector of an empty document.
+_NOTHING: Final = b"\x00"
+# Items of the Yjs state of a page, past which the page is made again from its JSON.
+MAX_ITEMS: Final = 500_000
+
+
+def decode_state(state: bytes, data: Mapping[str, Any]) -> Doc[Any] | None:
+    """The document as Yjs stored it, with the items its comments point at; None unless it
+    holds exactly `data`, what `encode_doc` wrote of it, and nothing that waits."""
+    try:
+        shape = shape_of(state, _NOTHING, ROOT_TYPES)
+        if shape.items > MAX_ITEMS:
+            return None
+        steps = steps_of(shape.loose, shape.items, shape.cuts, len(state), shape.values)
+        if steps > FREE_STEPS and not affordable([state]):
+            return None
+        doc: Doc[Any] = Doc()
+        doc.apply_update(state)
+        same = json.loads(json.dumps(encode_doc(doc))) == data
+    except BaseException as exc:
+        # Whatever the check or pycrdt refuses, its own faults included.
+        if not unexpected(exc):
+            raise
+        return None
+    return doc if same else None
 
 
 # ----------------------------------------------------------------------------- ids
@@ -475,6 +520,10 @@ class Manifest:
     documents: tuple[ArchivedDocument, ...]
     files: tuple[ArchivedFile, ...]
     people: tuple[ArchivedPerson, ...]
+    # Width of the new pages (#1039); an archive made before has none.
+    default_page_width: PageWidth = DEFAULT_PAGE_WIDTH
+    # Pages with comments (#1237): apart from the documents, for the versions before.
+    comments: tuple[str, ...] = ()
 
     def as_json(self) -> dict[str, Any]:
         return {
@@ -482,8 +531,13 @@ class Manifest:
             "version": VERSION,
             "trameo": self.trameo,
             "exported_at": self.exported_at,
-            "workspace": {"id": self.workspace_id, "name": self.name},
+            "workspace": {
+                "id": self.workspace_id,
+                "name": self.name,
+                "default_page_width": self.default_page_width,
+            },
             "documents": [{"id": d.id, "kind": d.kind} for d in self.documents],
+            "comments": list(self.comments),
             "files": [
                 {"id": f.id, "name": f.name, "media_type": f.media_type, "size": f.size}
                 for f in self.files
@@ -532,6 +586,7 @@ def parse_manifest(raw: bytes) -> Manifest:
             ArchivedPerson(_uuid_text(p["id"]), str(p.get("name") or ""), str(p.get("email") or ""))
             for p in data.get("people", [])
         )
+        width = workspace.get("default_page_width")
         manifest = Manifest(
             workspace_id=_uuid_text(workspace["id"]),
             name=str(workspace["name"]),
@@ -540,6 +595,8 @@ def parse_manifest(raw: bytes) -> Manifest:
             documents=documents,
             files=files,
             people=people,
+            default_page_width=width if width in PAGE_WIDTHS else DEFAULT_PAGE_WIDTH,
+            comments=tuple(dict.fromkeys(_uuid_text(i) for i in data.get("comments", []))),
         )
     except KeyError, TypeError, ValueError:
         raise _bad() from None
@@ -560,7 +617,22 @@ def read_manifest(archive: Archive) -> Manifest:
 
 def read_document(archive: Archive, doc_id: str) -> dict[str, Any] | None:
     """A document of the archive as written by `encode_doc`; None if it is missing."""
-    entry = archive.get(document_path(doc_id))
+    return _read_encoded(archive, document_path(doc_id))
+
+
+def read_comments(archive: Archive, page_id: str) -> dict[str, Any] | None:
+    """The comments of a page as written by `encode_doc`; None if they are missing."""
+    return _read_encoded(archive, comments_path(page_id))
+
+
+def read_state(archive: Archive, page_id: str) -> bytes | None:
+    """A page as Yjs stored it, when the archive has it."""
+    entry = archive.get(state_path(page_id))
+    return None if entry is None or entry.size > MAX_DOCUMENT else entry.read()
+
+
+def _read_encoded(archive: Archive, path: str) -> dict[str, Any] | None:
+    entry = archive.get(path)
     if entry is None:
         return None
     if entry.size > MAX_DOCUMENT:
@@ -589,14 +661,19 @@ __all__ = [
     "ArchivedFile",
     "ArchivedPerson",
     "Manifest",
+    "comments_path",
     "decode_doc",
+    "decode_state",
     "document_path",
     "encode_doc",
     "file_path",
     "mentioned_ids",
     "parse_manifest",
+    "read_comments",
     "read_document",
     "read_manifest",
+    "read_state",
     "remap",
+    "state_path",
     "unknown_roots",
 ]

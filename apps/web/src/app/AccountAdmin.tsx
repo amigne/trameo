@@ -22,7 +22,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useState } from "react";
-import { api } from "./api.ts";
+import { answered, api } from "./api.ts";
 import { CopyField } from "./CopyField.tsx";
 import { t } from "./i18n.ts";
 import { errorMessage, useSession, useUser } from "./session.tsx";
@@ -67,10 +67,12 @@ export function AccountsSection({ open }: { open: boolean }) {
 
   const update = useMutation({
     mutationFn: async ({ id, ...body }: { id: string; is_admin?: boolean; disabled?: boolean }) => {
-      const { data, error } = await api.PATCH("/api/v1/users/{user_id}", {
-        params: { path: { user_id: id } },
-        body,
-      });
+      const { data, error } = await answered(
+        api.PATCH("/api/v1/users/{user_id}", {
+          params: { path: { user_id: id } },
+          body,
+        }),
+      );
       if (error || !data) throw new ShownError(errorMessage(error));
       return data;
     },
@@ -86,9 +88,11 @@ export function AccountsSection({ open }: { open: boolean }) {
 
   const resetPassword = useMutation({
     mutationFn: async (account: Account) => {
-      const { data, error } = await api.POST("/api/v1/users/{user_id}/password", {
-        params: { path: { user_id: account.id } },
-      });
+      const { data, error } = await answered(
+        api.POST("/api/v1/users/{user_id}/password", {
+          params: { path: { user_id: account.id } },
+        }),
+      );
       if (error || !data) throw new ShownError(errorMessage(error));
       return { account, password: data.password };
     },
@@ -102,9 +106,11 @@ export function AccountsSection({ open }: { open: boolean }) {
   const askDelete = async (account: Account) => {
     setError(null);
     setPending({ kind: "delete", account });
-    const { data, error } = await api.GET("/api/v1/users/{user_id}/deletion", {
-      params: { path: { user_id: account.id } },
-    });
+    const { data, error } = await answered(
+      api.GET("/api/v1/users/{user_id}/deletion", {
+        params: { path: { user_id: account.id } },
+      }),
+    );
     if (error || !data) {
       setPending(null);
       setError(errorMessage(error));
@@ -115,9 +121,11 @@ export function AccountsSection({ open }: { open: boolean }) {
 
   const remove = useMutation({
     mutationFn: async (account: Account) => {
-      const { error } = await api.DELETE("/api/v1/users/{user_id}", {
-        params: { path: { user_id: account.id } },
-      });
+      const { error } = await answered(
+        api.DELETE("/api/v1/users/{user_id}", {
+          params: { path: { user_id: account.id } },
+        }),
+      );
       if (error) throw new ShownError(errorMessage(error));
     },
     onSuccess: async () => {

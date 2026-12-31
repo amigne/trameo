@@ -11,10 +11,12 @@ import * as Y from "yjs";
 import { t } from "./i18n.ts";
 import {
   addOption,
+  cleanPropertyName,
   type FileValue,
   isComputedType,
   isDate,
   type KnownPropertyType,
+  MAX_OPTIONS,
   MAX_TEXT_VALUE,
   normalizeValue,
   PROP_PREFIX,
@@ -36,10 +38,11 @@ export interface RetypePlan {
   readonly partial: number;
 }
 
-const TRUE = new Set(["oui", "vrai", "true", "yes", "x", "1", "✓"]);
-const FALSE = new Set(["non", "faux", "false", "no", "0", ""]);
-const URL = /^https?:\/\/\S+$/;
-const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+export const TRUE = new Set(["oui", "vrai", "true", "yes", "x", "1", "✓"]);
+export const FALSE = new Set(["non", "faux", "false", "no", "0", ""]);
+export const URL = /^https?:\/\/\S+$/;
+// No dot inside a part of the domain: a long text is read once.
+export const EMAIL = /^[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)+$/;
 const FR_DATE = /^(\d{1,2})[./](\d{1,2})[./](\d{4})$/;
 
 /** A member of the workspace, for person values. */
@@ -48,7 +51,8 @@ export interface Person {
   readonly name: string;
 }
 
-function fold(text: string): string {
+/** A name to compare: accents and case ignored. */
+export function fold(text: string): string {
   return text
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")
@@ -211,6 +215,58 @@ function entries(doc: Y.Doc, id: string): [Y.Map<unknown>, unknown][] {
   return out;
 }
 
+/** Each value converted, null when empty. The names past the most choices a property may
+ * have are left out here (#1169): writing them would fail halfway. */
+function conversions(
+  doc: Y.Doc,
+  id: string,
+  to: KnownPropertyType,
+  people: readonly Person[],
+  titles: (id: string) => string,
+): { from: PropertyRecord; values: [Y.Map<unknown>, Converted | null][] } {
+  const from = readProperties(doc).get(id);
+  if (!from) throw new Error(`unknown property: ${id}`);
+  if (isComputedType(from.type) || isComputedType(to)) {
+    throw new Error(`a computed property is never retyped: ${id}`);
+  }
+  const choices = new Set(from.options.map((option) => option.name.toLowerCase()));
+  const fits = (name: string) => {
+    const key = cleanPropertyName(name).toLowerCase();
+    if (key === "") return false;
+    if (choices.size < MAX_OPTIONS) choices.add(key);
+    return choices.has(key);
+  };
+  const values = entries(doc, id).map(([entry, raw]): [Y.Map<unknown>, Converted | null] => {
+    const value = normalizeValue(from, raw);
+    if (value === undefined) return [entry, null];
+    const result = convert(from, value, to, people, titles);
+    if (result.kind !== "names") return [entry, result];
+    const names = result.names.filter(fits);
+    if (names.length === 0) return [entry, { kind: "lost" }];
+    return [
+      entry,
+      { ...result, names, partial: result.partial || names.length < result.names.length },
+    ];
+  });
+  return { from, values };
+}
+
+function count(values: readonly [unknown, Converted | null][]): RetypePlan {
+  let converted = 0;
+  let empty = 0;
+  let lost = 0;
+  let partial = 0;
+  for (const [, result] of values) {
+    if (result === null) empty += 1;
+    else if (result.kind === "lost") lost += 1;
+    else {
+      converted += 1;
+      if (result.partial) partial += 1;
+    }
+  }
+  return { converted, empty, lost, partial };
+}
+
 /** What a type change would do to the values. */
 export function planRetype(
   doc: Y.Doc,
@@ -219,29 +275,7 @@ export function planRetype(
   people: readonly Person[] = [],
   titles: (id: string) => string = pageTitles(doc),
 ): RetypePlan {
-  const from = readProperties(doc).get(id);
-  if (!from) throw new Error(`unknown property: ${id}`);
-  if (isComputedType(from.type) || isComputedType(to)) {
-    throw new Error(`a computed property is never retyped: ${id}`);
-  }
-  let converted = 0;
-  let empty = 0;
-  let lost = 0;
-  let partial = 0;
-  for (const [, raw] of entries(doc, id)) {
-    const value = normalizeValue(from, raw);
-    if (value === undefined) {
-      empty += 1;
-      continue;
-    }
-    const result = convert(from, value, to, people, titles);
-    if (result.kind === "lost") lost += 1;
-    else {
-      converted += 1;
-      if (result.partial) partial += 1;
-    }
-  }
-  return { converted, empty, lost, partial };
+  return count(conversions(doc, id, to, people, titles).values);
 }
 
 /** Changes the type of a property and converts its values (see `planRetype`). */
@@ -252,25 +286,19 @@ export function retype(
   people: readonly Person[] = [],
   titles: (id: string) => string = pageTitles(doc),
 ): RetypePlan {
-  const from = readProperties(doc).get(id);
-  if (!from) throw new Error(`unknown property: ${id}`);
-  if (isComputedType(from.type) || isComputedType(to)) {
-    throw new Error(`a computed property is never retyped: ${id}`);
-  }
+  const { from, values } = conversions(doc, id, to, people, titles);
   if (from.type === to) return { converted: 0, empty: 0, lost: 0, partial: 0 };
-  const plan = planRetype(doc, id, to, people, titles);
   const key = PROP_PREFIX + id;
-  const values = entries(doc, id).map(([entry, raw]) => {
-    const value = normalizeValue(from, raw);
-    return [entry, value === undefined ? null : convert(from, value, to, people, titles)] as const;
-  });
   doc.transact(() => {
     const definition = propertiesOf(doc).get(id);
     if (!definition) return;
     definition.set("type", to);
     if (to !== "number") definition.delete("numberFormat");
     if (to !== "person" && to !== "relation") definition.delete("single");
-    if (to !== "relation") definition.delete("relationTo");
+    if (to !== "relation") {
+      definition.delete("relationTo");
+      definition.delete("relationFilters");
+    }
     if (!isSelect(to)) definition.delete("options");
     else if (!(definition.get("options") instanceof Y.Map)) definition.set("options", new Y.Map());
     for (const [entry, result] of values) {
@@ -285,5 +313,5 @@ export function retype(
       }
     }
   });
-  return plan;
+  return count(values);
 }

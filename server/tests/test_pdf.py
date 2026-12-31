@@ -7,6 +7,7 @@ from typing import Any
 import httpx
 import pytest
 from fastapi import FastAPI
+from sqlalchemy import text
 
 from tests.conftest import Account, MakeAccount, attach_page
 from trameo.api.v1.pages import _unwrap_synced
@@ -166,6 +167,21 @@ async def test_pdf_of_a_page(
     bob = await make_account()
     hidden = await client.get(f"/api/v1/pages/{page_id}/pdf", headers=bob.headers)
     assert hidden.status_code == 404
+
+
+@pytest.mark.parametrize("what", ["pdf", "print-content"])
+async def test_a_page_in_the_trash_is_not_exported(
+    migrated: str, app: FastAPI, client: httpx.AsyncClient, alice: Account, what: str
+) -> None:
+    """#871: as for the Markdown and CSV exports."""
+    page_id = await attach_page(migrated, alice.workspace_id)
+    async with app.state.services.engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE pages SET trashed_at = now(), in_trash = true WHERE id = :id"),
+            {"id": page_id},
+        )
+    refused = await client.get(f"/api/v1/pages/{page_id}/{what}", headers=alice.headers)
+    assert (refused.status_code, refused.json()["code"]) == (404, "page_not_found")
 
 
 async def test_rendering_failure(

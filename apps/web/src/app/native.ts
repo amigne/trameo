@@ -109,6 +109,37 @@ export async function saveFrom(path: string, name: string): Promise<void> {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
+/** Whether an address is the content of an attached file, on the server or kept on the device. */
+function isFileContent(href: string): boolean {
+  const url = new URL(href, location.href);
+  if (url.protocol === "blob:") return true;
+  return url.origin === location.origin && url.pathname.startsWith("/api/v1/files/");
+}
+
+/**
+ * The application opens no window: a link that shows a file in a new tab of a browser saves it
+ * instead (#902). `data-file` is the name of the file. Returns how to stop.
+ */
+export function saveOpenedFiles(target: Document): () => void {
+  const save = (event: MouseEvent) => {
+    if (event.type === "auxclick" && event.button !== 1) return;
+    const link =
+      event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
+    if (link?.target !== "_blank" || !isFileContent(link.href)) return;
+    event.preventDefault();
+    const copy = target.createElement("a");
+    copy.href = link.href;
+    copy.download = link.dataset.file ?? "";
+    copy.click();
+  };
+  target.addEventListener("click", save, true);
+  target.addEventListener("auxclick", save, true);
+  return () => {
+    target.removeEventListener("click", save, true);
+    target.removeEventListener("auxclick", save, true);
+  };
+}
+
 /** A ticket for the next sync connection; null once the token is refused. */
 export async function syncTicket(): Promise<string | null> {
   const { data, response } = await api.POST("/api/v1/sync/ticket");

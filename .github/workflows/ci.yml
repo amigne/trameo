@@ -295,6 +295,8 @@ jobs:
         run: node scripts/e2e/touch-formatting-bar.mjs
       - name: Contrast of selected text in both themes (#1044)
         run: node scripts/e2e/selection-colors.mjs
+      - name: Arrows of the tab bar
+        run: node scripts/e2e/tab-arrows.mjs
       - name: Title focus after a creation from the sidebar (#434)
         run: node scripts/e2e/title-focus.mjs
       - name: Empty items deleted for good, with Undo (#435)

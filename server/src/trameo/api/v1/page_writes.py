@@ -191,11 +191,17 @@ async def _variables(services: Services, user: SessionUser, title: str) -> dict[
     }
 
 
-async def _set_properties(
-    services: Services, user: SessionUser, workspace_id: UUID, page_id: UUID, values: dict[str, Any]
-) -> None:
+async def _property_updates(
+    services: Services,
+    root: Doc[Any],
+    user: SessionUser,
+    workspace_id: UUID,
+    page_id: UUID,
+    values: dict[str, Any],
+) -> list[tuple[str, bytes]]:
+    """The updates that set the properties of a page, each with its document; `root` holds
+    the page. Nothing is written when a property is unknown or does not fit."""
     root_id = root_doc_id(workspace_id)
-    root = await _copy(services, root_id)
     nodes = {n.id: n for n in read_tree(root)}
     node = nodes.get(page_id)
     parent = nodes.get(node.parent_id) if node is not None and node.parent_id else None
@@ -206,17 +212,26 @@ async def _set_properties(
     try:
         if parent is not None and parent.kind == "database":
             db = await _copy(services, str(parent.id))
-            updates = update_row(root, db, page_id, None, values, user.user.id, members)
-            if updates.db is not None:
-                await services.hub.apply_server_update(str(parent.id), updates.db, user)
-            if updates.root is not None:
-                await services.hub.apply_server_update(root_id, updates.root, user, item=page_id)
+            row = update_row(root, db, page_id, None, values, user.user.id, members)
+            found = [(str(parent.id), row.db), (root_id, row.root)]
         else:
-            update = set_values(root, page_id, values, members, user.user.id)
-            if update is not None:
-                await services.hub.apply_server_update(root_id, update, user, item=page_id)
+            found = [(root_id, set_values(root, page_id, values, members, user.user.id))]
     except (RowError, OperationError) as exc:
         raise _refused(exc) from exc
+    return [(doc_id, update) for doc_id, update in found if update is not None]
+
+
+async def _write_properties(
+    services: Services,
+    user: SessionUser,
+    workspace_id: UUID,
+    page_id: UUID,
+    updates: list[tuple[str, bytes]],
+) -> None:
+    root_id = root_doc_id(workspace_id)
+    for doc_id, update in updates:
+        item = page_id if doc_id == root_id else None
+        await services.hub.apply_server_update(doc_id, update, user, item=item)
 
 
 @router.post(
@@ -239,7 +254,7 @@ async def create(
     """Creates a page, from a template if one is given, with Markdown content and property
     values. `[[Title]]` links point to the pages of the workspace with that title, and
     `[label](/p/<id>)` to the page with that id."""
-    await require(services, user, workspace_id, "write")
+    workspace, _ = await require(services, user, workspace_id, "write")
     for other in (body.parent_id, body.template_id):
         if other is not None:
             page = await services.documents.get_page(other)
@@ -265,6 +280,7 @@ async def create(
             template_id=body.template_id,
             created_by=user.user.id,
             variables=await _variables(services, user, body.title),
+            width=workspace.default_page_width,
         )
         blocks = (
             await template_blocks(
@@ -284,14 +300,19 @@ async def create(
             services, workspace_id, body.markdown, _instance_bases(services, request)
         )
         blocks += more
+    # Before anything is written: a refused property leaves no page behind (#1155).
+    properties = (
+        await _property_updates(services, root, user, workspace_id, page_id, body.properties)
+        if body.properties
+        else []
+    )
     await services.hub.apply_server_update(root_id, update, user)
     await services.projector.flush()
     if blocks:
         content = write_content(Doc(), blocks)
         if content is not None:
             await services.hub.apply_server_update(str(page_id), content, user)
-    if body.properties:
-        await _set_properties(services, user, workspace_id, page_id, body.properties)
+    await _write_properties(services, user, workspace_id, page_id, properties)
     return PageCreatedOut(id=page_id, title=title, warnings=warnings)
 
 
@@ -351,7 +372,9 @@ async def set_properties(
 ) -> PageWrittenOut:
     """Sets property values of a page or a database row, by property name or id."""
     page, _ = await page_access(services, user, page_id, "write")
-    await _set_properties(services, user, page.workspace_id, page_id, body.values)
+    root = await _copy(services, root_doc_id(page.workspace_id))
+    updates = await _property_updates(services, root, user, page.workspace_id, page_id, body.values)
+    await _write_properties(services, user, page.workspace_id, page_id, updates)
     return PageWrittenOut(id=page_id)
 
 

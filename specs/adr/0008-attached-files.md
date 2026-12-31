@@ -90,3 +90,11 @@ The rule above trusted any citation: knowing a file id was enough to read the fi
 - The server writes for nobody but itself; an import writes for the account that started it, so an archive cannot cite a foreign file either.
 - The zip export of a page leaves out a file of another workspace that the reader cannot read.
 - Citations recorded before this change start ungranted.
+
+## Amendment (2026-12-31): files moved inside a workspace
+
+A block cut from one page and pasted into another is a new citation. The rule above refused it to a member who cannot read the other workspace, so a file that every member could see was lost for them (#1070).
+
+- A file that a page of the workspace cites, or has cited, with a granted citation is granted in the other pages of this workspace too, whoever moves it. `attachment_history_refs.granted` remembers it, as long as the page that shared it exists.
+- So removing a file from every page does not take it back from the members of the workspace, who could already read it: they may cite it again.
+- A citation already refused in a page stays refused there, as before.

@@ -16,7 +16,7 @@ from trameo.api.link_rewrite import instance_origin, other_sessions, rewrite_pag
 from trameo.blocks import fragment_to_json
 from trameo.comments.document import comments_doc_id
 from trameo.core.config import Settings
-from trameo.documents.tree import CONTENT, NewItem, add_items
+from trameo.documents.tree import CONTENT, SYNCED, NewItem, add_items
 from trameo.transfer.link_rewrite import Rewritten, rewrite_links
 
 ONE = "0193a000-0000-7000-8000-0000000000b1"
@@ -180,6 +180,26 @@ async def test_the_pages_of_the_instance(app: FastAPI, alice: Account) -> None:
     assert found.links == 1
     assert await stored() == [_paragraph(_link(str(target), "Cible"))]
     assert await _reports(app, source, apply=True) == []
+
+
+async def test_synced_blocks_are_read(app: FastAPI, alice: Account) -> None:
+    services = app.state.services
+    shared, target = uuid4(), uuid4()
+    root: Doc[Any] = Doc()
+    add_items(root, [NewItem(target, "page", "Cible")], None)
+    root.get(SYNCED, type=Map)[str(shared)] = Map({"createdAt": 1.0})
+    await _write(app, alice.root_doc_id, root)
+    await _write(app, str(shared), _page_doc(_paragraph(_text("Cible", f"/p/{target}"))))
+    await _settle(app, alice.workspace_id)
+
+    reports = [
+        report
+        async for report in rewrite_page_links(services, [HOME], apply=True)
+        if report.page_id == shared
+    ]
+    assert [(report.title, report.found.links) for report in reports] == [("Synced block", 1)]
+    doc = (await services.store.load(str(shared))).doc
+    assert _content(doc) == [_paragraph(_link(str(target), "Cible"))]
 
 
 async def test_comments_of_a_page_are_read(app: FastAPI, alice: Account) -> None:

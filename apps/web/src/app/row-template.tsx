@@ -37,6 +37,7 @@ import { useEffect, useMemo, useSyncExternalStore } from "react";
 import * as Y from "yjs";
 import { registry } from "../modules.ts";
 import { t } from "./i18n.ts";
+import { useMoment } from "./moment.ts";
 import { usePageTitles } from "./page-titles.ts";
 import { useMembers } from "./people.ts";
 import { contentTemplateOf } from "./row-template-model.ts";
@@ -122,6 +123,8 @@ function Rendered({
   const members = useMembers();
   const titles = usePageTitles();
   const record = tree.get(pageId);
+  const moment = useMoment();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `moment` is what `today()` and `now()` read.
   const rendered = useMemo(() => {
     if (!record) return null;
     const stamps = {
@@ -137,7 +140,7 @@ function Rendered({
       page: (id) => titles(id) || null,
     });
     return renderRowTemplate(content, variables);
-  }, [record, columns, raw, members.name, titles, content]);
+  }, [record, columns, raw, members.name, titles, content, moment]);
   const key = rendered ? JSON.stringify(rendered.content) : "";
   // biome-ignore lint/correctness/useExhaustiveDependencies: `key` describes the rendered content.
   const doc = useMemo(() => {

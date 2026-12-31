@@ -8,7 +8,8 @@ import { useUiT } from "../i18n.ts";
  * Accessible modal window (Radix): trapped focus, Escape to close, announced title.
  *
  * `size="wide"` is the settings window (`SettingsDialog`): wider, of a fixed height, and
- * its body lays out its own scrolling.
+ * its body lays out its own scrolling. `closable={false}`: no close button, for a window
+ * whose caller ignores `onOpenChange`.
  */
 export function Dialog({
   open,
@@ -18,6 +19,7 @@ export function Dialog({
   children,
   className,
   size = "default",
+  closable = true,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -26,6 +28,7 @@ export function Dialog({
   children: ReactNode;
   className?: string;
   size?: "default" | "wide";
+  closable?: boolean;
 }) {
   const wide = size === "wide";
   const t = useUiT();
@@ -54,12 +57,14 @@ export function Dialog({
                 </RadixDialog.Description>
               )}
             </div>
-            <RadixDialog.Close
-              aria-label={t("Close")}
-              className="-mr-2 grid size-7 shrink-0 place-items-center rounded-md text-fg-muted hover:bg-bg-hover hover:text-fg"
-            >
-              <X className="size-4" />
-            </RadixDialog.Close>
+            {closable && (
+              <RadixDialog.Close
+                aria-label={t("Close")}
+                className="-mr-2 grid size-7 shrink-0 place-items-center rounded-md text-fg-muted hover:bg-bg-hover hover:text-fg"
+              >
+                <X className="size-4" />
+              </RadixDialog.Close>
+            )}
           </div>
           <div
             className={

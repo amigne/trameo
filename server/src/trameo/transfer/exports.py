@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     DateTime,
     ForeignKey,
     Integer,
@@ -30,8 +31,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 from trameo.db.models import Base
 
 ExportStatus = Literal["pending", "running", "done", "failed", "expired"]
-# Markdown files (ADR 0029), or a Trameo archive of the whole workspace (ADR 0034).
-ExportFormat = Literal["markdown", "trameo"]
+# Markdown files (ADR 0029), a Trameo archive of the whole workspace (ADR 0034), or HTML
+# files (ADR 0064).
+ExportFormat = Literal["markdown", "trameo", "html"]
 # How long a finished archive stays downloadable.
 KEEP = timedelta(days=1)
 # An export still running after this long was stopped with its worker.
@@ -48,6 +50,10 @@ class ExportJob(Base):
     user_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"))
     status: Mapped[str] = mapped_column(String(16), default="pending")
     format: Mapped[str] = mapped_column(String(16), default="markdown", server_default="markdown")
+    # The page or folder exported (HTML only), with what is under it or not; NULL: the
+    # whole workspace.
+    page_id: Mapped[UUID | None] = mapped_column(Uuid)
+    subpages: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     done: Mapped[int] = mapped_column(Integer, default=0)
     total: Mapped[int] = mapped_column(Integer, default=0)
     size: Mapped[int] = mapped_column(BigInteger, default=0)
@@ -66,6 +72,8 @@ class ExportInfo:
     user_id: UUID
     status: str
     format: str
+    page_id: UUID | None
+    subpages: bool
     done: int
     total: int
     size: int
@@ -85,7 +93,12 @@ class ExportJobs:
         self._engine = engine
 
     async def create(
-        self, workspace_id: UUID, user_id: UUID, format: ExportFormat = "markdown"
+        self,
+        workspace_id: UUID,
+        user_id: UUID,
+        format: ExportFormat = "markdown",
+        page_id: UUID | None = None,
+        subpages: bool = True,
     ) -> ExportInfo:
         job_id = uuid4()
         async with self._engine.begin() as conn:
@@ -96,6 +109,8 @@ class ExportJobs:
                     user_id=user_id,
                     status="pending",
                     format=format,
+                    page_id=page_id,
+                    subpages=subpages,
                 )
             )
         found = await self.get(job_id)
@@ -109,9 +124,15 @@ class ExportJobs:
         return _info(row) if row is not None else None
 
     async def unfinished(
-        self, workspace_id: UUID, user_id: UUID, format: ExportFormat = "markdown"
+        self,
+        workspace_id: UUID,
+        user_id: UUID,
+        format: ExportFormat = "markdown",
+        page_id: UUID | None = None,
+        subpages: bool = True,
     ) -> ExportInfo | None:
-        """The export of this workspace, in this format, this person is waiting for."""
+        """The export of this workspace (or page), in this format, this person is waiting
+        for."""
         async with self._engine.connect() as conn:
             row = (
                 await conn.execute(
@@ -120,6 +141,8 @@ class ExportJobs:
                         ExportJob.workspace_id == workspace_id,
                         ExportJob.user_id == user_id,
                         ExportJob.format == format,
+                        ExportJob.page_id.is_not_distinct_from(page_id),
+                        ExportJob.subpages == subpages,
                         ExportJob.status.in_(("pending", "running")),
                     )
                     .order_by(ExportJob.created_at.desc())
@@ -134,11 +157,14 @@ class ExportJobs:
         user_id: UUID,
         limit: int = 10,
         format: ExportFormat | None = None,
+        page_id: UUID | None = None,
     ) -> list[ExportInfo]:
-        """The latest exports of a workspace asked by this person (in this format, if
-        given), newest first."""
+        """The latest exports of a workspace (or of one of its pages) asked by this person
+        (in this format, if given), newest first."""
         query = select(ExportJob).where(
-            ExportJob.workspace_id == workspace_id, ExportJob.user_id == user_id
+            ExportJob.workspace_id == workspace_id,
+            ExportJob.user_id == user_id,
+            ExportJob.page_id.is_not_distinct_from(page_id),
         )
         if format is not None:
             query = query.where(ExportJob.format == format)
@@ -151,6 +177,37 @@ class ExportJobs:
             values.setdefault("finished_at", func.now())
         async with self._engine.begin() as conn:
             await conn.execute(update(ExportJob).where(ExportJob.id == job_id).values(**values))
+
+    async def running_pages(self, user_id: UUID) -> int:
+        """How many exports of pages this person is waiting for."""
+        async with self._engine.connect() as conn:
+            return int(
+                await conn.scalar(
+                    select(func.count()).where(
+                        ExportJob.user_id == user_id,
+                        ExportJob.page_id.is_not(None),
+                        ExportJob.status.in_(("pending", "running")),
+                    )
+                )
+                or 0
+            )
+
+    async def replace_pages(self, user_id: UUID) -> list[UUID]:
+        """Marks as expired the ready exports of pages of this person: anyone who may read
+        a page may export it, so each keeps one archive at a time. Returns the ids whose
+        archive can be deleted."""
+        async with self._engine.begin() as conn:
+            rows = await conn.execute(
+                update(ExportJob)
+                .where(
+                    ExportJob.user_id == user_id,
+                    ExportJob.page_id.is_not(None),
+                    ExportJob.status == "done",
+                )
+                .values(status="expired")
+                .returning(ExportJob.id)
+            )
+            return list(rows.scalars())
 
     async def expire(self) -> list[UUID]:
         """Marks as expired the archives older than `KEEP`, and as failed the exports

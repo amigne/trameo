@@ -61,7 +61,7 @@ flowchart LR
 Three processes run from the same Docker image:
 
 - `api`: the REST API (accounts, workspaces, page tree, files, search, AI, administration) and the sync WebSocket gateway, served by Uvicorn. It also computes the projections (section 3.5), writes the Yjs snapshots and runs the imports.
-- `worker`: the procrastinate jobs (section 4.2): semantic indexing, workspace exports, backups, cleanup of files, deleted workspaces, sessions, export archives and finished jobs (kept 7 days), retention of AI conversations.
+- `worker`: the procrastinate jobs (section 4.2): semantic indexing, workspace exports, backups, cleanup of files, deleted workspaces, sessions, export archives and finished jobs (kept 7 days), end of the jobs left by a killed worker, retention of AI conversations.
 - `caddy`: it serves the frontend's static files, handles TLS and forwards `/api`, `/sync` and the OAuth discovery documents (`/.well-known/oauth-*`, #498) to the `api` process.
 
 The optional `gotenberg` service (Compose profile `pdf`) renders PDFs on the server (ADR 0038). The services are on three networks: `data` (PostgreSQL, API, worker), `render` (Gotenberg, API, worker, Caddy; no access to the outside) and the default one (API, worker, Caddy).
@@ -93,6 +93,7 @@ pages: Y.Map<itemId, Y.Map>
   icon       string | null   emoji, or native icon "icon:<name>[:<color>]" (ADR 0011)
   cover      object          cover { fileId, name, position } | { url, position } (ADR 0015)
   description string         short text under the title (ADR 0024)
+  width      string          narrow | wide | full, given when the page is created (#1039); absent: narrow, or wide for a database
   locked     true            read-only until unlocked (absent = unlocked, ADR 0024)
   aliases    [string]        other names of the page: search and `[[` links (ADR 0024)
   listView   object          columns, sort and filters of a folder (ADR 0025)
@@ -103,6 +104,8 @@ pages: Y.Map<itemId, Y.Map>
   savedAt    number          when it was saved (ms)
   readAt     number | null   when it was marked as read (ms; null = to read)
   template   true            a template (ADR 0017); under a database, a row template (ADR 0026)
+  linkRows   "none"          database: its rows are not offered as links to any page (#1010)
+  linkFilters JSON           database: filters of the rows offered there (as those of a view)
   templateParent string      the template it inherits from (ADR 0026)
   trashedAt  number | null   date it was moved to the trash (ms)
   createdAt  number          creation date (ms)
@@ -307,7 +310,7 @@ interface BlockDefinition {
 }
 ```
 
-- **The core blocks are a module like any other** (`packages/blocks-core`): paragraph, headings 1 to 6, bulleted, numbered and task lists (status, due date, person), quote, highlighted code (language, title, line numbers), divider, callout (ten tones, emoji, title, collapsible), table, toggle block, block and inline formula (KaTeX), footnote, link to a page (with anchor), person mention, date (shown in each reader's format), columns, tabs, table of contents, image, video, audio, PDF and file; bold, italic, underline, strikethrough, highlight, text color, superscript, subscript, code and link marks ([ADR 0009](../specs/adr/0009-rich-text-blocks.md), [ADR 0011](../specs/adr/0011-columns-toc-mentions-icons.md), [ADR 0013](../specs/adr/0013-dates-and-tabs.md)).
+- **The core blocks are a module like any other** (`packages/blocks-core`): paragraph, headings 1 to 6, bulleted, numbered and task lists (status, due date, person), quote, highlighted code (language, title, line numbers; Mermaid diagrams, with a wizard that writes their source), divider, callout (ten tones, emoji, title, collapsible), table, toggle block, block and inline formula (KaTeX), footnote, link to a page (with anchor), person mention, date (shown in each reader's format), columns, tabs, table of contents, image, video, audio, PDF and file; bold, italic, underline, strikethrough, highlight, text color, superscript, subscript, code and link marks ([ADR 0009](../specs/adr/0009-rich-text-blocks.md), [ADR 0011](../specs/adr/0011-columns-toc-mentions-icons.md), [ADR 0013](../specs/adr/0013-dates-and-tabs.md)).
 - **Synced blocks** ([ADR 0028](../specs/adr/0028-synced-blocks.md)): a content, a separate Yjs document listed in the `synced` map of the root document, shown by `syncedBlock` nodes; the `SyncedHost` draws a `PageEditor` of that content inside the block. Same workspace only; search and export render it at each location.
 - **Row template content** ([ADR 0051](../specs/adr/0051-row-template-content.md)): a database names one of its row templates (`contentTemplate`); the `templateContent` node of a row only stores its position. The client draws the template filled with the row's values in a read-only `PageEditor` (`RowTemplateHost`); the server renders it before each conversion (exports, PDF, search, assistant, API) with the same engine (`row-template.ts` / `row_template.py`, shared cases).
 - **Links to a block** ([ADR 0030](../specs/adr/0030-block-links.md)): global `blockId` attribute, given on demand ("Copy link to block") and unique within the page; `/p/<page>#<block>` first looks for a block, then for a heading by its text.
@@ -404,16 +407,16 @@ Tools:
 
 The `docker-compose.yml` file at the root describes everything needed to run Trameo, dependencies included. Nothing else needs to be installed, apart from Docker.
 
-| Service     | Image                                                                    | Role                                                           | Volumes                                         |
-| ----------- | ------------------------------------------------------------------------ | -------------------------------------------------------------- | ----------------------------------------------- |
-| `postgres`  | `pgvector/pgvector:1.0.0-pg19-trixie` (PostgreSQL 19 + pgvector)         | Database, search, job queue                                    | `pgdata`                                        |
-| `api`       | `trameo-server` (built from `server/Dockerfile`)                         | REST API and WebSocket sync; runs the migrations at startup    | `files`                                         |
-| `worker`    | `trameo-server` (same image, other command)                              | Background jobs: semantic indexing, exports, backups, cleanups | `files`, `mirror` (reserved, unused), `backups` |
-| `caddy`     | `trameo-web` (built from `deploy/web.Dockerfile`, on the `caddy:2` base) | Static frontend, TLS, proxy to `api`                           | `caddy_data`, `caddy_config`                    |
-| `gotenberg` | `gotenberg/gotenberg` (`pdf` profile, optional)                          | Server-side PDF rendering (ADR 0038)                           | —                                               |
+| Service     | Image                                                                    | Role                                                           | Volumes                                                                |
+| ----------- | ------------------------------------------------------------------------ | -------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `postgres`  | `pgvector/pgvector:1.0.0-pg19-trixie` (PostgreSQL 19 + pgvector)         | Database, search, job queue                                    | `pgdata`                                                               |
+| `api`       | `trameo-server` (built from `server/Dockerfile`)                         | REST API and WebSocket sync; runs the migrations at startup    | `files`, `modules`, `backups` (read-only)                              |
+| `worker`    | `trameo-server` (same image, other command)                              | Background jobs: semantic indexing, exports, backups, cleanups | `files`, `mirror` (reserved, unused), `backups`, `modules` (read-only) |
+| `caddy`     | `trameo-web` (built from `deploy/web.Dockerfile`, on the `caddy:2` base) | Static frontend, TLS, proxy to `api`                           | `caddy_data`, `caddy_config`                                           |
+| `gotenberg` | `gotenberg/gotenberg` (`pdf` profile, optional)                          | Server-side PDF rendering (ADR 0038)                           | —                                                                      |
 
 - **Startup order**: `api` and `worker` wait for `postgres` to be ready (`depends_on` with `condition: service_healthy`, and `pg_isready` as the health check). `caddy` waits for `api` to answer on `/readyz`.
-- **Network**: only `caddy` publishes ports (80 and 443). `postgres` stays on the internal network.
+- **Networks**: only `caddy` publishes ports (80 and 443). Three networks, so that each service only reaches what it needs: `data` (`postgres`, `api`, `worker`), `render` (`gotenberg`, `api`, `worker`, `caddy`; internal, without access to the outside) and `default` (`api`, `worker`, `caddy`).
 - **Behind another proxy** (Traefik, nginx, HAProxy…): `TRAMEO_SITE_ADDRESS=:80`, the proxy terminates TLS and forwards everything to `caddy:80`. `TRAMEO_TRUSTED_PROXIES` must then give the address or network of that proxy (addresses or CIDR ranges separated by spaces, or `private_ranges`): Caddy keeps its `X-Forwarded-For` and `X-Forwarded-Proto` headers. Without it, the API takes the proxy for the client: all users share the same login attempt limit, and the API believes the request arrived over plain HTTP (it logs this once, on the first call in `prod`). On the API side, Uvicorn only trusts these headers when they come from the loopback and from the network the container is attached to, where Caddy runs (`TRAMEO_FORWARDED_ALLOW_IPS` empty, #294); an attached public network is never trusted, and outside a container (`trameo serve` on a host) only the loopback is (#473). If the API is served by another proxy, without the Caddy of the compose file, `TRAMEO_FORWARDED_ALLOW_IPS` gives the address or network of that proxy, never a whole private range: any client in that range could choose its address. At startup in `prod`, the log reports any range wider than a /16 (/64 in IPv6).
 - **Session duration**: a session expires after 30 days without activity (`SESSION_IDLE`, extended at each visit) and, at the latest, 90 days after login (`SESSION_LIFETIME`, #158), even if used every day. The cookie does not last longer than this absolute duration.
 - **Session cookie**: `HttpOnly`, `SameSite=Lax`, and always `Secure` in `prod`, whatever scheme the API sees, so that a proxy configuration error cannot send it in clear text (#146). Outside `prod`, it is `Secure` only for a request that arrived over HTTPS. `TRAMEO_SECURE_COOKIES` forces one or the other; `false` is only for a `prod` instance deliberately served over plain HTTP, with no TLS anywhere, where browsers would refuse a `Secure` cookie.
@@ -445,6 +448,8 @@ The `docker-compose.yml` file at the root describes everything needed to run Tra
 | Docker server, accounts, backup  | `deploy/`, `identity/`, `backup/`                                                                                 |
 | Several workspaces per user      | `workspaces/`, `access/`                                                                                          |
 | Markdown import and export       | `transfer/` (import, ADR 0010), `jobs/exports.py` (workspace export, ADR 0029) + `markdown` of each block         |
+| CSV import, in the browser       | `packages/workspace` (`csv.ts`, `csv-import.ts`), `CsvImportDialog.tsx`                                           |
+| HTML export of pages             | `blocks/html.py`, `blocks/core_html.py`, `documents/html_export.py`, `jobs/exports.py` (ADR 0064)                 |
 | Trameo archive of a workspace    | `transfer/workspace_archive.py`, `jobs/trameo_export.py`, `api/trameo_import.py` (ADR 0034)                       |
 | Presence and cursors             | `sync/hub.py` (state per page, enforced account), `editor/src/presence.ts`, `web/src/app/presence.tsx` (ADR 0039) |
 | Formula columns                  | `workspace/src/formula.ts`, `documents/formula.py`, shared cases `formula-cases.json` (ADR 0040)                  |
@@ -452,6 +457,7 @@ The `docker-compose.yml` file at the root describes everything needed to run Tra
 | Reading list                     | `api/v1/reading_list.py`, `workspace/src/reading.ts`, `web/src/app/reading-list.tsx` (ADR 0060)                   |
 | Browser add-on                   | `apps/addon`: Firefox and Chromium, client of the reading list (ADR 0061)                                         |
 | AI: assistant, writing, images   | `ai/`, `api/v1/ai.py`, `web/src/app/ai*.tsx` (ADR 0032, 0042)                                                     |
+| Translation of a page            | `ai/translation.py`, `api/page_translation.py`, `blocks/translation.py`, `page-translation.tsx` (ADR 0063)        |
 | Semantic search                  | `search/semantic.py`, `jobs/semantic.py`, pgvector (ADR 0033)                                                     |
 
 | Prepared from V1             | How                                                                                 |

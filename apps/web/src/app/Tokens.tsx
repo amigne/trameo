@@ -7,7 +7,7 @@ import { currentFormats, dateTimeFormat, relativeTimeFormat, useFormats } from "
 import { Button, Field, FormError, Input, Select } from "@trameo/ui";
 import { KeyRound, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, type ReactNode, useRef, useState } from "react";
-import { api } from "./api.ts";
+import { answered, api } from "./api.ts";
 import { CopyField } from "./CopyField.tsx";
 import { t } from "./i18n.ts";
 import { errorMessage } from "./session.tsx";
@@ -126,9 +126,11 @@ export function OwnTokensSection() {
   });
 
   const revoke = async (id: string) => {
-    const { error } = await api.DELETE("/api/v1/me/tokens/{token_id}", {
-      params: { path: { token_id: id } },
-    });
+    const { error } = await answered(
+      api.DELETE("/api/v1/me/tokens/{token_id}", {
+        params: { path: { token_id: id } },
+      }),
+    );
     setError(error ? errorMessage(error) : null);
     await queryClient.invalidateQueries({ queryKey: OWN_KEY });
   };
@@ -264,15 +266,17 @@ function NewTokenForm({
       return;
     }
     setBusy(true);
-    const { data, error } = await api.POST("/api/v1/me/tokens", {
-      body: {
-        name,
-        access,
-        workspace_ids: everywhere ? null : [...chosen],
-        expires_at:
-          expiry === "never" ? null : new Date(Date.now() + Number(expiry) * DAY).toISOString(),
-      },
-    });
+    const { data, error } = await answered(
+      api.POST("/api/v1/me/tokens", {
+        body: {
+          name,
+          access,
+          workspace_ids: everywhere ? null : [...chosen],
+          expires_at:
+            expiry === "never" ? null : new Date(Date.now() + Number(expiry) * DAY).toISOString(),
+        },
+      }),
+    );
     setBusy(false);
     if (error || !data) {
       setError(errorMessage(error));
@@ -403,9 +407,11 @@ export function AdminTokensSection({ open }: { open: boolean }) {
   });
 
   const revoke = async (id: string) => {
-    const { error } = await api.DELETE("/api/v1/admin/tokens/{token_id}", {
-      params: { path: { token_id: id } },
-    });
+    const { error } = await answered(
+      api.DELETE("/api/v1/admin/tokens/{token_id}", {
+        params: { path: { token_id: id } },
+      }),
+    );
     setError(error ? errorMessage(error) : null);
     await queryClient.invalidateQueries({ queryKey: ALL_KEY });
   };

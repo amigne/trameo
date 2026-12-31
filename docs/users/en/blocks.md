@@ -69,6 +69,16 @@ Links and scripts written in the source are not kept in the diagram.
 
 ![A Mermaid diagram above its source](images/block-mermaid.png)
 
+#### The diagram wizard
+
+A new diagram opens the **Diagram wizard**, which writes the source for you. Choose a kind of diagram: **Flowchart**, **Sequence diagram**, **Gantt chart**, **Mind map**, **Timeline** or **Pie chart**. **Start from an empty source** and **Start from an example** leave the wizard to write the source by hand.
+
+Fill in the form: the diagram is drawn as you type, and the lines not filled in yet are left out. In a text, <kbd>Enter</kbd> adds a line below. The buttons beside a line move or remove it; in a mind map, two more change its level. A step added at the end of a flowchart is linked to the one before. **Insert the diagram** puts the result in the block.
+
+To change a diagram later, use **Diagram wizard** in the toolbar of the block: the form shows what the source holds. When the source holds something the wizard does not know, such as another kind of diagram or a comment, it says so, and the source is edited in the block.
+
+![The diagram wizard, with the preview of a flowchart](images/diagram-wizard.png)
+
 ## Formulas
 
 Formulas are written in LaTeX.
@@ -177,7 +187,7 @@ Click a date to change it, add a **Time**, or an **End date** to make a range. *
 
 **Link to a page** (`/page-link`), or type `[[` anywhere in the text, even right after a word or a parenthesis, then search the page or the database by its title or one of its aliases. Type `#` after the name of a page to link to one of its headings.
 
-Under each suggestion, the menu shows where the page is: its parent folders and pages, or “Top level of the workspace”. A long path is shortened from the start; point at it to read it in full. This tells apart pages that share a title. Among equally good matches, the pages closest to the one you are editing come first: its subpages, its parent and the pages next to it, then the pages further away in the tree. Headings offered after `#` show the page and its place in the same way.
+Under each suggestion, the menu shows where the page is: its parent folders and pages, or “Top level of the workspace”. A long path is shortened from the start; point at it to read it in full. This tells apart pages that share a title. Among equally good matches, the pages closest to the one you are editing come first: its subpages, its parent and the pages next to it, then the pages further away in the tree. Headings offered after `#` show the page and its place in the same way. A database can offer only some of its rows, or none ([Rows offered in links](databases.md#rows-offered-in-links)).
 
 ![The [[ menu, with the place of each page under its title](images/page-link-menu.png)
 
@@ -203,7 +213,7 @@ For an image:
 - choose **Align left**, **Center** or **Align right**;
 - add an **Alternative text** that describes the image for those who cannot see it.
 
-While a file is being sent, the block shows its progress. A file added without network waits on your device (“Waiting for the network · kept on this device”) and is sent when the connection is back. **Open in a new tab** shows a file in a tab of its own.
+While a file is being sent, the block shows its progress. A file added without network waits on your device (“Waiting for the network · kept on this device”) and is sent when the connection is back. **Open in a new tab** shows a file in a tab of its own; the applications for Windows and Android save it instead.
 
 ## Synced blocks
 

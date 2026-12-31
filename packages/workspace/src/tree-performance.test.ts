@@ -88,11 +88,22 @@ function orders(doc: Y.Doc, parent: string | null): string[] {
     .map((page) => page.title);
 }
 
-// The bounds catch a quadratic walk (tens of seconds at 5,000 pages), with room for a
-// slow CI runner: 558 ms were seen there for what takes 150 ms locally.
-describe("large trees (#552)", () => {
+/** What building the tree takes on an ordinary machine. */
+const BUILDING_MS = 100;
+
+/** The large tree, and how many times slower than an ordinary machine this one built it. */
+function timedLarge() {
+  let built: ReturnType<typeof large> | undefined;
+  const took = timed(() => (built = large()));
+  if (!built) throw new Error("no tree");
+  return { ...built, slowness: Math.max(1, took / BUILDING_MS) };
+}
+
+// The bounds catch a quadratic walk (tens of seconds at 5,000 pages). They follow the speed
+// of the machine: a CI runner may be ten times slower than another.
+describe("large trees (#552)", { timeout: 120_000 }, () => {
   it("lists and empties a large trash quickly", () => {
-    const { doc, branches } = large();
+    const { doc, branches, slowness } = timedLarge();
     for (const branch of branches) trashPage(doc, branch);
     const tree = readTree(doc);
     expect(tree.trash).toHaveLength(50);
@@ -102,9 +113,9 @@ describe("large trees (#552)", () => {
       for (const page of tree.trash) counted += tree.subtree(page.id).length - 1;
     });
     expect(counted).toBe(4950);
-    expect(listing).toBeLessThan(400);
+    expect(listing).toBeLessThan(400 * slowness);
     let removed: string[] = [];
-    expect(timed(() => (removed = emptyTrash(doc)))).toBeLessThan(2000);
+    expect(timed(() => (removed = emptyTrash(doc)))).toBeLessThan(2000 * slowness);
     expect(removed).toHaveLength(5000);
     expect(readTree(doc).pages.size).toBe(0);
   });
@@ -123,7 +134,7 @@ describe("large trees (#552)", () => {
   });
 
   it("moves many pages at once quickly", () => {
-    const { doc, leaves } = large();
+    const { doc, leaves, slowness } = timedLarge();
     const target = createPage(doc, { title: "Target" });
     for (let i = 0; i < 20; i++) createPage(doc, { parent: target, title: `Kept ${i}` });
     const ids = leaves.slice(0, 400);
@@ -137,7 +148,7 @@ describe("large trees (#552)", () => {
         .slice(5, 405)
         .map((page) => page.id),
     ).toEqual(ids);
-    expect(took).toBeLessThan(4000);
+    expect(took).toBeLessThan(4000 * slowness);
   });
 
   it("moves many pages as one by one", () => {

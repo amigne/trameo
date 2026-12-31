@@ -1,13 +1,21 @@
 /**
  * Restoring a past version of an item (#87, ADR 0035): its entry (title, icon, cover,
- * description, width, other titles, tags and property values) is written back as an
+ * description, width, other titles, tags, property values and their order) is written back as an
  * ordinary change, so the restore itself stays in the history. Its place in the tree, the
  * trash, its stamps and settings are left as they are now.
  */
 import * as Y from "yjs";
 import { pagesOf } from "./schema.ts";
 
-const RESTORED = new Set(["title", "icon", "cover", "description", "width", "aliases"]);
+const RESTORED = new Set([
+  "title",
+  "icon",
+  "cover",
+  "description",
+  "width",
+  "aliases",
+  "propOrder",
+]);
 
 /** Whether a field of an entry comes back with a version. */
 export function isRestoredField(key: string): boolean {

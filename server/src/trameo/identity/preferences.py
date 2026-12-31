@@ -10,6 +10,8 @@ from functools import cache
 from typing import Any, Literal, get_args
 from zoneinfo import available_timezones
 
+from trameo.core.page_width import PAGE_WIDTHS, PageWidth
+
 DateFormat = Literal["medium", "numeric", "iso", "long"]
 """"Sep 3, 2026", "03/09/2026", "2026-09-03", "Thursday, September 3, 2026"."""
 
@@ -69,6 +71,12 @@ class Preferences:
     """Width of the sidebar in CSS pixels, chosen by dragging its edge (#325)."""
     scratchpad_days: int = DEFAULT_SCRATCHPAD_DAYS
     """Lifetime of a new scratchpad note, in days (#413): 1 to 31."""
+    journal_width: PageWidth | None = None
+    """Width of a new journal page (#1039). None: the personal workspace's."""
+    scratchpad_width: PageWidth | None = None
+    """Width of a new scratchpad note. None: the personal workspace's."""
+    reading_list_width: PageWidth | None = None
+    """Width of a page saved to the reading list. None: the personal workspace's."""
 
     @classmethod
     def of(cls, raw: object) -> Preferences:
@@ -112,6 +120,10 @@ class Preferences:
         days = raw.get("scratchpad_days")
         if isinstance(days, int) and not isinstance(days, bool) and days >= 1:
             prefs = replace(prefs, scratchpad_days=min(days, MAX_SCRATCHPAD_DAYS))
+        for key in ("journal_width", "scratchpad_width", "reading_list_width"):
+            chosen = raw.get(key)
+            if isinstance(chosen, str) and chosen in PAGE_WIDTHS:
+                prefs = replace(prefs, **{key: chosen})  # type: ignore[arg-type]
         return prefs
 
     def as_json(self) -> dict[str, Any]:
@@ -127,6 +139,9 @@ class Preferences:
             "show_properties": self.show_properties,
             "sidebar_width": self.sidebar_width,
             "scratchpad_days": self.scratchpad_days,
+            "journal_width": self.journal_width,
+            "scratchpad_width": self.scratchpad_width,
+            "reading_list_width": self.reading_list_width,
         }
 
 

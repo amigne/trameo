@@ -6,6 +6,9 @@
  * show. Such a container gets back the least it needs, an empty line, before the editor
  * reads it. It is never deleted: an item another device added to it, not received yet,
  * would go with it.
+ *
+ * Every open editor repairs the page on its own. They all write the same blocks under the
+ * same identifiers (`repairClient`), which Yjs then keeps once (#998).
  */
 import { type Editor, Extension, type JSONContent } from "@tiptap/core";
 import { Fragment, type NodeType, type Node as PMNode, type Schema } from "@tiptap/pm/model";
@@ -52,9 +55,10 @@ function missing(
   type: NodeType,
   children: Fragment,
   schema: Schema,
-  bareTable: boolean,
+  parent: unknown,
 ): { index: number; nodes: Fragment } | null {
-  if (type === schema.nodes.tableRow && bareTable) {
+  // Only a row without cells makes the whole table be read (#1004).
+  if (type === schema.nodes.tableRow && !children.childCount && isBareTable(parent)) {
     const cell = schema.nodes.tableCell?.createAndFill();
     return cell ? { index: 0, nodes: Fragment.from(cell) } : null;
   }
@@ -88,31 +92,76 @@ function toYjs(node: PMNode): Y.XmlElement {
   return element;
 }
 
+/**
+ * The Yjs client under which a repair is written: the same on every device that sees the same
+ * container and adds the same blocks to it, and another as soon as one of them differs. Two
+ * different changes under one identifier would make the devices diverge.
+ */
+function repairClient(container: Container, index: number, nodes: Fragment): number {
+  const parts: unknown[] = [];
+  const own = container._item;
+  parts.push(own ? [own.id.client, own.id.clock] : "root", index, nodes.toJSON());
+  // The children, deleted ones included: these are joined differently from device to device.
+  let last: { client: number; end: number; deleted: boolean; part: unknown[] } | null = null;
+  for (let item = container._start; item; item = item.right) {
+    const { client, clock } = item.id;
+    if (last && last.client === client && last.end === clock && last.deleted === item.deleted) {
+      last.end += item.length;
+      last.part[2] = last.end;
+      continue;
+    }
+    const part: unknown[] = [client, clock, clock + item.length, item.deleted];
+    parts.push(part);
+    last = { client, end: clock + item.length, deleted: item.deleted, part };
+  }
+  // FNV-1a, on 32 bits as the clients of Yjs.
+  let hash = 0x811c9dc5;
+  for (const char of new TextEncoder().encode(JSON.stringify(parts))) {
+    hash = Math.imul(hash ^ char, 0x01000193);
+  }
+  return hash >>> 0;
+}
+
 /** Completes these containers; returns how many needed it. */
 function complete(containers: Iterable<Container>, fragment: Y.XmlFragment, schema: Schema) {
-  const pending: { container: Container; index: number; nodes: Fragment }[] = [];
+  const pending: { container: Container; index: number; nodes: Fragment; client: number }[] = [];
   for (const container of containers) {
     const root = container === fragment;
     // An empty page is a new page, which the editor fills itself.
     if (root && container.length === 0) continue;
     const type = root ? schema.topNodeType : schema.nodes[(container as Y.XmlElement).nodeName];
     const children = type && !type.isLeaf ? childrenOf(container, schema) : null;
-    const found =
-      type && children ? missing(type, children, schema, isBareTable(container.parent)) : null;
-    if (found) pending.push({ container, ...found });
+    const found = type && children ? missing(type, children, schema, container.parent) : null;
+    if (found) {
+      const client = repairClient(container, found.index, found.nodes);
+      pending.push({ container, ...found, client });
+    }
   }
   if (pending.length === 0) return 0;
+  const { doc } = fragment;
   const apply = () => {
-    for (const { container, index, nodes } of pending) {
+    for (const { container, index, nodes, client } of pending) {
       const added: Y.XmlElement[] = [];
       nodes.forEach((node) => {
         added.push(toYjs(node));
       });
       // `index` counts the texts that hold something: at the start or at the end.
-      container.insert(index === 0 ? 0 : container.length, added);
+      const at = index === 0 ? 0 : container.length;
+      // A client already there (another repair, or by chance another device) is not reused.
+      if (!doc || doc.store.clients.has(client)) {
+        container.insert(at, added);
+        continue;
+      }
+      const own = doc.clientID;
+      doc.clientID = client;
+      try {
+        container.insert(at, added);
+      } finally {
+        doc.clientID = own;
+      }
     }
   };
-  if (fragment.doc) fragment.doc.transact(apply, REPAIR_ORIGIN);
+  if (doc) doc.transact(apply, REPAIR_ORIGIN);
   else apply();
   return pending.length;
 }

@@ -123,16 +123,18 @@ A link to a page of Trameo follows this page when it is renamed. In pages writte
    docker compose exec worker trameo rewrite-page-links
    ```
 
-   The command gives the number of links of each page. It also lists the addresses written as plain text: it never changes them, but you can replace them by hand.
+   The command gives the number of links of each page, and of each synced block. It also lists the addresses written as plain text: it never changes them, but you can replace them by hand.
 
-2. [Make a backup](backup.md), then stop the API and the worker:
+2. Open Trameo on every device that may hold changes made without a network, until they are sent. A text typed offline next to one of these links, and sent after the command, could be lost or moved.
+
+3. [Make a backup](backup.md), then stop the API and the worker:
 
    ```bash
    docker compose exec worker trameo backup run
    docker compose stop api worker caddy
    ```
 
-3. Rewrite the links, then start again:
+4. Rewrite the links, then start again:
 
    ```bash
    docker compose run --rm --no-deps worker trameo rewrite-page-links --yes

@@ -41,9 +41,12 @@ import {
 import {
   Copy,
   CopyPlus,
+  FileCode,
   FileSpreadsheet,
   FileText,
+  Import,
   Link,
+  ListFilter,
   Maximize2,
   MoreHorizontal,
   Plus,
@@ -58,6 +61,7 @@ import { useInstance } from "./api.ts";
 import { BlockViewsMenu, startingViews, useBlockViews } from "./block-views.tsx";
 import { ViewBoundary } from "./boundaries.tsx";
 import { ChartView } from "./ChartView.tsx";
+import { CsvImportDialog } from "./CsvImportDialog.tsx";
 import { copyPageLink } from "./copy-link.ts";
 import { DatabaseViewBar, useViews } from "./DatabaseViewBar.tsx";
 import {
@@ -72,9 +76,11 @@ import { DescriptionInput } from "./DescriptionInput.tsx";
 import { deleteItems } from "./delete-items.ts";
 import { useDocumentTitle } from "./document-title.ts";
 import { duplicateAndOpen } from "./duplicate.ts";
+import { ExportDialog } from "./ExportDialog.tsx";
 import { useFileHost } from "./files.ts";
 import { Header } from "./Header.tsx";
 import { t } from "./i18n.ts";
+import { useMoment } from "./moment.ts";
 import { MoveToDialog } from "./moves.tsx";
 import { navigateToPage } from "./navigation.ts";
 import { AddCoverButton, CoverBanner } from "./PageCover.tsx";
@@ -83,6 +89,7 @@ import { usePageTitles } from "./page-titles.ts";
 import { PageWidthChoice, widthClass } from "./page-width.tsx";
 import { useMembers } from "./people.ts";
 import { AddProperty, PropertyName, ValueEditor } from "./properties.tsx";
+import { RowsOfferedDialog } from "./RowsOffered.tsx";
 import { useReverseColumns } from "./reverse-columns.ts";
 import { useDocument } from "./sync.ts";
 import { TitleInput } from "./TitleInput.tsx";
@@ -121,6 +128,8 @@ function OtherView({
   const filterKey = `${view.id}:${JSON.stringify(view.filters)}`;
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset when the filters change.
   useEffect(() => setAdded(new Set()), [filterKey]);
+  const moment = useMoment();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `moment` is what `today()` and `now()` read.
   const read = useMemo(() => {
     const byId = new Map(rows.map((row) => [row.id, row]));
     return columns.reader(
@@ -128,7 +137,7 @@ function OtherView({
       (id) => byId.get(id),
       { names: members.name, titles },
     );
-  }, [columns, values, rows, members.name, titles]);
+  }, [columns, values, rows, members.name, titles, moment]);
   const shownRows = useMemo(
     () => applyView(rows, read, columns, view, added, (id) => titles(id) || members.name(id)),
     [rows, read, columns, view, added, members, titles],
@@ -462,6 +471,8 @@ function DatabaseTable({
   // Column being dragged by its header, and where it would land.
   const [draggedColumn, setDraggedColumn] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<{ column: string; after: boolean } | null>(null);
+  const moment = useMoment();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `moment` is what `today()` and `now()` read.
   const valuesOf = useMemo(() => {
     const byId = new Map(allRows.map((row) => [row.id, row]));
     return allColumns.reader(
@@ -469,7 +480,7 @@ function DatabaseTable({
       (id) => byId.get(id),
       { names: members.name, titles },
     );
-  }, [allRows, allColumns, values, members.name, titles]);
+  }, [allRows, allColumns, values, members.name, titles, moment]);
   const rows = useMemo(
     () =>
       applyView(allRows, valuesOf, allColumns, view, added, (id) => titles(id) || members.name(id)),
@@ -1008,7 +1019,10 @@ export function DatabaseView({
   };
   const [focusTitle] = useState(() => wantsTitleFocus(databaseId));
   const instance = useInstance();
+  const [offering, setOffering] = useState(false);
   const inTrash = tree.isInTrash(databaseId);
+  const [exporting, setExporting] = useState(false);
+  const [importing, setImporting] = useState(false);
   const editable = canWrite && !inTrash;
   const files = useFileHost(
     workspace.info?.id ?? null,
@@ -1058,12 +1072,25 @@ export function DatabaseView({
               >
                 {t("Export as CSV")}
               </MenuItem>
+              {editable && db && database.loaded && (
+                <MenuItem icon={Import} onSelect={() => setImporting(true)}>
+                  {t("Import a CSV file…")}
+                </MenuItem>
+              )}
+              {!inTrash && workspace.info && (
+                <MenuItem icon={FileCode} onSelect={() => setExporting(true)}>
+                  {t("Export as HTML…")}
+                </MenuItem>
+              )}
               {editable && (
                 <>
                   <MenuSeparator />
-                  <PageWidthChoice doc={root} id={databaseId} width={record.width} />
+                  <PageWidthChoice doc={root} record={record} />
                   <MenuSeparator />
                   <AiAccessChoice doc={root} tree={tree} id={databaseId} />
+                  <MenuItem icon={ListFilter} onSelect={() => setOffering(true)}>
+                    {t("Rows offered in links…")}
+                  </MenuItem>
                   <MenuItem icon={Copy} onSelect={() => void duplicateAndOpen(root, databaseId)}>
                     {rows.length > 0 ? t("Duplicate without rows") : t("Duplicate")}
                   </MenuItem>
@@ -1084,6 +1111,25 @@ export function DatabaseView({
           </Menu>
         }
       />
+      {importing && db && (
+        <CsvImportDialog
+          destination={{ id: databaseId, title: label, doc: db }}
+          onClose={() => setImporting(false)}
+        />
+      )}
+      {workspace.info && (
+        <ExportDialog
+          workspaceId={workspace.info.id}
+          workspaceName={workspace.info.name}
+          format="html"
+          page={{ id: databaseId, title: label, choice: false }}
+          open={exporting}
+          onOpenChange={setExporting}
+        />
+      )}
+      {offering && editable && db && (
+        <RowsOfferedDialog root={root} record={record} db={db} onClose={() => setOffering(false)} />
+      )}
       {!canWrite && (
         <div className="border-y border-border bg-bg-subtle px-4 py-1.5 text-center text-[12px] text-fg-muted">
           {t("Read only: your role in this workspace does not allow changing pages.")}

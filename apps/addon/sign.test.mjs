@@ -39,7 +39,13 @@ describe("sign", () => {
     });
 
   /** A stand-in for Mozilla. `status` holds what each question about the file answers. */
-  function mozilla({ known = false, valid = true, status = ["unreviewed", "public"] } = {}) {
+  function mozilla({
+    known = false,
+    source = null,
+    refuses = false,
+    valid = true,
+    status = ["unreviewed", "public"],
+  } = {}) {
     const calls = [];
     let version = known;
     vi.stubGlobal("fetch", async (url, { method, headers, body }) => {
@@ -62,12 +68,16 @@ describe("sign", () => {
       }
       if (method === "PATCH") {
         expect(body.get("source").name).toBe("sources.zip");
-        return Response.json({});
+        return refuses ? new Response("Too late", { status: 400 }) : Response.json({});
       }
       if (path === "/addon/a%40b/versions/1.2.3/") {
         if (!version) return new Response("", { status: 404 });
         const now = status.length > 1 ? status.shift() : status[0];
-        return Response.json({ file: { status: now, url: "https://addons.mozilla.org/x.xpi" } });
+        return Response.json({
+          id: 7,
+          source,
+          file: { status: now, url: "https://addons.mozilla.org/x.xpi" },
+        });
       }
       return new Response("signed");
     });
@@ -81,9 +91,22 @@ describe("sign", () => {
   });
 
   it("does not send a version twice", async () => {
-    const calls = mozilla({ known: true });
+    const calls = mozilla({ known: true, source: "https://addons.mozilla.org/sources.zip" });
     expect((await run()).toString()).toBe("signed");
     expect(calls.every((call) => call.startsWith("GET"))).toBe(true);
+  });
+
+  it("sends the sources an earlier run did not, without holding back the signed file", async () => {
+    let calls = mozilla({ known: true });
+    expect((await run()).toString()).toBe("signed");
+    expect(calls).toContain("PATCH /addon/a%40b/versions/7/");
+    expect(calls).not.toContain("POST /upload/");
+
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    calls = mozilla({ known: true, refuses: true });
+    expect((await run()).toString()).toBe("signed");
+    expect(warn.mock.calls[0][0]).toContain("Too late");
+    warn.mockRestore();
   });
 
   it("stops when Mozilla refuses the add-on, rejects it or does not answer", async () => {

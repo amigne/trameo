@@ -16,6 +16,7 @@ from importlib.metadata import entry_points
 from typing import Any, Protocol
 
 from trameo.blocks.content import Node
+from trameo.blocks.html import HtmlConverter, HtmlSerializer
 from trameo.blocks.markdown import MarkdownSerializer
 from trameo.blocks.migrations import Step, migrate_tree, migration_problem
 from trameo.core.modules import refusal
@@ -59,6 +60,11 @@ class BlockConverter:
     migrations: Mapping[int, Step] = field(default_factory=dict)
     """`migrations[n]` gives the attributes of a version n block at version n+1
     (see `migrations.py`)."""
+    to_html: HtmlConverter | None = None
+    """HTML of the block in the exports (#101, module API 1.1). Without it, its content,
+    else its plain text."""
+    texts: tuple[str, ...] = ()
+    """Attributes holding text to read, translated with the page (#1017, module API 1.1)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,6 +132,9 @@ class BlockRegistry:
         self._versions = {
             b.type: (b.version, b.migrations) for b in blocks.values() if b.migrations
         }
+        self.texts: Mapping[str, tuple[str, ...]] = {
+            b.type: b.texts for b in blocks.values() if b.texts
+        }
         self._serializer = MarkdownSerializer(blocks, marks)
 
     def migrate(self, doc: Node) -> Node:
@@ -147,6 +156,23 @@ class BlockRegistry:
         of the address of the page in the application (server only).
         """
         return self._serializer.document(self.migrate(doc), page_title, page_aliases, page_target)
+
+    def to_html(
+        self,
+        doc: Node,
+        page_title: Callable[[str], str | None] | None = None,
+        page_aliases: Callable[[str], list[str] | None] | None = None,
+        page_href: Callable[[str, str | None], str | None] | None = None,
+    ) -> str:
+        """The content of a page as HTML, for the exports (server only, ADR 0064)."""
+        page = HtmlSerializer(
+            self.blocks,
+            self.marks,
+            page_title=page_title,
+            page_aliases=page_aliases,
+            page_href=page_href,
+        )
+        return page.document(self.migrate(doc))
 
     def plain_text(self, doc: Node) -> str:
         return self._serializer.document_text(self.migrate(doc))

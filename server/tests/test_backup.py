@@ -572,6 +572,19 @@ async def test_backups_api(
         get_settings.cache_clear()
 
 
+@pytest.mark.parametrize("url", ["https://[alerts.example/hook", "https://alerts.example:port/"])
+async def test_a_malformed_webhook_does_not_prevent_the_email(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, url: str
+) -> None:
+    mails: list[str] = []
+    config = AlertConfig(webhook_url=url, email="admin@example.org", smtp_host="smtp.example.org")
+    notifier = Notifier(config)
+    monkeypatch.setattr(notifier, "_mail", lambda title, message: mails.append(title))
+    assert await notifier.send("Backup failed", "Detail", "problem") == ["email"]
+    assert mails == ["Backup failed"]
+    assert "webhook alert failed" in caplog.text
+
+
 async def test_email_alert(monkeypatch: pytest.MonkeyPatch) -> None:
     import smtplib
 
@@ -765,6 +778,13 @@ async def test_restore_reads_every_attached_file_first(
     assert all(name == digest for name, digest in found.items())
 
 
+@pytest.mark.parametrize("name", ["2026-12-01T033000Z", "../other", ""])
+def test_a_name_without_a_backup(tmp_path: Path, name: str) -> None:
+    service = _service(tmp_path / "backups", "", tmp_path / "files", _Hook())
+    with pytest.raises(BackupError, match="no backup named"):
+        service.require(name)
+
+
 def test_a_proof_keeps_a_damaged_file_the_instance_does_not_have(tmp_path: Path) -> None:
     from trameo.backup import run
 
@@ -838,3 +858,14 @@ async def test_an_unreadable_attached_file_counts_as_damaged(
     with pytest.raises(OSError, match="Too many"):
         run._check_blobs(config, layout, manifest, run._Checks([], []), every=True)
     assert all(layout.blob(sha).is_file() for sha, _ in blobs)
+
+    # A restore stops there too, and says at which file (#1005).
+    def unclean(path: Path) -> str:
+        if path == layout.blob(blobs[2][0]):
+            raise OSError(117, "Structure needs cleaning")
+        return real(path)
+
+    monkeypatch.setattr(run, "_sha256", unclean)
+    for skip in (False, True):
+        with pytest.raises(BackupError, match=f"{blobs[2][0]} cannot be read: Structure needs"):
+            await run.restore_backup(config, folder.name, skip_faulty_files=skip)

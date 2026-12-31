@@ -166,11 +166,11 @@ Une automatisation ne modifie que des pages de son propre espace.
 
 - Un espace contient au plus 500 automatisations.
 - Une automatisation ne se redémarre pas elle-même par ses propres modifications, et des automatisations qui se démarrent les unes les autres s'arrêtent au bout de quelques niveaux.
-- Une automatisation exécutée trop souvent est refusée, puis suspendue. Les clics d'un bouton sont comptés pour chaque personne séparément : une personne qui clique beaucoup n'est pas refusée pour les autres et ne la suspend pas.
+- Une automatisation exécutée trop souvent est refusée, puis suspendue : plus de 60 fois en une minute ou 1 000 fois en un jour, sauf autre réglage du serveur. **Date atteinte** fait exception : quand beaucoup de dates sont atteintes en même temps, les exécutions au-dessus de ces limites attendent, les dates les plus anciennes d'abord, et démarrent au fil des minutes ou des jours suivants. Les clics d'un bouton sont comptés pour chaque personne séparément : une personne qui clique beaucoup n'est pas refusée pour les autres et ne la suspend pas.
 - Une exécution trop longue est arrêtée.
 - Les exécutions sont conservées 90 jours.
 - Un agent IA a besoin que l'IA soit configurée sur le serveur, avec une clé que la personne pour qui l'automatisation agit peut utiliser ; il ne s'exécute pas sur un appareil sans réseau.
-- Une date atteinte il y a plus de deux jours ne démarre pas d'automatisation.
+- Une date atteinte il y a plus de deux jours ne démarre pas d'automatisation, sauf si elle attend à cause des limites ci-dessus. Une date en attente ne la démarre plus si elle est modifiée, si la page va à la corbeille, ou si l'automatisation est mise en pause ou modifiée entre-temps.
 - Sur un appareil sans réseau, les étapes qui modifient une page existante attendent le serveur : son contenu (**Insérer du contenu**, **Cocher des tâches**), ses propriétés ou les valeurs d'une ligne de base de données (**Définir des propriétés**), ses tags (**Ajouter ou retirer des tags**) et son emplacement (**Déplacer une page**). De même pour les étapes qui ont besoin d'une page que l'appareil ne connaît pas encore. Créer une page s'exécute sur l'appareil.
 - Une automatisation modifiée depuis que l'appareil l'a vue ne se poursuit pas sur le serveur : l'exécution s'arrête au retour du réseau.
 - Une exécution dont les étapes faites sur l'appareil ne correspondent pas à l'automatisation ne se poursuit pas sur le serveur, pas plus qu'une exécution qui donne comme page créée une page créée par quelqu'un d'autre, ni une exécution commencée avant la dernière modification de l'automatisation. Les valeurs produites sur l'appareil ne servent jamais dans l'adresse ni dans les en-têtes de **Appeler un webhook**.

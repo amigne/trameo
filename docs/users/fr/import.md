@@ -1,6 +1,6 @@
 # Importer des notes
 
-Trameo importe les notes d'Obsidian, de Notion, de Joplin, d'AFFiNE, et de tout dossier de fichiers Markdown. Pour reprendre un espace entier d'un autre serveur Trameo, voir [Déplacer un espace vers un autre serveur Trameo](export.md#déplacer-un-espace-vers-un-autre-serveur-trameo).
+Trameo importe les notes d'Obsidian, de Notion, de Joplin, d'AFFiNE, et de tout dossier de fichiers Markdown. Pour reprendre un espace entier d'un autre serveur Trameo, voir [Déplacer un espace vers un autre serveur Trameo](export.md#déplacer-un-espace-vers-un-autre-serveur-trameo). Pour faire d'un tableau une base de données, voir [Importer un fichier CSV](databases.md#importer-un-fichier-csv).
 
 ## Lancer un import
 
@@ -63,6 +63,7 @@ Importez un `.zip` de fichiers `.md` venant de n'importe quel autre outil. Les d
 - Un import dure au plus 12 heures : passé ce délai, il est arrêté.
 - Les fichiers d'un import comptent dans votre quota de stockage, quand votre serveur en fixe un. Une fois le quota atteint, les fichiers restants sont laissés de côté et le rapport d'import les liste.
 - Une note de plus de 20 Mo est ignorée, et signalée dans le rapport. Une page de plus de 5 Mo de texte est gardée entière en Markdown, dans un bloc importé.
+- Une propriété accepte 200 choix, une page 50 valeurs d'une même propriété (choix, personnes, pages liées ou fichiers), et un texte dans une propriété 2 000 caractères. Le rapport d'import dit combien de valeurs sont laissées de côté ou coupées.
 - Une archive contient au plus 50 000 fichiers. Une fois décompressé, son contenu fait au plus 5 Go, et au plus dix fois la taille de l'archive.
 - Un en-tête YAML de plus de 64 Ko, ou qui utilise des ancres et des alias (`&nom`, `*nom`), n'est pas lu : il est gardé dans la page dans un bloc importé. Au plus 100 tags sont lus dans un en-tête.
 - Le contenu que Trameo ne sait pas encore afficher est gardé dans un bloc importé, qui peut être copié, transformé en bloc de code ou supprimé.

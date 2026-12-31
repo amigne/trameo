@@ -37,6 +37,10 @@ Under the title of a journal page, a bar shows its day. The arrows open the prev
 
 In that bar, **Remove the page from the journal** makes it an ordinary page. It stays where it is.
 
+## Width of the journal pages
+
+In **My account** (**Display** tab), **Journal** sets the width of the new pages of the journal ([Page width](../pages.md#page-width)). A width chosen on the template of the journal comes first.
+
 ## Limitations
 
 - The arrows skip the days without a page.

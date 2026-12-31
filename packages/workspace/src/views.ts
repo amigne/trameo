@@ -391,11 +391,13 @@ export function cell(
 ): PropertyValue | undefined {
   if (property === TITLE_COLUMN) return row.title.trim() || undefined;
   const type = columns.get(property)?.type;
-  // Formulas and reverse relations are among the values; the other computed types are not.
+  // Formulas, reverse relations and rollups are among the values; the other computed types
+  // are not.
   if (
     type !== undefined &&
     type !== "formula" &&
     type !== "reverseRelation" &&
+    type !== "rollup" &&
     isComputedType(type)
   ) {
     return computedValue(type, row);

@@ -20,7 +20,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
-    "i18next-cli": "1.91.3",
+    "i18next-cli": "1.100.1",
     "playwright-core": "1.65.1",
     "typescript": "7.0.2"
   }

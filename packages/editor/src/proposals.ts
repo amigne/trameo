@@ -23,6 +23,7 @@ import * as Y from "yjs";
 import { anchorRange } from "./comments.ts";
 import type { SlashItem, ToolbarItem } from "./contract.ts";
 import { t } from "./i18n.ts";
+import { insertable } from "./marks.ts";
 
 /** What the application offers: whether the reader may have text edited, and the dialog. */
 export interface EditHost {
@@ -366,7 +367,7 @@ export function acceptProposal(
   if (editor.isDestroyed || !editor.isEditable) return "invalid";
   let content: Fragment;
   try {
-    const doc = editor.schema.nodeFromJSON({ type: "doc", content: blocks });
+    const doc = editor.schema.nodeFromJSON({ type: "doc", content: insertable(blocks) });
     doc.check();
     content = doc.content;
   } catch {

@@ -24,6 +24,7 @@ from markdown_it.token import Token
 from mdit_py_plugins.dollarmath import dollarmath_plugin
 from mdit_py_plugins.footnote import footnote_plugin
 
+from trameo.core.front_yaml import add_rules
 from trameo.core.i18n import tr
 
 type Node = dict[str, Any]
@@ -138,6 +139,11 @@ class _NoAliasLoader(yaml.SafeLoader):
         return super().compose_node(parent, index)
 
 
+# None of PyYAML's own rules, those of YAML 1.1.
+_NoAliasLoader.yaml_implicit_resolvers = {}
+add_rules(_NoAliasLoader)
+
+
 _FRONT = re.compile(r"\A---[ \t]*\r?\n(.*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|\Z)", re.S)
 
 
@@ -153,8 +159,9 @@ def split_front_matter(text: str) -> tuple[dict[str, Any] | None, str | None, st
         return None, raw, rest
     try:
         data = yaml.load(raw, Loader=_NoAliasLoader)  # noqa: S506 - a SafeLoader
-    except yaml.YAMLError, ValueError, OverflowError, RecursionError:
-        # Not only what YAML refuses: a date that does not exist, a number too long…
+    except yaml.YAMLError, ValueError, ArithmeticError, RecursionError, LookupError, AttributeError:
+        # Not only what YAML refuses: a date that does not exist, a number too long, a value
+        # that does not fit its tag (`!!int ''`, #1240)…
         return None, raw, rest
     return (data if isinstance(data, dict) else None), raw, rest
 

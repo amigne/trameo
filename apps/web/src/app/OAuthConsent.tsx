@@ -7,7 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Button, Field, FormError, Select } from "@trameo/ui";
 import { useState } from "react";
 import { AuthCard } from "./AuthScreens.tsx";
-import { api } from "./api.ts";
+import { answered, api } from "./api.ts";
 import { t } from "./i18n.ts";
 import { errorMessage, useSession } from "./session.tsx";
 
@@ -32,9 +32,9 @@ export function OAuthConsent() {
   const asked = useQuery({
     queryKey: ["oauth", "authorization", request],
     queryFn: async () => {
-      const { data, error } = await api.GET("/api/v1/oauth/authorization", {
-        params: { query: request },
-      });
+      const { data, error } = await answered(
+        api.GET("/api/v1/oauth/authorization", { params: { query: request } }),
+      );
       if (error || !data) throw new Error(errorMessage(error));
       return data;
     },
@@ -72,14 +72,16 @@ export function OAuthConsent() {
     }
     setBusy(true);
     setError(null);
-    const { data, error: refused } = await api.POST("/api/v1/oauth/authorization", {
-      body: {
-        ...request,
-        allow,
-        access: chosenAccess,
-        workspace_ids: everywhere ? null : [...chosen],
-      },
-    });
+    const { data, error: refused } = await answered(
+      api.POST("/api/v1/oauth/authorization", {
+        body: {
+          ...request,
+          allow,
+          access: chosenAccess,
+          workspace_ids: everywhere ? null : [...chosen],
+        },
+      }),
+    );
     if (refused || !data) {
       setBusy(false);
       setError(errorMessage(refused));

@@ -13,7 +13,7 @@ from sqlalchemy import text
 
 from tests.conftest import MakeAccount
 from trameo.api.time_triggers import TimeTriggers
-from trameo.automations import Draft
+from trameo.automations import Draft, Limits
 from trameo.automations.schedules import (
     ScheduleError,
     date_moment,
@@ -235,6 +235,95 @@ async def test_a_date_reached_fires_once_and_again_when_moved(
     assert await count(at + timedelta(days=1, minutes=5)) == 2
     # Long past: nothing more.
     assert await count(at + timedelta(days=30)) == 2
+
+
+async def test_dates_above_the_rate_wait(
+    app: FastAPI, make_account: MakeAccount, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Each row runs once, the oldest date first, within the limits, however long it takes
+    and even after a restart (#906)."""
+    services = app.state.services
+    automations = services.automations
+    monkeypatch.setattr(
+        automations, "limits", Limits(per_minute=2, per_day=3, refused_to_suspend=1)
+    )
+    owner = await make_account()
+    prop, pages = str(uuid4()), [uuid4() for _ in range(8)]
+    start = datetime.now(UTC)
+    at = (start + timedelta(hours=1)).replace(second=0, microsecond=0)
+
+    def setup(doc: Doc[Any]) -> None:
+        doc.get(PROPERTIES, type=Map)[prop] = Map({"name": "Due", "type": "date", "order": "a0"})
+        for i, page in enumerate(pages):
+            moment = at + timedelta(minutes=i)
+            doc.get(PAGES, type=Map)[str(page)] = Map(
+                {
+                    "kind": "page",
+                    "parent": None,
+                    "order": f"a{i}",
+                    "title": Text(f"Report {i}"),
+                    "trashedAt": None,
+                    f"prop:{prop}": {"start": moment.strftime("%Y-%m-%dT%H:%MZ")},
+                }
+            )
+
+    await _apply(services, owner.root_doc_id, setup)
+
+    async def automation(name: str) -> UUID:
+        created = await automations.create(
+            UUID(owner.workspace_id),
+            UUID(owner.user_id),
+            Draft(
+                name=name,
+                trigger={"type": "core.date_reached", "config": _utc_config(property=prop)},
+                steps=[],
+            ),
+        )
+        return UUID(str(created.id))
+
+    first, second = await automation("First"), await automation("Second")
+
+    async def ran(automation_id: UUID, now: datetime) -> list[str]:
+        monkeypatch.setattr(automations, "now", lambda: now)
+        await TimeTriggers(services).fire(now)  # a new one each time: a restart
+        runs = await _runs(services, automation_id)
+        assert all(r.state != "refused" for r in runs)
+        async with services.engine.connect() as conn:
+            rows = await conn.execute(
+                text(
+                    "SELECT variables->'trigger'->>'title' FROM automation_runs"
+                    " WHERE automation_id = :id ORDER BY created_at, id"
+                ),
+                {"id": automation_id},
+            )
+            return [str(title) for title in rows.scalars()]
+
+    def reports(*numbers: int) -> list[str]:
+        return [f"Report {n}" for n in numbers]
+
+    now = at + timedelta(minutes=10)
+    assert await ran(first, now) == reports(0, 1)
+    assert await ran(second, now) == reports(0, 1)
+    assert {first, second} <= (await automations.waiting_dates()).keys()
+    await automations.pause(second)
+    assert await ran(first, now + timedelta(seconds=30)) == reports(0, 1)
+    assert await ran(first, now + timedelta(minutes=2)) == reports(0, 1, 2)
+    # The daily limit is reached, for longer than dates are usually looked at.
+    assert await ran(first, now + timedelta(minutes=4)) == reports(0, 1, 2)
+    assert await ran(first, now + timedelta(days=1, minutes=5)) == reports(0, 1, 2, 3, 4)
+
+    def change(doc: Doc[Any]) -> None:
+        entries = doc.get(PAGES, type=Map)
+        entries[str(pages[5])][f"prop:{prop}"] = {"start": "2099-01-01"}
+        entries[str(pages[6])]["trashedAt"] = 1.0
+
+    await _apply(services, owner.root_doc_id, change)
+    assert await ran(first, now + timedelta(days=4)) == reports(0, 1, 2, 3, 4, 7)
+    assert (await automations.get(first)).state == "active"
+    assert first not in await automations.waiting_dates()
+    # What waited before the pause does not start any more.
+    await automations.resume(second)
+    assert await ran(second, now + timedelta(days=5)) == reports(0, 1)
 
 
 def test_dates_without_value() -> None:

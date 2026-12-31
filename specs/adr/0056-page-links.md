@@ -22,7 +22,7 @@ A page shows nothing of the pages that link to it, nor gathers the pages it link
 ## Consequences
 
 - A link written in the last seconds is missing from the lists for a moment.
-- Links inside the content of a synced block (ADR 0028) belong to the synced content, not to the pages showing it: they are not listed.
+- Links inside the content of a synced block (ADR 0028) belong to the synced content, not to the pages showing it: they are not listed. _Changed by the second amendment._
 - Titles come from the tree projection: the list shows the current title of each page, not the text of the link.
 - The projection is rebuilt by emptying `page_link_origins`: the next startup reads every document again.
 
@@ -33,3 +33,14 @@ The graph view ([amigne/trameo#105](https://github.com/amigne/trameo/issues/105)
 - **Nodes**: every item of the tree (`pages` projection) outside the trash, linked or not, folders and databases included: `{id, title, icon, kind, parent_id, tags}`, `parent_id` being the effective parent and `tags` the ids of its tags (`page_tags`). A page under a trashed one is in the trash too. Contents of synced blocks are left out, and so are templates, known from the search index (`page_search.template`): a template made in the last seconds may show for a moment.
 - **Edges**: `{source, target, kind}`, once per pair and kind, both ends among the nodes, links of a page to itself left out. Both ends are checked through `pages`, as for the linked pages.
 - **Access**: whoever can read the workspace; 404 for anyone else, as the other workspace endpoints.
+
+## Amendment (2026-12-31): links in synced blocks
+
+A link written in a synced block ([ADR 0028](0028-synced-blocks.md)) counts for **each page that shows the block**, directly or inside another synced block ([amigne/trameo#446](https://github.com/amigne/trameo/issues/446)): a reader sees it in each of them.
+
+- The links of a synced content stay stored once, with the content as their source. They are given to the pages showing it **when reading**, from `page_search.synced_ids`: adding or removing a place changes the lists without writing any link again.
+- The linked pages mark them (`synced: true`); a link written in the page itself comes first, and its excerpt is the one kept. A page that shows a block linking to it does not link to itself.
+- The graph, the broken links and the pages without links (clean-up) follow the same rule.
+- The catch-up reads the synced contents too: those of an existing installation are read at the first start.
+
+Rejected: copying the links of a content to each page showing it, which would have to be rewritten at every change of the content or of a page.

@@ -73,11 +73,15 @@ class AttachmentRef(Base):
 
 class AttachmentHistoryRef(Base):
     """A file a page has cited at some point (#87): its past versions keep showing it, so
-    cleanup keeps it as long as the page exists (ADR 0008, ADR 0035). Grants nothing."""
+    cleanup keeps it as long as the page exists (ADR 0008, ADR 0035). It gives no access by
+    itself; see `granted`."""
 
     __tablename__ = "attachment_history_refs"
 
     attachment_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
     page_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    # The page has cited it with a granted citation: the members of its workspace could read
+    # it, so they keep it when they move it to another page of this workspace (#1070).
+    granted: Mapped[bool] = mapped_column(Boolean, server_default=false())
 
     __table_args__ = (Index("ix_attachment_history_refs_page_id", "page_id"),)

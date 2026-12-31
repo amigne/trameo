@@ -15,6 +15,7 @@ function record(id: string, name: string, type: string, formula = ""): PropertyR
     required: false,
     single: false,
     relationTo: null,
+    relationFilters: [],
     reverseOf: null,
     rollup: null,
     formula,

@@ -18,6 +18,7 @@ from fastapi.responses import JSONResponse
 
 from trameo.api.bootstrap import Services
 from trameo.api.security import RateLimiter, client_ip, known_ip, services_of
+from trameo.core.received_json import received_json
 from trameo.identity.oauth import (
     ACCESS_LIFETIME,
     ClientInfo,
@@ -162,7 +163,7 @@ async def register(request: Request) -> Response:
     if len(raw) > MAX_FORM:
         return _oauth_error("invalid_client_metadata", "Too large")
     try:
-        body = await request.json()
+        body = received_json(raw)
     except ValueError:
         return _oauth_error("invalid_client_metadata", "A JSON object is expected")
     if not isinstance(body, dict):

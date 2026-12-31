@@ -3,7 +3,7 @@
 import re
 import unicodedata
 from datetime import date
-from typing import Any
+from typing import Any, Protocol
 
 from trameo.blocks.content import Node
 from trameo.blocks.files import export_path, file_id
@@ -31,12 +31,12 @@ CALLOUT_ALERTS = {
 }
 
 
-def _attr(node: Node, name: str, fallback: Any) -> Any:
+def attr_of(node: Node, name: str, fallback: Any) -> Any:
     value = (node.get("attrs") or {}).get(name)
     return fallback if value is None else value
 
 
-def _int(value: Any, fallback: int) -> int:
+def int_of(value: Any, fallback: int) -> int:
     """Truncated integer, or `fallback` if the value is not a number (like `intAttr`)."""
     if isinstance(value, bool):
         return fallback
@@ -60,7 +60,7 @@ def _paragraph(node: Node, ctx: MarkdownContext) -> str:
 
 
 def _heading(node: Node, ctx: MarkdownContext) -> str:
-    level = min(max(_int(_attr(node, "level", 1), 1), 1), 6)
+    level = min(max(int_of(attr_of(node, "level", 1), 1), 1), 6)
     return f"{'#' * level} {ctx.inline(node)}".rstrip()
 
 
@@ -70,7 +70,7 @@ def _bullet_list(node: Node, ctx: MarkdownContext) -> str:
 
 def _ordered_list(node: Node, ctx: MarkdownContext) -> str:
     # At most nine digits, like CommonMark.
-    start = min(max(_int(_attr(node, "start", 1), 1), 0), 999_999_999)
+    start = min(max(int_of(attr_of(node, "start", 1), 1), 0), 999_999_999)
     lines = []
     for i, item in enumerate(_items(node)):
         marker = f"{start + i}. "
@@ -81,11 +81,11 @@ def _ordered_list(node: Node, ctx: MarkdownContext) -> str:
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
-def _task_marker(item: Node) -> str:
+def task_marker(item: Node) -> str:
     """Character of the box: `x`, `/` (in progress), `-` (cancelled), or an original status."""
-    if _attr(item, "checked", False) is True:
+    if attr_of(item, "checked", False) is True:
         return "x"
-    status = _attr(item, "status", None)
+    status = attr_of(item, "status", None)
     if not isinstance(status, str) or status == "" or len(status) > 16:
         return " "
     if status == "doing":
@@ -97,14 +97,19 @@ def _task_marker(item: Node) -> str:
     return " "
 
 
+def due_of(item: Node) -> str | None:
+    due = attr_of(item, "due", None)
+    return due if isinstance(due, str) and _DATE.match(due) else None
+
+
 def _task_suffix(item: Node) -> str:
     """Person and due date, at the end of the first line (Obsidian Tasks format)."""
     parts = []
-    assignee = _attr(item, "assignee", None)
+    assignee = attr_of(item, "assignee", None)
     if isinstance(assignee, str) and assignee.strip():
         parts.append("@" + re.sub(r"\s+", " ", assignee.strip()))
-    due = _attr(item, "due", None)
-    if isinstance(due, str) and _DATE.match(due):
+    due = due_of(item)
+    if due:
         parts.append(f"📅 {due}")
     return " ".join(parts)
 
@@ -115,7 +120,7 @@ def _task_item(item: Node, ctx: MarkdownContext) -> str:
     if suffix:
         first, sep, rest = body.partition("\n")
         body = f"{first} {suffix}".lstrip() + sep + rest
-    return ctx.indent(body, "  ", f"- [{_task_marker(item)}] ")
+    return ctx.indent(body, "  ", f"- [{task_marker(item)}] ")
 
 
 def _task_list(node: Node, ctx: MarkdownContext) -> str:
@@ -134,8 +139,8 @@ def _fence(text: str) -> str:
 def _code_block(node: Node, ctx: MarkdownContext) -> str:
     code = ctx.text(node)
     fence = _fence(code)
-    language = str(_attr(node, "language", ""))
-    title = _attr(node, "title", None)
+    language = str(attr_of(node, "language", ""))
+    title = attr_of(node, "title", None)
     info = language
     if isinstance(title, str) and title != "":
         quoted = re.sub(r'["\\]', lambda m: "\\" + m.group(0), title).replace("\n", " ")
@@ -143,24 +148,24 @@ def _code_block(node: Node, ctx: MarkdownContext) -> str:
     return f"{fence}{info}\n{code}\n{fence}"
 
 
-def _text_attr(node: Node, name: str) -> str | None:
-    value = _attr(node, name, None)
+def text_attr(node: Node, name: str) -> str | None:
+    value = attr_of(node, name, None)
     return value if isinstance(value, str) and value != "" else None
 
 
 def _callout(node: Node, ctx: MarkdownContext) -> str:
-    tone = _attr(node, "tone", "info")
+    tone = attr_of(node, "tone", "info")
     alert = CALLOUT_ALERTS.get(tone if isinstance(tone, str) else "info", "NOTE")
-    fold_value = _attr(node, "fold", "")
+    fold_value = attr_of(node, "fold", "")
     fold = {"closed": "-", "open": "+"}.get(fold_value, "") if isinstance(fold_value, str) else ""
-    title = _text_attr(node, "title")
+    title = text_attr(node, "title")
     head = f"> [!{alert}]{fold}" + (f" {ctx.escape(title.replace(chr(10), ' '))}" if title else "")
     body = ctx.blocks(node.get("content"))
     return head if body == "" else f"{head}\n{ctx.indent(body, '> ')}"
 
 
 def _callout_text(node: Node, ctx: MarkdownContext) -> str:
-    title = _text_attr(node, "title")
+    title = text_attr(node, "title")
     body = "\n".join(ctx.text(child) for child in node.get("content") or [])
     return f"{title}\n{body}" if title else body
 
@@ -170,8 +175,9 @@ def _callout_text(node: Node, ctx: MarkdownContext) -> str:
 MAX_TABLE_CELLS = 100_000
 
 
-def _span(cell: Node) -> int:
-    value = _attr(cell, "colspan", 1)
+def span_of(cell: Node, name: str = "colspan") -> int:
+    """Columns (or rows) a cell covers."""
+    value = attr_of(cell, name, 1)
     if isinstance(value, bool) or not isinstance(value, int | float) or value != int(value):
         return 1
     return min(int(value), 1000) if value > 1 else 1
@@ -188,7 +194,7 @@ def _row_cells(row: Node, ctx: MarkdownContext, width: int, fill: bool) -> list[
         cells.append(_cell(cell, ctx))
         if not fill:
             continue
-        cells.extend("" for _ in range(1, _span(cell)))
+        cells.extend("" for _ in range(1, span_of(cell)))
     if fill:
         cells.extend("" for _ in range(len(cells), width))
     return cells
@@ -203,7 +209,7 @@ def _table(node: Node, ctx: MarkdownContext) -> str:
     rows = [row for row in node.get("content") or [] if row.get("type") == "tableRow"]
     if not rows:
         return ""
-    width = max(1, *(sum(_span(c) for c in row.get("content") or []) for row in rows))
+    width = max(1, *(sum(span_of(c) for c in row.get("content") or []) for row in rows))
     fill = width * len(rows) <= MAX_TABLE_CELLS
     if not fill:
         width = max(1, *(len(row.get("content") or []) for row in rows))
@@ -240,18 +246,18 @@ def _details(node: Node, ctx: MarkdownContext) -> str:
     return f"{head}\n\n</details>" if body == "" else f"{head}\n\n{body}\n\n</details>"
 
 
-def _latex(node: Node) -> str:
-    value = _attr(node, "latex", "")
+def latex_of(node: Node) -> str:
+    value = attr_of(node, "latex", "")
     return value if isinstance(value, str) else ""
 
 
 def _footnote_text(node: Node, _ctx: MarkdownContext) -> str:
-    note = _attr(node, "note", "")
+    note = attr_of(node, "note", "")
     return f" {note}" if isinstance(note, str) and note != "" else ""
 
 
 def _footnote(node: Node, ctx: MarkdownContext) -> str:
-    note = _attr(node, "note", "")
+    note = attr_of(node, "note", "")
     return ctx.footnote(note if isinstance(note, str) else "")
 
 
@@ -272,31 +278,43 @@ def page_href(page_id: str, anchor: str | None) -> str:
     return f"/p/{_href_part(page_id)}" + (f"#{_href_part(anchor)}" if anchor else "")
 
 
-def _page_link(node: Node, ctx: MarkdownContext) -> str:
-    page_id = _text_attr(node, "pageId")
-    label = _text_attr(node, "label")
-    alias = _text_attr(node, "alias")
+class PageNames(Protocol):
+    """What the label of a link to a page needs from the conversion."""
+
+    def page_title(self, page_id: str) -> str | None: ...
+    def page_aliases(self, page_id: str) -> list[str] | None: ...
+
+
+def page_link_label(node: Node, ctx: PageNames) -> str:
+    page_id = text_attr(node, "pageId")
+    label = text_attr(node, "label")
+    alias = text_attr(node, "alias")
     if not label and alias:
         # Chosen by an alias (#4): shown while the page keeps it, like the client's `linkText`.
         aliases = ctx.page_aliases(page_id) if page_id else None
         if aliases is None or alias.lower() in {a.lower() for a in aliases}:
             label = alias
-    label = (
+    return (
         label
         or (ctx.page_title(page_id) if page_id else None)
-        or _text_attr(node, "title")
+        or text_attr(node, "title")
         or "Page"
     )
+
+
+def _page_link(node: Node, ctx: MarkdownContext) -> str:
+    page_id = text_attr(node, "pageId")
+    label = page_link_label(node, ctx)
     if not page_id:
         return ctx.escape(label)
-    anchor = _text_attr(node, "anchor") or None
+    anchor = text_attr(node, "anchor") or None
     href = ctx.page_link_target(page_id, anchor) or page_href(page_id, anchor)
     return f"[{ctx.escape(label)}]({href})"
 
 
 def _database_view(node: Node, ctx: MarkdownContext) -> str:
     """A database shown in a page (#17): a link to the database page."""
-    database_id = _text_attr(node, "databaseId")
+    database_id = text_attr(node, "databaseId")
     if not database_id:
         return ""
     title = ctx.page_title(database_id) or tr("Database")
@@ -304,7 +322,7 @@ def _database_view(node: Node, ctx: MarkdownContext) -> str:
     return f"[{ctx.escape(title)}]({href})"
 
 
-def _list_items(node: Node) -> list[dict[str, Any]]:
+def list_items(node: Node) -> list[dict[str, Any]]:
     items = (node.get("attrs") or {}).get("items")
     if not isinstance(items, list):
         return []
@@ -315,7 +333,7 @@ def _page_list(node: Node, ctx: MarkdownContext) -> str:
     """A list of pages or tasks (#93): the list as it was when the page was read, its items
     linking to their pages."""
     lines = []
-    for item in _list_items(node):
+    for item in list_items(node):
         page_id = item["id"]
         title = ctx.page_title(page_id) or str(item.get("title") or "") or tr("Untitled")
         href = ctx.page_link_target(page_id, None) or page_href(page_id, None)
@@ -331,11 +349,11 @@ def _page_list(node: Node, ctx: MarkdownContext) -> str:
 
 
 def _page_list_text(node: Node, _ctx: MarkdownContext) -> str:
-    return "\n".join(str(item.get("text") or item.get("title") or "") for item in _list_items(node))
+    return "\n".join(str(item.get("text") or item.get("title") or "") for item in list_items(node))
 
 
 def _page_link_text(node: Node, _ctx: MarkdownContext) -> str:
-    return _text_attr(node, "label") or _text_attr(node, "alias") or _text_attr(node, "title") or ""
+    return text_attr(node, "label") or text_attr(node, "alias") or text_attr(node, "title") or ""
 
 
 _RAW_FORMATS = {"markdown", "html"}
@@ -343,13 +361,13 @@ _LANGUAGE = re.compile(r"^[A-Za-z0-9+_-]{0,20}$")
 
 
 def _imported_source(node: Node) -> str:
-    value = _attr(node, "source", "")
+    value = attr_of(node, "source", "")
     return value if isinstance(value, str) else ""
 
 
 def _imported(node: Node, _ctx: MarkdownContext) -> str:
     """Imported block (ADR 0010): the source as is, or in a code block."""
-    fmt = _attr(node, "format", "")
+    fmt = attr_of(node, "format", "")
     fmt = fmt if isinstance(fmt, str) else ""
     source = _imported_source(node)
     if fmt in _RAW_FORMATS:
@@ -360,11 +378,11 @@ def _imported(node: Node, _ctx: MarkdownContext) -> str:
 
 
 def _file_link(node: Node, ctx: MarkdownContext, *, image: bool = False) -> str:
-    name = _attr(node, "name", "")
+    name = attr_of(node, "name", "")
     name = name if isinstance(name, str) else ""
     found = file_id(node.get("attrs"))
     if image:
-        alt = _attr(node, "alt", "")
+        alt = attr_of(node, "alt", "")
         label = ctx.escape(alt if isinstance(alt, str) else "")
     else:
         label = ctx.escape(name)
@@ -377,7 +395,7 @@ def _file_link(node: Node, ctx: MarkdownContext, *, image: bool = False) -> str:
 
 
 def _file_text(node: Node, ctx: MarkdownContext, *, key: str = "name") -> str:
-    label = _attr(node, key, "")
+    label = attr_of(node, key, "")
     caption = "".join(ctx.text(child) for child in node.get("content") or [])
     return "\n".join(p for p in (label if isinstance(label, str) else "", caption) if p)
 
@@ -388,6 +406,7 @@ def _media(type_: str, *, image: bool = False) -> BlockConverter:
         type_,
         lambda node, ctx: _file_link(node, ctx, image=image),
         lambda node, ctx: _file_text(node, ctx, key=key),
+        texts=("alt",) if image else (),
     )
 
 
@@ -435,7 +454,7 @@ def headings_of(doc: Node) -> list[tuple[str, int, str]]:
             if node.get("type") == "heading":
                 text = _plain(node).strip()
                 if text:
-                    level = min(max(_int(_attr(node, "level", 1), 1), 1), 6)
+                    level = min(max(int_of(attr_of(node, "level", 1), 1), 1), 6)
                     out.append((text, level, anchor_of(text)))
             else:
                 walk(node.get("content"))
@@ -487,17 +506,17 @@ def _valid_day(day: str) -> bool:
 
 
 def neutral_range(node: Node) -> str:
-    start = neutral_date(_attr(node, "start", None))
+    start = neutral_date(attr_of(node, "start", None))
     if start is None:
         return "Date"
-    end = neutral_date(_attr(node, "end", None))
+    end = neutral_date(attr_of(node, "end", None))
     return f"{start} → {end}" if end else start
 
 
 def tab_title(node: Node, index: int) -> str:
     """Title of a tab panel in Markdown and in search text: its own, or "Tab n" (issue #7),
     in the source language whatever the reader's (#510)."""
-    title = _attr(node, "title", None)
+    title = attr_of(node, "title", None)
     return title.strip() if isinstance(title, str) and title.strip() else f"Tab {index + 1}"
 
 
@@ -525,12 +544,12 @@ def _date_markdown(node: Node, ctx: MarkdownContext) -> str:
     return ctx.escape(neutral_range(node))
 
 
-def _mention_label(node: Node) -> str:
-    return _text_attr(node, "label") or tr("Person")
+def mention_label(node: Node) -> str:
+    return text_attr(node, "label") or tr("Person")
 
 
 def _mention(node: Node, ctx: MarkdownContext) -> str:
-    return "@" + ctx.escape(_mention_label(node))
+    return "@" + ctx.escape(mention_label(node))
 
 
 core_module = BlockModule(
@@ -548,7 +567,7 @@ core_module = BlockModule(
         BlockConverter("codeBlock", _code_block),
         BlockConverter("horizontalRule", lambda _n, _c: "---", lambda _n, _c: ""),
         BlockConverter("hardBreak", lambda _n, _c: "\\\n", lambda _n, _c: "\n"),
-        BlockConverter("callout", _callout, _callout_text),
+        BlockConverter("callout", _callout, _callout_text, texts=("title",)),
         BlockConverter("table", _table),
         BlockConverter("tableRow"),
         BlockConverter("tableHeader"),
@@ -557,27 +576,28 @@ core_module = BlockModule(
         BlockConverter("detailsSummary", lambda node, ctx: ctx.inline(node)),
         BlockConverter("detailsContent", lambda node, ctx: ctx.blocks(node.get("content"))),
         BlockConverter(
-            "mathBlock", lambda node, _: f"$$\n{_latex(node)}\n$$", lambda node, _: _latex(node)
+            "mathBlock", lambda node, _: f"$$\n{latex_of(node)}\n$$", lambda node, _: latex_of(node)
         ),
         BlockConverter(
-            "mathInline", lambda node, _: f"${_latex(node)}$", lambda node, _: _latex(node)
+            "mathInline", lambda node, _: f"${latex_of(node)}$", lambda node, _: latex_of(node)
         ),
-        BlockConverter("footnote", _footnote, _footnote_text),
-        BlockConverter("pageLink", _page_link, _page_link_text),
-        BlockConverter("mention", _mention, lambda node, _: "@" + _mention_label(node)),
+        BlockConverter("footnote", _footnote, _footnote_text, texts=("note",)),
+        BlockConverter("pageLink", _page_link, _page_link_text, texts=("label",)),
+        BlockConverter("mention", _mention, lambda node, _: "@" + mention_label(node)),
         BlockConverter("date", _date_markdown, lambda node, _: neutral_range(node)),
         BlockConverter("columns", _columns),
         BlockConverter("column", lambda node, ctx: ctx.blocks(node.get("content"))),
         BlockConverter("tabs", _tabs, _tabs_text),
-        BlockConverter("tab", lambda node, ctx: ctx.blocks(node.get("content"))),
+        BlockConverter("tab", lambda node, ctx: ctx.blocks(node.get("content")), texts=("title",)),
         BlockConverter("tableOfContents", _toc, lambda _n, _c: ""),
         BlockConverter("databaseView", _database_view, lambda _n, _c: ""),
         BlockConverter("pageList", _page_list, _page_list_text),
         # A button that runs an automation (#250): its label, as text.
         BlockConverter(
             "automationButton",
-            lambda node, ctx: ctx.escape(_text_attr(node, "label") or ""),
-            lambda node, _: _text_attr(node, "label") or "",
+            lambda node, ctx: ctx.escape(text_attr(node, "label") or ""),
+            lambda node, _: text_attr(node, "label") or "",
+            texts=("label",),
         ),
         # Its content once expanded (ADR 0028, `synced.py`); nothing otherwise.
         BlockConverter("syncedBlock", lambda node, ctx: ctx.blocks(node.get("content"))),

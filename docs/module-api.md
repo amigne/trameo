@@ -11,7 +11,7 @@ The reference module is [`extensions/progress`](../extensions/progress): a progr
 | Client | `@trameo/module-api` | `import { defineModule, Node } from "@trameo/module-api"` |
 | Server | `trameo_module_api`  | `from trameo_module_api import BlockModule`               |
 
-Both carry the same version, `1.0.0` today (`MODULE_API_VERSION`, `API_VERSION`), and follow semantic versioning:
+Both carry the same version, `1.1.0` today (`MODULE_API_VERSION`, `API_VERSION`), and follow semantic versioning:
 
 - a module written for `1.x` keeps working with every later `1.y`;
 - a name to be removed is first deprecated for at least one minor version, with a warning, and goes only with the next major version;
@@ -58,6 +58,31 @@ A block receives what it needs through its contexts: the editor in its node view
   - `log`: a logger named after the module.
 
 The context is the only door: a module that keeps to it can later run its server side in a separate process limited to its permissions (#244) without changing.
+
+## Texts of a block
+
+A page can be [translated](../specs/adr/0063-page-translations.md) for its reader. The text inside a block is, without anything to declare. Text kept in **attributes** (a label, a title) must be declared on the server side, since version 1.1:
+
+```python
+BlockConverter("progressBar", to_markdown, plain_text, texts=("label",))
+```
+
+Declare what a reader reads, never an id, an address or a value that code compares.
+
+## A block in the HTML exports
+
+Pages can be [exported as HTML](../specs/adr/0064-html-export.md), written by the server. A block says how, since version 1.1:
+
+```python
+def to_html(node: Node, ctx: HtmlContext) -> str:
+    return f"<p>{ctx.escape(node['attrs']['label'])}</p>"
+
+BlockConverter("progressBar", to_markdown, plain_text, to_html=to_html)
+```
+
+- Without it, the content of the block is written, else its plain text.
+- Every text goes through `ctx.escape`: the files are opened from a disk or put on a web site. They run no script and load nothing: the state of the block must read without either.
+- `ctx.blocks(nodes)` and `ctx.inline(node)` write the content of the block, `ctx.page_href(id, anchor)` gives the address of a page in the export.
 
 ## Block migrations
 

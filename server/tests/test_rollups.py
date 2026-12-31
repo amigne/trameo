@@ -293,6 +293,33 @@ async def test_formulas_read_rollups() -> None:
     assert rome["Start"] == {"start": "2027-05-11"}
 
 
+async def test_a_linked_formula_past_a_limit_concerns_its_rows_only() -> None:
+    """#1059: no value, never a partial one, for the rows that link to it."""
+    world = World()
+    note, long = str(uuid4()), str(uuid4())
+    columns = world.a.get("properties", type=Map)
+    columns[note] = Map({"name": "Note", "type": "text", "order": "z1"})
+    copies = " + ".join(['prop("Note")'] * 60)
+    columns[long] = Map(
+        {"name": "Long", "type": "formula", "order": "z2", "formula": f"length({copies})"}
+    )
+    rows = world.a.get("pages", type=Map)
+    rows[str(world.boat)][f"prop:{note}"] = "x" * 2000
+    rows[str(world.walk)][f"prop:{note}"] = "x"
+    world.rollup("Sum", world.plan, long, "sum")
+    world.rollup("Count", world.plan, long, "count")
+    world.t.get("properties", type=Map)[str(uuid4())] = Map(
+        {"name": "More", "type": "formula", "order": "zz", "formula": 'prop("Sum") + 1'}
+    )
+    world.t.get("properties", type=Map)[str(uuid4())] = Map(
+        {"name": "None", "type": "formula", "order": "zz", "formula": 'empty(prop("Sum"))'}
+    )
+    rome, oslo = await world.values(world.rome), await world.values(world.oslo)
+    assert (rome["Sum"], rome["More"], rome["Count"], rome["None"]) == (60, 61, 2, False)
+    assert oslo["Count"] == 1
+    assert not {"Sum", "More", "None"} & set(oslo)
+
+
 async def test_errors() -> None:
     world = World()
     text = str(uuid4())

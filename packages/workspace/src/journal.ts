@@ -15,7 +15,7 @@ import { isDay } from "./day.ts";
 import { localDay } from "./days.ts";
 import { t } from "./i18n.ts";
 import { createFolder, createPage } from "./ops.ts";
-import { type PageRecord, pagesOf } from "./schema.ts";
+import { type PageRecord, type PageWidth, pagesOf } from "./schema.ts";
 import { createFromTemplate } from "./templates.ts";
 import { readTree, type TreeSnapshot } from "./tree.ts";
 
@@ -81,8 +81,15 @@ export interface JournalOpening {
 /**
  * The journal page of `day`, created if missing at the top of the journal folder (itself
  * created at the end of the root if missing), from the folder's template if it has one.
+ * `width`: the one its owner chose for the journal, else the workspace's (#1039); a width
+ * chosen on the template wins.
  */
-export function openJournal(doc: Y.Doc, day: string, title: string): JournalOpening {
+export function openJournal(
+  doc: Y.Doc,
+  day: string,
+  title: string,
+  width?: PageWidth | undefined,
+): JournalOpening {
   if (!isDay(day)) throw new Error(`invalid day: ${day}`);
   const existing = journalPage(readTree(doc), day);
   if (existing) return { id: existing.id, template: null };
@@ -98,7 +105,7 @@ export function openJournal(doc: Y.Doc, day: string, title: string): JournalOpen
     }
     const wanted = home?.defaultTemplate ?? null;
     if (wanted !== null && tree.templates.some((p) => p.id === wanted)) template = wanted;
-    const options = { parent: homeId, index: 0, title };
+    const options = { parent: homeId, index: 0, title, width };
     id = template ? createFromTemplate(doc, template, options) : createPage(doc, options);
     (pagesOf(doc).get(id) as Y.Map<unknown>).set(JOURNAL, day);
   });

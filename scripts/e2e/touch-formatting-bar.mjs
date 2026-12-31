@@ -95,18 +95,29 @@ try {
   const line = (n) => tab.locator(".ProseMirror p", { hasText: `Line${n} ` }).first();
   await line(0).waitFor();
 
-  /** Selects the first word of a line, as a long press does: a touch, then the selection. */
+  /**
+   * Selects the first word of a line, as a long press does: a touch, then the selection.
+   * The editor restores its own selection after the focus, late on a slow machine (#1110):
+   * the word is selected again when that undid it. A selection that holds must show the bar.
+   */
   const selectByTouch = async (n) => {
+    await tab.locator(".ProseMirror[contenteditable=true]").first().waitFor();
     await line(n).evaluate((p) => {
       p.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
       p.closest(".ProseMirror").focus({ preventScroll: true });
     });
-    // The editor restores its own selection just after the focus.
-    await tab.waitForTimeout(100);
-    await line(n).evaluate((p) => {
-      const text = document.createTreeWalker(p, NodeFilter.SHOW_TEXT).nextNode();
-      getSelection().setBaseAndExtent(text, 0, text, text.data.indexOf(" "));
-    });
+    const deadline = Date.now() + 30_000;
+    let held = false;
+    while (!held) {
+      if (Date.now() > deadline) throw new Error(`the selection of line ${n} does not hold`);
+      await tab.waitForTimeout(100);
+      await line(n).evaluate((p) => {
+        const text = document.createTreeWalker(p, NodeFilter.SHOW_TEXT).nextNode();
+        getSelection().setBaseAndExtent(text, 0, text, text.data.indexOf(" "));
+      });
+      await tab.waitForTimeout(400);
+      held = await tab.evaluate((word) => getSelection().toString() === word, `Line${n}`);
+    }
     await bar.waitFor();
     await tab.waitForTimeout(400);
   };
