@@ -191,7 +191,11 @@ def file_item(raw: object) -> dict[str, str] | None:
 
 
 def file_items(raw: object) -> list[dict[str, str]]:
-    """Valid items of a files value, without repeats, in order."""
+    """Valid items of a files value, without repeats, in order, up to what a page keeps."""
+    return _all_file_items(raw)[:MAX_MULTI]
+
+
+def _all_file_items(raw: object) -> list[dict[str, str]]:
     out: list[dict[str, str]] = []
     seen: set[str] = set()
     for value in raw if isinstance(raw, list) else []:
@@ -200,7 +204,7 @@ def file_items(raw: object) -> list[dict[str, str]]:
         if item and key and key not in seen:
             seen.add(key)
             out.append(item)
-    return out[:MAX_MULTI]
+    return out
 
 
 @dataclass(frozen=True, slots=True)
@@ -914,6 +918,8 @@ class Losses:
     choices: Counter[str] = field(default_factory=Counter)
     properties: Counter[str] = field(default_factory=Counter)
     texts: Counter[str] = field(default_factory=Counter)
+    # Past what a page keeps of one property (#1239).
+    values: Counter[str] = field(default_factory=Counter)
 
     def warnings(self) -> list[str]:
         out = [
@@ -933,6 +939,15 @@ class Losses:
                 limit=MAX_PROPERTIES,
             )
             for name, count in self.properties.items()
+        ]
+        out += [
+            tr(
+                "{name}: {count} value(s) left out, past the {limit} values of a page",
+                name=name,
+                count=count,
+                limit=MAX_MULTI,
+            )
+            for name, count in self.values.items()
         ]
         out += [
             tr(
@@ -1082,6 +1097,12 @@ class PropertyWriter:
             self._losses.choices[item.name] += 1
         return found
 
+    def _kept(self, name: str, values: list[Any]) -> list[Any] | None:
+        """The values a page keeps; the others are counted as lost."""
+        if len(values) > MAX_MULTI:
+            self._losses.values[name] += len(values) - MAX_MULTI
+        return values[:MAX_MULTI] or None
+
     def values(self, planned: list[PlannedValue]) -> dict[str, Any]:
         """`prop:` keys and values for a page entry."""
         out: dict[str, Any] = {}
@@ -1102,19 +1123,19 @@ class PropertyWriter:
                 value = self._choice(property_id, item, value)
             elif item.type == "multiSelect":
                 ids = [self._choice(property_id, item, v) for v in value]
-                value = list(dict.fromkeys(i for i in ids if i)) or None
+                value = self._kept(item.name, list(dict.fromkeys(i for i in ids if i)))
             elif item.type in ("text", "url", "email"):
                 if len(str(value)) > MAX_TEXT_VALUE:
                     self._losses.texts[item.name] += 1
                 value = str(value)[:MAX_TEXT_VALUE] if str(value).strip() else None
             elif item.type == "files":
-                value = file_items(value) or None
+                value = self._kept(item.name, _all_file_items(value))
             elif item.type in ("person", "relation"):
                 # Account ids, resolved by the import before writing (#23); page ids (#318).
                 ids = (
                     [str(v) for v in value if _valid_id(str(v))] if isinstance(value, list) else []
                 )
-                value = list(dict.fromkeys(ids))[:MAX_MULTI] or None
+                value = self._kept(item.name, list(dict.fromkeys(ids)))
             value = storable(value)
             if value is not None:
                 out[PROP_PREFIX + property_id] = value
