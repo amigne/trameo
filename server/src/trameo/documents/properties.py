@@ -23,6 +23,7 @@ import re
 import time
 import unicodedata
 import uuid
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
@@ -905,11 +906,52 @@ def _date_text(value: str) -> str:
 # --- Import -----------------------------------------------------------------------
 
 
+@dataclass(slots=True)
+class Losses:
+    """What an import could not write whole (#1220), for its report: the number of values,
+    by property."""
+
+    choices: Counter[str] = field(default_factory=Counter)
+    properties: Counter[str] = field(default_factory=Counter)
+    texts: Counter[str] = field(default_factory=Counter)
+
+    def warnings(self) -> list[str]:
+        out = [
+            tr(
+                "{name}: {count} value(s) left out, past the {limit} choices of a property",
+                name=name,
+                count=count,
+                limit=MAX_OPTIONS,
+            )
+            for name, count in self.choices.items()
+        ]
+        out += [
+            tr(
+                "{name}: {count} value(s) left out, past the limit of {limit} properties",
+                name=name,
+                count=count,
+                limit=MAX_PROPERTIES,
+            )
+            for name, count in self.properties.items()
+        ]
+        out += [
+            tr(
+                "{name}: {count} text(s) cut after {limit} characters",
+                name=name,
+                count=count,
+                limit=MAX_TEXT_VALUE,
+            )
+            for name, count in self.texts.items()
+        ]
+        return out
+
+
 class PropertyWriter:
     """Resolves planned values against the workspace properties, creating what is
-    missing. Use inside a transaction of `doc`."""
+    missing. Use inside a transaction of `doc`. `losses` receives what does not fit."""
 
-    def __init__(self, doc: Doc[Any]) -> None:
+    def __init__(self, doc: Doc[Any], losses: Losses | None = None) -> None:
+        self._losses = losses if losses is not None else Losses()
         self._map = doc.get(PROPERTIES, type=Map)
         self._defs = {(p.name.lower(), p.type): p.id for p in read_properties(doc)}
         self._names = {p.name.lower(): p.type for p in read_properties(doc)}
@@ -922,7 +964,6 @@ class PropertyWriter:
         }
         self._count = len(self._defs)
         self._last = max((p.order for p in read_properties(doc)), default="")
-        self.skipped: set[str] = set()
 
     def _order_after(self, key: str) -> str:
         from trameo.documents.tree import order_after
@@ -981,7 +1022,6 @@ class PropertyWriter:
             if found is not None:
                 return found
         if self._count >= MAX_PROPERTIES:
-            self.skipped.add(name)
             return None
         if property_id is None or not _valid_id(property_id) or property_id in self._map:
             property_id = str(uuid.uuid4())
@@ -1035,6 +1075,13 @@ class PropertyWriter:
         known[cleaned.lower()] = option_id
         return option_id
 
+    def _choice(self, property_id: str, item: PlannedValue, name: object) -> str | None:
+        """The option of a planned value; counted as lost past the most choices."""
+        found = self.option(property_id, str(name), item.colors.get(str(name)))
+        if found is None and clean_property_name(str(name)):
+            self._losses.choices[item.name] += 1
+        return found
+
     def values(self, planned: list[PlannedValue]) -> dict[str, Any]:
         """`prop:` keys and values for a page entry."""
         out: dict[str, Any] = {}
@@ -1047,14 +1094,18 @@ class PropertyWriter:
                 continue
             property_id = self.property(item.name, item.type)
             if property_id is None:
+                if self._count >= MAX_PROPERTIES:
+                    self._losses.properties[item.name] += 1
                 continue
             value: Any = item.value
             if item.type == "select":
-                value = self.option(property_id, str(value), item.colors.get(str(value)))
+                value = self._choice(property_id, item, value)
             elif item.type == "multiSelect":
-                ids = [self.option(property_id, str(v), item.colors.get(str(v))) for v in value]
+                ids = [self._choice(property_id, item, v) for v in value]
                 value = list(dict.fromkeys(i for i in ids if i)) or None
             elif item.type in ("text", "url", "email"):
+                if len(str(value)) > MAX_TEXT_VALUE:
+                    self._losses.texts[item.name] += 1
                 value = str(value)[:MAX_TEXT_VALUE] if str(value).strip() else None
             elif item.type == "files":
                 value = file_items(value) or None
@@ -1075,6 +1126,7 @@ def write_database(
     columns: list[PlannedColumn],
     rows: list[tuple[UUID, list[PlannedValue]]],
     views: list[PlannedView] | None = None,
+    losses: Losses | None = None,
 ) -> None:
     """Fills a new database document (ADR 0016): its columns, in order, the values of
     each row, then its views. Every column is shown on the row pages (`display: always`).
@@ -1082,7 +1134,7 @@ def write_database(
     rollup columns (#418) name the columns they read by their planned ids, and store no
     value."""
     with doc.transaction(origin="import"):
-        writer = PropertyWriter(doc)
+        writer = PropertyWriter(doc, losses)
         ids: dict[str, str] = {"title": "title"}
         for column in columns:
             if column.type in LINKED_TYPES:

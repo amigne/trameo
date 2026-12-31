@@ -28,7 +28,7 @@ from trameo.core.disk import DiskFull
 from trameo.core.errors import unexpected
 from trameo.core.i18n import language_of, speaking, tr
 from trameo.documents import CONTENT, NewItem, add_items, read_tree
-from trameo.documents.properties import write_database
+from trameo.documents.properties import Losses, write_database
 from trameo.files import QuotaExceeded, TooLarge
 from trameo.jobs.reading import member_users
 from trameo.transfer import (
@@ -437,12 +437,16 @@ class Importer:
 
         for database in databases:
             db_doc: Doc[Any] = Doc()
+            losses = Losses()
             write_database(
                 db_doc,
                 database.columns,
                 [(row.id, row.properties) for row in rows[database.id]],
                 database.views,
+                losses,
             )
+            for warning in losses.warnings():
+                plan.warn(f"{database.title} · {warning}")
             await services.hub.apply_server_update(
                 str(database.id), db_doc.get_update(), job.user_id or NOBODY
             )
@@ -482,6 +486,7 @@ class Importer:
                     properties=() if item.parent_id in database_ids else tuple(item.properties),
                 )
             )
+        losses = Losses()
         update = add_items(
             loaded.doc,
             items,
@@ -491,7 +496,10 @@ class Importer:
             created_by=job.user_id,
             synced=[synced.id for synced in plan.synced],
             default_width=workspace.default_page_width,
+            losses=losses,
         )
+        for warning in losses.warnings():
+            plan.warn(warning)
         await services.hub.apply_server_update(workspace.root_doc_id, update, job.user_id or NOBODY)
         await services.projector.flush()
         # File references found before the tree had no workspace.

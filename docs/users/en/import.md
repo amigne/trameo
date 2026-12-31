@@ -63,6 +63,7 @@ Import a `.zip` of `.md` files from any other tool. Folders become folders, link
 - An import runs for at most 12 hours: past that, it is stopped.
 - The files of an import count in your storage quota, when your server sets one. Once it is used up, the remaining files are left out, and the import report lists them.
 - A note larger than 20 MB is skipped, and listed in the report. A page of more than 5 MB of text is kept whole as Markdown, in an imported block.
+- A property takes 200 choices, and a text in a property 2,000 characters. The import report says how many values are left out or cut.
 - An archive holds at most 50,000 files. Once uncompressed, its content is at most 5 GB, and at most ten times the size of the archive.
 - A YAML header larger than 64 KB, or one that uses anchors and aliases (`&name`, `*name`), is not read: it is kept in the page as an imported block. At most 100 tags are read from a header.
 - Content Trameo cannot show yet is kept as an imported block, which can be copied, turned into a code block or deleted.
