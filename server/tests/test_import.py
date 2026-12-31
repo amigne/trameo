@@ -7,6 +7,7 @@ import tarfile
 import time
 import uuid
 import zipfile
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -276,6 +277,34 @@ def test_what_is_not_recognized_is_kept() -> None:
 
 
 # --- Archives --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("written", "read"),
+    [
+        *((text, text) for text in ("12:30", "1:30:00", "01234", "-007", "1_000", "0x1F")),
+        *((text, text) for text in ("NO", "no", "yes", "On", "off", "y", "01.02", "1e5", "=")),
+        ("true", True),
+        ("False", False),
+        ("0", 0),
+        ("-12", -12),
+        ("3.50", 3.5),
+        (".5", 0.5),
+        ("1.5e3", 1500.0),
+        ("~", None),
+        ("", None),
+        ("'12'", "12"),
+        ("2026-01-02", date(2026, 1, 2)),
+        ("2026-01-02 10:30:00", datetime(2026, 1, 2, 10, 30)),
+        ("2026-01-02T10:30:00Z", datetime(2026, 1, 2, 10, 30, tzinfo=UTC)),
+        ("2026-1-2", "2026-1-2"),
+    ],
+)
+def test_front_matter_is_read_as_yaml_1_2(written: str, read: object) -> None:
+    """#1219: times, codes with a leading zero and `NO` stay texts."""
+    front, _, _ = split_front_matter(f"---\nk: {written}\nNO: 1\n---\n")
+    assert front == {"k": read, "NO": 1}
+    assert type(front["k"]) is type(read)
 
 
 def test_front_matter_aliases_are_not_expanded() -> None:
