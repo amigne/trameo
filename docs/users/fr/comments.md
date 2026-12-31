@@ -16,6 +16,8 @@ Sélectionnez du texte dans la page, puis cliquez sur **Commenter** dans la barr
 
 Le panneau **Commentaires** s'ouvre à droite de la page, avec le passage cité. Écrivez votre commentaire, puis cliquez sur **Commenter** ou appuyez sur <kbd>Ctrl</kbd> + <kbd>Entrée</kbd>. <kbd>Échap</kbd> abandonne.
 
+Un commentaire pas encore envoyé est gardé tant que Trameo reste ouvert : il est toujours là quand vous revenez à sa discussion. **Annuler** l'abandonne.
+
 Le passage commenté est surligné dans la page. Cliquez dessus pour ouvrir sa discussion dans le panneau ; cliquer sur une discussion du panneau fait défiler la page jusqu'à son passage.
 
 Pour commenter un bloc entier (une image, un tableau…), sélectionnez-le avec sa poignée `⋮⋮`, puis cliquez sur **Commenter**.
