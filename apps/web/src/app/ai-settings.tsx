@@ -6,7 +6,7 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Schemas } from "@trameo/api-client";
-import { currentFormats, formatNumber, parseNumber, useFormats } from "@trameo/i18n";
+import { currentFormats, formatNumber, useFormats } from "@trameo/i18n";
 import { Button, Field, FormError, Input, Select } from "@trameo/ui";
 import { ArrowDown, ArrowUp, BarChart3, RefreshCw, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
@@ -14,6 +14,7 @@ import { formatMoney } from "./ai.tsx";
 import { api } from "./api.ts";
 import { t, useAppT } from "./i18n.ts";
 import { McpAdminSection, McpWorkspaceSection } from "./mcp-settings.tsx";
+import { editedNumber, parseTyped } from "./number-text.ts";
 import { errorMessage, useSession, useUser } from "./session.tsx";
 import { type Role, roleLabel } from "./workspace.tsx";
 
@@ -140,6 +141,12 @@ function RoleChecks({
 
 type Period = Schemas["QuotaIn"]["period"];
 
+/** A typed number of tokens: whole, so that every separator is one of thousands. */
+function tokenCount(text: string): number | null {
+  const grouped = /^\d{1,3}(?:[.,' ’\u00a0\u202f]\d{3})+$/.test(text.trim());
+  return grouped ? Number(text.replace(/\D/g, "")) : parseTyped(text);
+}
+
 /** What each person may use with a key per day, week or month, in tokens and/or money
  * (#76): the first reached blocks; both empty: no limit. */
 function QuotaField({
@@ -153,15 +160,14 @@ function QuotaField({
   const [tokenDraft, setTokenDraft] = useState<string | null>(null);
   const [amountDraft, setAmountDraft] = useState<string | null>(null);
   const period: Period = item.quota?.period ?? "month";
-  const tokenText = tokenDraft ?? (item.quota?.tokens ? tokens(item.quota.tokens) : "");
+  const tokenText = tokenDraft ?? (item.quota?.tokens ? editedNumber(item.quota.tokens) : "");
   const amountText =
-    amountDraft ??
-    (item.quota?.amount != null ? formatNumber(item.quota.amount, currentFormats()) : "");
-  const save = (tokenValue: string, amountValue: string, next: Period) => {
-    const count = tokenValue.trim() ? parseNumber(tokenValue, currentFormats()) : null;
-    const amount = amountValue.trim() ? parseNumber(amountValue, currentFormats()) : null;
-    if ((tokenValue.trim() && (count === null || count < 1)) || (amount !== null && amount <= 0))
-      return;
+    amountDraft ?? (item.quota?.amount != null ? editedNumber(item.quota.amount) : "");
+  // A field that was not edited keeps its value: it is not read from its text (#1207).
+  const save = (next: Period) => {
+    const count = tokenDraft === null ? (item.quota?.tokens ?? null) : tokenCount(tokenDraft);
+    const amount = amountDraft === null ? (item.quota?.amount ?? null) : parseTyped(amountDraft);
+    if ((count !== null && !(count >= 1)) || (amount !== null && !(amount > 0))) return;
     if (count === null && amount === null) onChange(null);
     else
       onChange({
@@ -184,7 +190,7 @@ function QuotaField({
             onChange={(event) => setTokenDraft(event.target.value)}
             onBlur={() => {
               if (tokenDraft === null) return;
-              save(tokenDraft, amountText, period);
+              save(period);
               setTokenDraft(null);
             }}
           />
@@ -199,7 +205,7 @@ function QuotaField({
             onChange={(event) => setAmountDraft(event.target.value)}
             onBlur={() => {
               if (amountDraft === null) return;
-              save(tokenText, amountDraft, period);
+              save(period);
               setAmountDraft(null);
             }}
           />
@@ -210,7 +216,7 @@ function QuotaField({
             className="h-7 text-[12px]"
             value={period}
             disabled={!item.quota && !tokenDraft?.trim() && !amountDraft?.trim()}
-            onChange={(event) => save(tokenText, amountText, event.target.value as Period)}
+            onChange={(event) => save(event.target.value as Period)}
           >
             <option value="day">{t("per day")}</option>
             <option value="week">{t("per week")}</option>
@@ -557,7 +563,7 @@ function AddKey({
 }
 
 /** The keys of one level, and the form to add one. */
-function AiKeys({ level, workspaceId }: { level: Level; workspaceId?: string }) {
+export function AiKeys({ level, workspaceId }: { level: Level; workspaceId?: string }) {
   useAppT();
   const meta = useAiMeta();
   const queryClient = useQueryClient();
@@ -1039,15 +1045,12 @@ type PriceRow = Schemas["PriceOut"];
 
 /** A price as typed: empty is no price; null when unreadable. */
 function priceValue(text: string): number | null | undefined {
-  if (!text.trim()) return null;
-  const value = parseNumber(text, currentFormats());
-  return value === null || value < 0 ? undefined : value;
+  const value = parseTyped(text);
+  return value === null || value >= 0 ? value : undefined;
 }
 
 function priceText(value: number | null | undefined): string {
-  return value === null || value === undefined
-    ? ""
-    : formatNumber(value, currentFormats(), { maximumFractionDigits: 6 });
+  return value === null || value === undefined ? "" : editedNumber(value);
 }
 
 /** The prices of the models and the currency (#76): the list shipped with Trameo until the
