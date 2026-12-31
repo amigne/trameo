@@ -125,6 +125,7 @@ FR: dict[str, str] = {
     ),
     "An unreadable AFFiNE block was left out": "Un bloc AFFiNE illisible a été laissé de côté",
     "Unknown Notion block ({kind}): kept as JSON": "Bloc Notion non reconnu ({kind}) : gardé en JSON",
+    "Too many comments on a page, left out: {id}": "Trop de commentaires sur une page, laissés de côté : {id}",
     "Unnamed": "Sans nom",
     "Unreadable front matter": "En-tête illisible",
     "Unreadable Notion content: {id}": "Contenu Notion illisible : {id}",

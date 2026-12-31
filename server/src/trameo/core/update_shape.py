@@ -12,7 +12,7 @@ import re
 from array import array
 from bisect import bisect_right
 from collections.abc import Collection
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 # Nesting of a value (an attribute, a property), and of the shared types of one update.
 MAX_VALUE_DEPTH = 100
@@ -51,6 +51,8 @@ class Shape:
     depth: int
     # Whether it puts shared types inside some the document already has.
     extends: bool
+    # Its items, what is gone included: each takes hundreds of bytes once read.
+    items: int = 0
 
 
 class _Reader:
@@ -324,6 +326,7 @@ def shape_of(
     found = _Structs()
     known = {} if state is None else _state(state)
     first: dict[int, int] = {}
+    items = 0
     try:
         for _ in range(reader.uint()):
             count, client, clock = reader.uint(), reader.uint(), reader.uint()
@@ -332,6 +335,7 @@ def shape_of(
             if len(first) == MAX_CLIENTS:
                 raise UpdateRefused("too many clients")
             first[client] = clock
+            items += count
             begin = len(found.starts)
             for _ in range(count):
                 info = reader.byte()
@@ -350,7 +354,7 @@ def shape_of(
         deleted = {} if state is None else _deleted(reader)
     except (IndexError, OverflowError, UnicodeDecodeError) as exc:
         raise UpdateMalformed("truncated or malformed update") from exc
-    shape = found.shape()
+    shape = replace(found.shape(), items=items)
     if shape.depth > MAX_TYPE_DEPTH:
         raise UpdateRefused("shared types nested too deep")
     if state is not None:

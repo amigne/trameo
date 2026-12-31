@@ -16,18 +16,24 @@ from typing import TYPE_CHECKING, Any
 from uuid import UUID, uuid4
 
 from trameo.api.bootstrap import NOBODY
+from trameo.comments import comments_doc_id, read_threads, restored
 from trameo.core.i18n import tr
 from trameo.documents.covers import cover_ref_key
 from trameo.files import QuotaExceeded, TooLarge
 from trameo.transfer import Archive, ArchiveError, ImportInfo
 from trameo.transfer.workspace_archive import (
     ROOT,
+    ROOT_TYPES,
     Manifest,
     decode_doc,
+    decode_state,
     file_path,
+    read_comments,
     read_document,
     read_manifest,
+    read_state,
     remap,
+    remap_in_place,
 )
 
 if TYPE_CHECKING:
@@ -47,11 +53,27 @@ def open_archive(path: Path) -> Archive:
 
 
 def _decoded(
-    data: dict[str, Any], ids: dict[str, str], extract: Callable[[Any], set[UUID]]
+    data: dict[str, Any],
+    ids: dict[str, str],
+    extract: Callable[[Any], set[UUID]],
+    state: bytes | None = None,
 ) -> tuple[bytes, frozenset[UUID]]:
-    """A document of the archive, as an update, and the files it cites."""
-    doc = decode_doc(remap(data, ids))
+    """A document of the archive, as an update, and the files it cites. With its `state`,
+    the places of its comments are kept."""
+    doc = decode_state(state, data) if state is not None else None
+    if doc is None:
+        doc = decode_doc(remap(data, ids))
+    else:
+        with doc.transaction():
+            for name, kind in ROOT_TYPES.items():
+                if name in data:
+                    remap_in_place(doc.get(name, type=kind), ids)
     return doc.get_update(), frozenset(extract(doc))
+
+
+def _comments(data: dict[str, Any], ids: dict[str, str]) -> Any:
+    """The comments of a page of the archive, as a document; None if there are too many."""
+    return restored(decode_doc(remap(data, ids)))
 
 
 def check_archive(path: Path) -> Manifest:
@@ -147,7 +169,7 @@ class TrameoTask:
                 ids[person.id.lower()] = str(account.id)
 
         documents = [d for d in manifest.documents if d.id != ROOT]
-        total = len(manifest.files) + len(documents) + 1
+        total = len(manifest.files) + len(documents) + len(manifest.comments) + 1
         done = 0
         await services.imports.update(job.id, phase="files", total=total, done=0)
         uploaded = 0
@@ -186,7 +208,8 @@ class TrameoTask:
             if data is None:
                 warnings.append(tr("Missing page, left empty: {id}", id=document.id))
             else:
-                update, cited = await asyncio.to_thread(_decoded, data, ids, extract)
+                state = await asyncio.to_thread(read_state, archive, document.id)
+                update, cited = await asyncio.to_thread(_decoded, data, ids, extract, state)
                 new_id = ids[document.id]
                 # A file the archive lacks was not readable where it was made (or it was
                 # written by hand): the importer does not make it so.
@@ -204,6 +227,23 @@ class TrameoTask:
         # File references found before the tree had no workspace.
         for page_id, cited in written.items():
             services.references.notify(page_id, cited, writer)
+        # The comments (#1237), once their pages are in the tree.
+        in_tree = _tree_ids(root)
+        for page in manifest.comments:
+            data = await asyncio.to_thread(read_comments, archive, page)
+            if data is not None and page in in_tree:
+                comments = await asyncio.to_thread(_comments, data, ids)
+                if comments is None:
+                    warnings.append(tr("Too many comments on a page, left out: {id}", id=page))
+                else:
+                    page_id = UUID(ids[page])
+                    # Known before they are written: they are not new, and notify nobody.
+                    await services.comments.project(page_id, read_threads(comments), ())
+                    await services.hub.apply_server_update(
+                        comments_doc_id(page_id), comments.get_update(), writer
+                    )
+            done += 1
+            await progress(done, total)
         await progress(total, total)
         kinds = _kinds(root)
         return {
