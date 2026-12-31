@@ -124,6 +124,10 @@ export interface CommentComposerProps {
   people: PeopleHost | null;
   /** Body to edit (ProseMirror JSON); empty for a new comment. */
   initial?: JSONContent | null;
+  /** Text typed earlier and not sent (#1221), shown in place of `initial`. */
+  unsent?: JSONContent | null;
+  /** Receives what is typed; null once it is sent, erased or cancelled. */
+  onUnsent?(body: JSONContent | null): void;
   placeholder: string;
   submitLabel: string;
   autofocus?: boolean;
@@ -131,6 +135,13 @@ export interface CommentComposerProps {
   onSubmit(body: JSONContent): void;
   /** Shows a "Cancel" button, also run by Escape. */
   onCancel?: () => void;
+}
+
+/** Whether a body holds a text or a mention. */
+function hasText(node: JSONContent | null): boolean {
+  if (!node) return false;
+  if (node.type === "mention" || node.text?.trim()) return true;
+  return (node.content ?? []).some(hasText);
 }
 
 function isEmpty(editor: Editor): boolean {
@@ -155,13 +166,20 @@ export function CommentComposer({
   placeholder,
   submitLabel,
   autofocus = false,
+  unsent = null,
+  onUnsent,
   onSubmit,
   onCancel,
 }: CommentComposerProps) {
   const submit = useRef<() => void>(() => {});
   const cancel = useRef(onCancel);
-  cancel.current = onCancel;
-  const [empty, setEmpty] = useState(initial === null);
+  cancel.current = onCancel
+    ? () => {
+        onUnsent?.(null);
+        onCancel();
+      }
+    : undefined;
+  const [empty, setEmpty] = useState(!hasText(unsent ?? initial));
   const editor = useEditor(
     {
       extensions: [
@@ -173,7 +191,7 @@ export function CommentComposer({
         PeopleSupport.configure({ host: people }),
         Placeholder.configure({ placeholder }),
       ],
-      content: initial ?? null,
+      content: unsent ?? initial,
       autofocus: autofocus ? "end" : false,
       editorProps: {
         attributes: { class: "trameo-comment-input", "aria-label": placeholder },
@@ -191,7 +209,11 @@ export function CommentComposer({
           return false;
         },
       },
-      onUpdate: ({ editor: e }) => setEmpty(isEmpty(e)),
+      onUpdate: ({ editor: e }) => {
+        const nothing = isEmpty(e);
+        setEmpty(nothing);
+        onUnsent?.(nothing ? null : e.getJSON());
+      },
     },
     [people, placeholder],
   );
@@ -199,13 +221,18 @@ export function CommentComposer({
     if (!editor || isEmpty(editor)) return;
     onSubmit(cleaned(editor.getJSON()));
     editor.commands.clearContent(true);
+    onUnsent?.(null);
   };
   return (
     <div className="trameo-comment-composer">
       <EditorContent editor={editor} />
       <div className="trameo-comment-composer-actions">
         {onCancel && (
-          <button type="button" className="trameo-comment-button" onClick={onCancel}>
+          <button
+            type="button"
+            className="trameo-comment-button"
+            onClick={() => cancel.current?.()}
+          >
             {t("Cancel")}
           </button>
         )}
