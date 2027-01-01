@@ -16,7 +16,7 @@ from tests.conftest import Account
 from tests.test_import import PNG, _wait
 from trameo.blocks import fragment_to_json
 from trameo.core.network import BlockedAddress
-from trameo.core.planned import Cover
+from trameo.core.planned import Cover, PlannedValue
 from trameo.documents import read_tags, read_tree
 from trameo.documents.linked import load_linked
 from trameo.documents.properties import page_values, read_properties
@@ -29,6 +29,7 @@ from trameo.transfer.notion import (
     NotionDenied,
     NotionReader,
     notion_icon,
+    planned_property,
     property_value,
     trameo_icon_name,
 )
@@ -1414,3 +1415,22 @@ async def test_file_download_refuses_private_addresses(tmp_path: Path, url: str)
     finally:
         await client.close()
     assert isinstance(caught.value.__cause__, BlockedAddress)
+
+
+def test_unique_id_planned_as_text() -> None:
+    no_rel = lambda _id: None
+    assert planned_property(
+        "ID", {"type": "unique_id", "unique_id": {"prefix": None, "number": 7}}, no_rel
+    ) == PlannedValue("ID", "text", "7")
+    assert planned_property(
+        "ID", {"type": "unique_id", "unique_id": {"prefix": "", "number": 0}}, no_rel
+    ) == PlannedValue("ID", "text", "0")
+    assert planned_property(
+        "ID", {"type": "unique_id", "unique_id": {"prefix": "TCH", "number": 7}}, no_rel
+    ) == PlannedValue("ID", "text", "TCH-7")
+    assert (
+        planned_property(
+            "ID", {"type": "unique_id", "unique_id": {"prefix": None, "number": None}}, no_rel
+        )
+        is None
+    )

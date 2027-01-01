@@ -2087,6 +2087,12 @@ def planned_property(
         if inner == "date":
             node = date_node(result)
             return PlannedValue(name, "date", node["attrs"]) if node else None
+    if kind == "unique_id" and isinstance(value, dict):
+        number = value.get("number")
+        prefix = value.get("prefix")
+        if number is None:
+            return None
+        return PlannedValue(name, "text", f"{prefix}-{number}" if prefix else str(number))
     simple = property_value(prop)
     if simple in (None, "", [], {}):
         return None
